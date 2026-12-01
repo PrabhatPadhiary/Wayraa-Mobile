@@ -18,6 +18,7 @@ import { COLORS, SIZES } from '../constants';
 import {
   getStoredUser,
   getShareLinks,
+  peekShareLinks,
   resetShareLink,
   getPendingInvitations,
   revokeInvitation,
@@ -27,6 +28,7 @@ import {
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { showAlert, AppDialogHost } from './AppDialog';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
+import QRCode from 'react-native-qrcode-svg';
 
 const MAX_SHEET_HEIGHT = Dimensions.get('window').height * 0.9;
 
@@ -73,7 +75,7 @@ export async function shareInvite(tripName, invite) {
  * @param {() => void} onClose
  * @param {() => void} onChanged  called after members change (reload the trip)
  */
-export default function TravellersSheet({ visible, trip, onClose, onChanged }) {
+export default function TravellersSheet({ visible, trip, onClose, onChanged, onLeave }) {
   const insets = useSafeAreaInsets();
   const myRole = (trip?.myRole || '').toLowerCase();
   const isOwner = myRole === 'owner';
@@ -82,8 +84,18 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged }) {
   const [myUserId, setMyUserId] = useState(null);
   const [inviteRole, setInviteRole] = useState('member');
   const [creating, setCreating] = useState(false);
-  const [links, setLinks] = useState(null); // { member: { id, link }, viewer: { id, link } }
+  // { member: { id, link }, viewer: { id, link } }; saved from last time, so it's there at once.
+  const [links, setLinks] = useState(() => (trip?.id ? peekShareLinks(trip.id) || null : null));
+  // Invite by sharing the link, or by showing its QR code right here.
+  const [inviteMode, setInviteMode] = useState('link'); // link | qr
+  // Both tabs take the height of the taller one, so switching doesn't resize the sheet.
+  const [modeHeight, setModeHeight] = useState(0);
+  const measureMode = (e) => {
+    const h = Math.ceil(e.nativeEvent.layout.height);
+    setModeHeight((prev) => (h > prev ? h : prev));
+  };
   const [linksBusy, setLinksBusy] = useState(false);
+  const [linksLoading, setLinksLoading] = useState(false);
   const [pending, setPending] = useState([]);
   const [busyId, setBusyId] = useState(null); // member / invite being changed
   const [error, setError] = useState('');
@@ -99,14 +111,20 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged }) {
 
   const loadLinks = useCallback(async () => {
     if (!trip?.id || !canInvite) return null;
-    const next = await getShareLinks(trip.id);
-    setLinks(next);
-    return next;
+    setLinksLoading(true);
+    try {
+      const next = await getShareLinks(trip.id);
+      setLinks(next);
+      return next;
+    } finally {
+      setLinksLoading(false);
+    }
   }, [trip?.id, canInvite]);
 
   useEffect(() => {
     if (!visible) return;
     setError('');
+    if (trip?.id) { const saved = peekShareLinks(trip.id); if (saved) setLinks(saved); }
     getStoredUser().then((u) => setMyUserId(u?.id || null)).catch(() => {});
     loadPending();
     loadLinks().catch(() => {}); // fetched again when sharing if this fails
@@ -240,7 +258,34 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged }) {
             {canInvite && (
               <View style={styles.inviteCard}>
                 <Text style={styles.inviteTitle}>Invite friends</Text>
-                <Text style={styles.inviteHint}>Choose what they can do, then share the link.</Text>
+                {/* Two ways in: send a link, or a friend next to you scans the code. */}
+                <View style={styles.modeRow} accessibilityRole="tablist">
+                  {[['link', 'Invite with link', 'link-outline'], ['qr', 'Invite with QR', 'qr-code-outline']].map(([key, label, icon]) => {
+                    const on = inviteMode === key;
+                    return (
+                      <TouchableOpacity
+                        key={key}
+                        style={[styles.modeTab, on && styles.modeTabOn]}
+                        onPress={() => {
+                          setInviteMode(key);
+                          setError('');
+                          if (key === 'qr' && !links?.[inviteRole]) loadLinks().catch(() => {});
+                        }}
+                        activeOpacity={0.85}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: on }}
+                      >
+                        <Ionicons name={icon} size={16} color={on ? COLORS.textPrimary : COLORS.textSecondary} />
+                        <Text style={[styles.modeText, on && styles.modeTextOn]} numberOfLines={1}>{label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <Text style={styles.inviteHint}>
+                  {inviteMode === 'qr'
+                    ? 'Choose what they can do, then let them scan the code.'
+                    : 'Choose what they can do, then share the link.'}
+                </Text>
 
                 <View style={styles.roleRow} accessibilityRole="radiogroup">
                   {['member', 'viewer'].map((role) => {
@@ -272,6 +317,54 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged }) {
                   })}
                 </View>
 
+                {/* Both are laid out (the other one invisible), so the card is the
+                    taller one's height from the start and switching never resizes it. */}
+                <View style={[styles.modeBody, { minHeight: modeHeight }]}>
+                <View
+                  style={inviteMode === 'qr' ? null : styles.modeHidden}
+                  pointerEvents={inviteMode === 'qr' ? 'auto' : 'none'}
+                  importantForAccessibility={inviteMode === 'qr' ? 'auto' : 'no-hide-descendants'}
+                  accessibilityElementsHidden={inviteMode !== 'qr'}
+                  onLayout={measureMode}
+                >
+                  <View style={styles.qrBlock}>
+                    <View
+                      style={styles.qrFrame}
+                      accessible
+                      accessibilityLabel={`QR code to join ${trip?.name || 'the trip'} as ${roleInfo(inviteRole).label}`}
+                    >
+                      {links?.[inviteRole]?.link ? (
+                        <QRCode value={links[inviteRole].link} size={132} color={COLORS.textPrimary} backgroundColor={COLORS.white} ecl="M" />
+                      ) : linksBusy || linksLoading ? (
+                        <ActivityIndicator color={COLORS.accent} />
+                      ) : (
+                        <Text style={styles.qrMissing}>Invite code not available. Check your connection.</Text>
+                      )}
+                    </View>
+                    <View style={styles.qrSide}>
+                      <Text style={styles.qrSideTitle}>Scan to join</Text>
+                      <Text style={styles.qrSideText}>
+                        {`Point a phone camera at the code. They'll join as ${/^[aeiou]/.test(roleLabel) ? 'an' : 'a'} ${roleLabel}.`}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+                <View
+                  style={inviteMode === 'link' ? null : styles.modeHidden}
+                  pointerEvents={inviteMode === 'link' ? 'auto' : 'none'}
+                  importantForAccessibility={inviteMode === 'link' ? 'auto' : 'no-hide-descendants'}
+                  accessibilityElementsHidden={inviteMode !== 'link'}
+                  onLayout={measureMode}
+                >
+                {/* The link itself (press and hold to copy). */}
+                <View style={styles.linkPreview}>
+                  <Ionicons name="link-outline" size={16} color={COLORS.textSecondary} />
+                  <Text style={styles.linkPreviewText} numberOfLines={1} selectable>
+                    {links?.[inviteRole]?.link
+                      ? links[inviteRole].link.replace(/^https?:\/\//, '')
+                      : 'Getting the link…'}
+                  </Text>
+                </View>
                 <TouchableOpacity
                   style={[styles.shareButton, creating && styles.shareButtonBusy]}
                   onPress={handleInvite}
@@ -303,6 +396,8 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged }) {
                     )}
                   </View>
                 )}
+                </View>
+                </View>
                 {!!error && <Text style={styles.error}>{error}</Text>}
               </View>
             )}
@@ -397,6 +492,19 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged }) {
                   );
                 })}
               </>
+            )}
+
+            {/* Someone who joined can leave (the owner deletes the trip instead). */}
+            {!isOwner && !!myRole && onLeave && (
+              <TouchableOpacity
+                style={styles.leaveButton}
+                onPress={onLeave}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+              >
+                <Ionicons name="exit-outline" size={18} color="#D33F2F" />
+                <Text style={styles.leaveText}>Leave trip</Text>
+              </TouchableOpacity>
             )}
           </ScrollView>
         </View>
@@ -508,6 +616,107 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
   },
+  // "Invite with link" / "Invite with QR".
+  modeRow: {
+    flexDirection: 'row',
+    marginTop: SIZES.spacing_sm,
+    marginBottom: SIZES.spacing_sm,
+    padding: 3,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: '#F6E9E4',
+  },
+  modeTab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 36,
+    borderRadius: SIZES.radius_full,
+  },
+  modeTabOn: {
+    backgroundColor: COLORS.white,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+  },
+  modeText: {
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textSecondary,
+  },
+  modeTextOn: {
+    color: COLORS.textPrimary,
+  },
+  // Link or QR content; the shorter one sits centred in the shared height.
+  modeBody: {
+    justifyContent: 'center',
+  },
+  modeHidden: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    opacity: 0,
+  },
+  // Code on the left, what to do on the right.
+  qrBlock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_base,
+    marginTop: SIZES.spacing_md,
+  },
+  qrSide: {
+    flex: 1,
+  },
+  qrSideTitle: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+  },
+  qrSideText: {
+    marginTop: 2,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textSecondary,
+  },
+  linkPreview: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_sm,
+    height: 44,
+    marginTop: SIZES.spacing_md,
+    paddingHorizontal: SIZES.spacing_md,
+    borderRadius: SIZES.radius_md,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+  },
+  linkPreviewText: {
+    flex: 1,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textPrimary,
+  },
+  qrFrame: {
+    width: 152,
+    height: 152,
+    borderRadius: 20,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.borderLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qrMissing: {
+    fontSize: SIZES.xs,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textMuted,
+    textAlign: 'center',
+    paddingHorizontal: SIZES.spacing_sm,
+  },
   shareButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -544,6 +753,23 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+  },
+  leaveButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SIZES.spacing_sm,
+    height: 48,
+    marginTop: SIZES.spacing_lg,
+    marginBottom: SIZES.spacing_md,
+    borderRadius: SIZES.radius_full,
+    borderWidth: 1.5,
+    borderColor: '#F3C9C2',
+  },
+  leaveText: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: '#D33F2F',
   },
   error: {
     marginTop: SIZES.spacing_sm,

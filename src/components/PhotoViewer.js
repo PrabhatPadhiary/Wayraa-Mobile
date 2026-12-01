@@ -75,6 +75,9 @@ export default function PhotoViewer({ visible, photos = [], initialIndex = 0, on
           initialNumToRender={1}
           maxToRenderPerBatch={1}
           windowSize={3}
+          // The dot follows each photo as it passes, even mid-swipe.
+          scrollEventThrottle={16}
+          onScroll={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
           onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
         />
 

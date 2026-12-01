@@ -7,6 +7,7 @@ import { ScreenHeader, JournalCard, EmptyState } from '../components';
 import { getMyJournals, toggleLike, setLiked } from '../services';
 import { openStoryMenu } from '../utils/storyActions';
 import { RowListSkeleton } from '../components/skeletons';
+import DraftsRow from '../components/DraftsRow';
 import RefreshSpinner from '../components/RefreshSpinner';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { loadFailureKind } from '../hooks/useNetwork';
@@ -22,7 +23,8 @@ function failureText(e, fallback) {
 /**
  * Your stories: everything you've posted, including ones hidden from
  * Community ("Hidden" on the photo), with the same ⋯ menu as in the feed
- * (edit, hide / show, share, delete). Opened from Profile.
+ * (edit, hide / show, share, delete). Opened from Profile. Drafts (stories
+ * started but not shared, kept on the phone) show on top: tap to carry on.
  */
 export default function MyStoriesScreen({ navigation }) {
   // The bottom bar slides away while scrolling down, back on scroll up.
@@ -101,6 +103,13 @@ export default function MyStoriesScreen({ navigation }) {
           />
         )}
         ItemSeparatorComponent={() => <View style={styles.gap} />}
+        ListHeaderComponent={(
+          <DraftsRow
+            title="Drafts"
+            style={styles.drafts}
+            onOpen={(d) => navigation.navigate('WriteJournal', { draftId: d.id })}
+          />
+        )}
         ListEmptyComponent={renderEmpty}
         contentContainerStyle={[styles.list, { paddingTop: headerHeight + SIZES.spacing_md }]}
         showsVerticalScrollIndicator={false}
@@ -145,6 +154,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_base,
     paddingBottom: 120,
     flexGrow: 1,
+  },
+  drafts: {
+    marginBottom: SIZES.spacing_base,
   },
   gap: {
     height: SIZES.spacing_base,

@@ -65,6 +65,7 @@ export function describeTripChange(change) {
       return `${who} changed the stops`;
     case 'travellers': {
       if (a === 'joined') return `${who} joined the trip`;
+      if (a === 'left') return `${who} left the trip`;
       const whom = change.targetIsMe
         ? 'you'
         : (change.targetName || '').trim().split(/\s+/)[0] || 'a traveller';

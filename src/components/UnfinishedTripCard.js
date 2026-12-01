@@ -140,6 +140,9 @@ export default function UnfinishedTripCard({ navigation, upcoming, style, onHeig
             horizontal
             pagingEnabled
             showsHorizontalScrollIndicator={false}
+            // The dot follows each photo as it passes, even mid-swipe.
+            scrollEventThrottle={16}
+            onScroll={(e) => width && setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
             onMomentumScrollEnd={(e) => width && setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
           >
             {upcoming && renderUpcoming()}

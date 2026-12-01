@@ -25,7 +25,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const STORAGE_PREFIX = 'wayraa_cache:';
 const PERSISTED = new Set(['trips', 'favourites', 'profile']);
 // Per-trip keys ("trip:<id>", "itinerary:<id>", ...) that are saved too.
-const TRIP_PREFIXES = ['trip', 'itinerary', 'expenses', 'balances', 'checklist', 'polls', 'announcements'];
+const TRIP_PREFIXES = ['trip', 'itinerary', 'expenses', 'balances', 'checklist', 'polls', 'announcements', 'shareLinks'];
 
 const tripIdOf = (key) => {
   const i = key.indexOf(':');
@@ -45,6 +45,7 @@ export const CacheKeys = {
   checklist: (tripId) => `checklist:${tripId}`,
   polls: (tripId) => `polls:${tripId}`,
   announcements: (tripId) => `announcements:${tripId}`,
+  shareLinks: (tripId) => `shareLinks:${tripId}`,
   place: (placeId) => `place:${placeId}`,
 };
 
@@ -71,6 +72,16 @@ export function setCache(key, value) {
     AsyncStorage.setItem(STORAGE_PREFIX + key, JSON.stringify({ uid: ownerUid, ...entry })).catch(() => {});
   }
   if (key === CacheKeys.trips && Array.isArray(value)) pruneSavedTrips(value);
+}
+
+/**
+ * Put a copy saved elsewhere (the Home snapshot) in memory, with the time it
+ * was fetched, unless there's one already. Not saved again; an old `at` means
+ * cachedFetch with maxAge still fetches a fresh one.
+ */
+export function seedCache(key, value, at = 0) {
+  if (value === undefined || entries.has(key)) return;
+  entries.set(key, { value, at });
 }
 
 /**

@@ -5,22 +5,26 @@ import {
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  ActivityIndicator,
   KeyboardAvoidingView,
   ScrollView,
-  Platform,
   StatusBar,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import { SignInPrompt } from '../components';
 import { fallbackGradientFor } from '../components/PlaceTile';
 import { ROLE_INFO } from '../components/TravellersSheet';
+import QrScanCard from '../components/QrScanCard';
+import { showPassPrint } from '../components/PassPrintOverlay';
 import { getInvitationPreview, joinTrip, parseInviteId, AuthRequiredError } from '../services';
 import { normalizePhotoUrl } from '../utils/placePhotos';
+import { formatDateRange, dayCount } from '../utils/tripDates';
+import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { LoaderOverlay } from '../components/WayraaLoader';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 
@@ -30,11 +34,57 @@ import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
  * Opened two ways:
  *  - from an invite link that opens the app (wayraa://join/<id>), which passes
  *    `inviteId`; the preview loads straight away;
- *  - from My Trips → "Join a trip", where you paste the link someone sent you
- *    (https://wayraa.com/join/<id>) or just its id.
+ *  - from My Trips → "Join a trip", where you scan a friend's trip QR (in a
+ *    card on the page, or from a screenshot), or paste the link they sent
+ *    (https://wayraa.com/join/<id>), with a Paste button when something's
+ *    copied.
  *
- * Shows the trip and the role you'll get, then joins and opens the trip.
+ * Shows the trip (when, where, who's going) and the role you'll get. Joining
+ * prints your boarding pass (PassPrintOverlay), which lands on the trip page.
  */
+
+/** A scanned or pasted text that's a Wayraa invite: its id, or null. */
+function inviteIdFrom(text) {
+  const t = (text || '').trim();
+  const id = parseInviteId(t);
+  if (!id) return null;
+  // A link to an invite, or just the id itself (not any QR with a GUID in it).
+  return /wayraa(\.com)?:?\/+join\//i.test(t) || t.toLowerCase() === id ? id : null;
+}
+
+/** "Goa → Gokarna", "Goa → Hampi +2", or "Goa". */
+function routeLabel(names) {
+  const list = (names || []).filter(Boolean);
+  if (list.length === 0) return null;
+  if (list.length === 1) return list[0];
+  const more = list.length - 2;
+  return `${list[0]} → ${list[list.length - 1]}${more > 0 ? ` +${more}` : ''}`;
+}
+
+/** "Riya is going", "Riya and Sam are going", "Riya, Sam and 3 others are going". */
+function goingLabel(going, count) {
+  const names = going.map((g) => g.name).filter(Boolean).slice(0, 2);
+  const total = Math.max(count || 0, going.length);
+  if (names.length === 0) return `${total} ${total === 1 ? 'traveller' : 'travellers'} going`;
+  const others = total - names.length;
+  if (others <= 0) return names.length === 1 ? `${names[0]} is going` : `${names[0]} and ${names[1]} are going`;
+  return `${names.join(', ')} and ${others} ${others === 1 ? 'other' : 'others'} are going`;
+}
+
+function Avatar({ name, photoUrl, size = 30, style }) {
+  const [failed, setFailed] = useState(false);
+  const uri = !failed ? normalizePhotoUrl(photoUrl, size * 3) : null;
+  return (
+    <View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: avatarColorFor(name) }, styles.avatar, style]}>
+      {uri ? (
+        <Image source={{ uri }} style={{ width: size, height: size }} contentFit="cover" onError={() => setFailed(true)} />
+      ) : (
+        <Text style={[styles.avatarText, { fontSize: size * 0.38 }]}>{initialsFor(name)}</Text>
+      )}
+    </View>
+  );
+}
+
 export default function JoinTripScreen({ navigation, route }) {
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
@@ -48,6 +98,14 @@ export default function JoinTripScreen({ navigation, route }) {
   const [needsAuth, setNeedsAuth] = useState(false);
   const [alreadyOnTrip, setAlreadyOnTrip] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
+  // Something's copied: offer Paste (checking doesn't read it, so no prompt).
+  const [hasClip, setHasClip] = useState(false);
+
+  useFocusEffect(useCallback(() => {
+    let live = true;
+    Clipboard.hasStringAsync().then((has) => { if (live) setHasClip(has); }).catch(() => {});
+    return () => { live = false; };
+  }, []));
 
   const loadPreview = useCallback(async (id) => {
     setLoading(true);
@@ -56,7 +114,9 @@ export default function JoinTripScreen({ navigation, route }) {
     setAlreadyOnTrip(false);
     setPhotoFailed(false);
     try {
-      setPreview(await getInvitationPreview(id));
+      const next = await getInvitationPreview(id);
+      setPreview(next);
+      setAlreadyOnTrip(!!next?.alreadyMember);
     } catch (e) {
       if (e instanceof AuthRequiredError) setNeedsAuth(true);
       else setError(e?.message || 'This invite link isn\'t valid.');
@@ -75,14 +135,52 @@ export default function JoinTripScreen({ navigation, route }) {
     if (inviteId) loadPreview(inviteId);
   }, [inviteId, loadPreview]);
 
+  const lookUp = (id) => {
+    if (id === inviteId) loadPreview(id);
+    else setInviteId(id);
+  };
+
   const submitLink = () => {
     const id = parseInviteId(input);
     if (!id) {
       setError('That doesn\'t look like an invite link. Paste the whole link you were sent.');
       return;
     }
-    if (id === inviteId) loadPreview(id);
-    else setInviteId(id);
+    lookUp(id);
+  };
+
+  // The scan card: true when the QR was an invite (it then stops scanning).
+  const onScan = (text) => {
+    const id = inviteIdFrom(text);
+    if (!id) return false;
+    setError('');
+    lookUp(id);
+    return true;
+  };
+
+  const paste = async () => {
+    const text = (await Clipboard.getStringAsync().catch(() => '')).trim();
+    if (!text) {
+      setHasClip(false);
+      return;
+    }
+    setInput(text);
+    const id = parseInviteId(text);
+    if (id) {
+      setError('');
+      lookUp(id);
+    } else {
+      setError('What you copied isn\'t an invite link. Copy the whole link you were sent.');
+    }
+  };
+
+  // Back to scanning / pasting another invite.
+  const startOver = () => {
+    setPreview(null);
+    setInviteId(null);
+    setInput('');
+    setError('');
+    setAlreadyOnTrip(false);
   };
 
   const openTrip = (tripId, tripName) => {
@@ -90,17 +188,36 @@ export default function JoinTripScreen({ navigation, route }) {
   };
 
   const handleJoin = async () => {
-    if (!inviteId || joining) return;
+    if (!inviteId || joining || !preview?.trip) return;
+    const t = preview.trip;
+    const stopNames = t.stopNames?.length ? t.stopNames : [t.primaryDestination || t.name];
     setJoining(true);
     setError('');
+    const joined = joinTrip(inviteId);
+    joined.catch(() => {}); // handled below and by the print
+    // Your boarding pass prints while you join (in place of a loader), then
+    // flies onto the trip's ticket. If joining fails, it closes straight away.
+    const printed = showPassPrint({
+      trip: { id: `join-${inviteId}`, name: t.name },
+      ticket: {
+        trip: { startDate: t.startDate, endDate: t.endDate },
+        places: stopNames,
+        stops: stopNames.length,
+        spots: t.spotCount || 0,
+        members: (t.going || []).map((g, i) => ({ userId: `going-${i}`, name: g.name, photoUrl: g.photoUrl })),
+        memberCount: (t.travellerCount || 1) + 1,
+      },
+      ready: joined,
+    });
     try {
-      const trip = await joinTrip(inviteId);
-      openTrip(trip.id, trip.name);
+      const trip = await joined;
+      navigation.replace('TripDetail', { tripId: trip.id, tripName: trip.name, printLanding: true });
+      await printed;
     } catch (e) {
+      await printed;
       if (e instanceof AuthRequiredError) setNeedsAuth(true);
       else if (e?.alreadyMember) setAlreadyOnTrip(true);
       else setError(e?.message || 'Could not join the trip. Please try again.');
-    } finally {
       setJoining(false);
     }
   };
@@ -123,6 +240,17 @@ export default function JoinTripScreen({ navigation, route }) {
   const role = ROLE_INFO[(preview?.role || '').toLowerCase()] || ROLE_INFO.member;
   const cover = !photoFailed ? normalizePhotoUrl(trip?.coverPhotoUrl, 800) : null;
   const place = trip?.primaryDestination || trip?.name || '';
+  const found = !!trip && !loading;
+  // Scan / paste: until a trip is found (not when opened from a link).
+  const showFinders = !initialId && !found;
+
+  const dates = trip && formatDateRange(trip.startDate, trip.endDate);
+  const days = trip && dayCount(trip.startDate, trip.endDate);
+  const stopNames = trip?.stopNames?.length ? trip.stopNames : (trip?.primaryDestination ? [trip.primaryDestination] : []);
+  const routeText = routeLabel(stopNames);
+  const stopCount = stopNames.length;
+  const spotCount = trip?.spotCount || 0;
+  const going = trip?.going || [];
 
   return (
     <SafeAreaView style={styles.container}>
@@ -146,12 +274,21 @@ export default function JoinTripScreen({ navigation, route }) {
 
           <Text style={styles.title}>Join a trip</Text>
           <Text style={styles.subtitle}>
-            {initialId ? 'You\'ve been invited to plan a trip together.' : 'Paste the invite link a friend sent you.'}
+            {initialId || found
+              ? 'You\'ve been invited to plan a trip together.'
+              : 'Scan a friend\'s trip QR, or paste the invite link they sent.'}
           </Text>
 
-          {/* Paste box: only when the screen wasn't opened from a link. */}
-          {!initialId && (
+          {showFinders && (
             <>
+              <QrScanCard onScan={onScan} />
+
+              <View style={styles.orRow}>
+                <View style={styles.orLine} />
+                <Text style={styles.orText}>or paste a link</Text>
+                <View style={styles.orLine} />
+              </View>
+
               <View style={styles.inputRow}>
                 <Ionicons name="link-outline" size={18} color={COLORS.textMuted} />
                 <TextInput
@@ -167,19 +304,41 @@ export default function JoinTripScreen({ navigation, route }) {
                   onSubmitEditing={submitLink}
                   accessibilityLabel="Invite link"
                 />
+                {!input && hasClip && (
+                  <TouchableOpacity
+                    style={styles.pasteChip}
+                    onPress={paste}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Paste the invite link"
+                  >
+                    <Ionicons name="clipboard-outline" size={14} color={COLORS.accentDeep} />
+                    <Text style={styles.pasteText}>Paste</Text>
+                  </TouchableOpacity>
+                )}
+                {!!input && (
+                  <TouchableOpacity
+                    onPress={() => { setInput(''); setError(''); }}
+                    accessibilityLabel="Clear"
+                    hitSlop={8}
+                  >
+                    <Ionicons name="close-circle" size={18} color={COLORS.textLight} />
+                  </TouchableOpacity>
+                )}
               </View>
-              <TouchableOpacity
-                style={[styles.secondaryButton, !input.trim() && styles.disabled]}
-                onPress={submitLink}
-                disabled={!input.trim() || loading}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-              >
-                <Text style={styles.secondaryButtonText}>Find trip</Text>
-              </TouchableOpacity>
+              {!!input.trim() && (
+                <TouchableOpacity
+                  style={styles.secondaryButton}
+                  onPress={submitLink}
+                  disabled={loading}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.secondaryButtonText}>Find trip</Text>
+                </TouchableOpacity>
+              )}
             </>
           )}
-
 
           {!!error && (
             <View style={styles.errorBox}>
@@ -188,7 +347,7 @@ export default function JoinTripScreen({ navigation, route }) {
             </View>
           )}
 
-          {trip && !loading && (
+          {found && (
             <View style={styles.tripCard}>
               <View style={styles.cover}>
                 {cover ? (
@@ -208,9 +367,16 @@ export default function JoinTripScreen({ navigation, route }) {
                   />
                 )}
                 <LinearGradient
-                  colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']}
+                  colors={['rgba(0,0,0,0.25)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.6)']}
+                  locations={[0, 0.35, 1]}
                   style={StyleSheet.absoluteFill}
                 />
+                {!!trip.ownerFirstName && (
+                  <View style={styles.ownerChip}>
+                    <Avatar name={trip.ownerFirstName} photoUrl={trip.ownerPhotoUrl} size={22} />
+                    <Text style={styles.ownerText} numberOfLines={1}>{trip.ownerFirstName}'s trip</Text>
+                  </View>
+                )}
                 <View style={styles.coverText}>
                   <Text style={styles.tripName} numberOfLines={2}>{trip.name}</Text>
                   {!!trip.primaryDestination && (
@@ -223,14 +389,50 @@ export default function JoinTripScreen({ navigation, route }) {
               </View>
 
               <View style={styles.cardBody}>
-                {!!trip.description && <Text style={styles.description}>{trip.description}</Text>}
-                <View style={[styles.roleBox, { backgroundColor: role.bg }]}>
-                  <Ionicons name={role.icon} size={18} color={role.color} />
-                  <View style={styles.flex}>
-                    <Text style={[styles.roleTitle, { color: role.color }]}>You'll join as {role.label.toLowerCase()}</Text>
-                    <Text style={styles.roleHint}>{role.hint}</Text>
+                {/* When, where, who's going. */}
+                <View style={styles.facts}>
+                  <View style={styles.fact}>
+                    <Ionicons name="calendar-outline" size={17} color={COLORS.primaryLight} />
+                    <Text style={styles.factText} numberOfLines={1}>
+                      {dates ? `${dates}${days ? ` · ${days} ${days === 1 ? 'day' : 'days'}` : ''}` : 'Dates not set yet'}
+                    </Text>
+                  </View>
+                  {!!routeText && (
+                    <View style={styles.fact}>
+                      <Ionicons name="navigate-outline" size={17} color={COLORS.primaryLight} />
+                      <Text style={styles.factText} numberOfLines={1}>
+                        {routeText}
+                        <Text style={styles.factMuted}>
+                          {`  ·  ${stopCount} ${stopCount === 1 ? 'stop' : 'stops'}${spotCount ? `, ${spotCount} ${spotCount === 1 ? 'spot' : 'spots'}` : ''}`}
+                        </Text>
+                      </Text>
+                    </View>
+                  )}
+                  <View style={styles.fact}>
+                    {going.length > 0 ? (
+                      <View style={styles.avatarStack}>
+                        {going.slice(0, 4).map((g, i) => (
+                          <Avatar key={i} name={g.name} photoUrl={g.photoUrl} size={26} style={i > 0 && styles.avatarOverlap} />
+                        ))}
+                      </View>
+                    ) : (
+                      <Ionicons name="people-outline" size={17} color={COLORS.primaryLight} />
+                    )}
+                    <Text style={styles.factText} numberOfLines={1}>{goingLabel(going, trip.travellerCount)}</Text>
                   </View>
                 </View>
+
+                {!!trip.description && <Text style={styles.description}>{trip.description}</Text>}
+
+                {!alreadyOnTrip && (
+                  <View style={[styles.roleBox, { backgroundColor: role.bg }]}>
+                    <Ionicons name={role.icon} size={18} color={role.color} />
+                    <View style={styles.flex}>
+                      <Text style={[styles.roleTitle, { color: role.color }]}>You'll join as {role.label.toLowerCase()}</Text>
+                      <Text style={styles.roleHint}>{role.hint}</Text>
+                    </View>
+                  </View>
+                )}
 
                 {alreadyOnTrip ? (
                   <>
@@ -252,21 +454,23 @@ export default function JoinTripScreen({ navigation, route }) {
                     activeOpacity={0.9}
                     accessibilityRole="button"
                   >
-                    {joining ? (
-                      <ActivityIndicator color={COLORS.white} />
-                    ) : (
-                      <Text style={styles.primaryButtonText}>Join trip</Text>
-                    )}
+                    <Text style={styles.primaryButtonText}>Join trip</Text>
                   </TouchableOpacity>
                 )}
               </View>
             </View>
           )}
+
+          {found && !initialId && !joining && (
+            <TouchableOpacity style={styles.startOver} onPress={startOver} accessibilityRole="button" hitSlop={8}>
+              <Ionicons name="qr-code-outline" size={15} color={COLORS.primaryLight} />
+              <Text style={styles.startOverText}>Scan or paste a different invite</Text>
+            </TouchableOpacity>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
-      {/* Waiting: the animated logo over the page (which can't be touched meanwhile). */}
-      <LoaderOverlay visible={joining} message="Joining the trip…" />
-      <LoaderOverlay visible={loading && !joining} message="Finding the trip…" />
+      {/* Finding the trip: the animated logo over the page. Joining has the print. */}
+      <LoaderOverlay visible={loading} message="Finding the trip…" />
     </SafeAreaView>
   );
 }
@@ -331,8 +535,106 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.5,
   },
-  loader: {
-    marginTop: SIZES.spacing_xl,
+  orRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    marginTop: SIZES.spacing_lg,
+    marginBottom: SIZES.spacing_md,
+  },
+  orLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: COLORS.border,
+  },
+  orText: {
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textMuted,
+  },
+  pasteChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: SIZES.spacing_md,
+    paddingVertical: 6,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: COLORS.accent + '1A',
+  },
+  pasteText: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentDeep,
+  },
+  ownerChip: {
+    position: 'absolute',
+    top: SIZES.spacing_md,
+    left: SIZES.spacing_md,
+    maxWidth: '70%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 3,
+    paddingRight: SIZES.spacing_md,
+    paddingVertical: 3,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  ownerText: {
+    flexShrink: 1,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.white,
+  },
+  facts: {
+    gap: SIZES.spacing_md,
+    marginBottom: SIZES.spacing_base,
+  },
+  fact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    minHeight: 26,
+  },
+  factText: {
+    flex: 1,
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textPrimary,
+  },
+  factMuted: {
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
+  },
+  avatarStack: {
+    flexDirection: 'row',
+  },
+  avatar: {
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: COLORS.white,
+  },
+  avatarOverlap: {
+    marginLeft: -9,
+  },
+  avatarText: {
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.white,
+  },
+  startOver: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    alignSelf: 'center',
+    marginTop: SIZES.spacing_lg,
+  },
+  startOverText: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.primaryLight,
   },
   errorBox: {
     flexDirection: 'row',

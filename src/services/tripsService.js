@@ -453,7 +453,7 @@ export function onMyTripsChanged(fn) {
   tripsListeners.add(fn);
   return () => tripsListeners.delete(fn);
 }
-function emitTripsChanged() {
+export function emitTripsChanged() {
   tripsListeners.forEach((fn) => { try { fn(); } catch { /* a listener's problem */ } });
 }
 
@@ -486,6 +486,8 @@ export function forgetTrip(tripId) {
   dropCache(CacheKeys.trip(tripId));
   dropCache(CacheKeys.itinerary(tripId));
   dropCache(CacheKeys.expenses(tripId));
+  dropCache(CacheKeys.balances(tripId));
+  dropCache(CacheKeys.shareLinks(tripId));
   dropCache(CacheKeys.checklist(tripId));
   dropCache(CacheKeys.polls(tripId));
   dropCache(CacheKeys.announcements(tripId));

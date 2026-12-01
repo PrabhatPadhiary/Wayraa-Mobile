@@ -341,6 +341,13 @@ export default function PlaceDetailScreen({ navigation, route }) {
       setHeroPage(page - 1);
     }
   };
+  // While swiping: the dot follows each photo as it passes (the loop's extra
+  // copies at either end count as the photo they show).
+  const onHeroScroll = (e) => {
+    const page = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+    if (!heroLoops) { setHeroPage(page); return; }
+    setHeroPage((((page - 1) % heroCount) + heroCount) % heroCount);
+  };
   // Start on the first real photo (again when more photos arrive).
   useEffect(() => {
     setHeroPage(0);
@@ -478,6 +485,8 @@ export default function PlaceDetailScreen({ navigation, route }) {
                 }
               }}
               onMomentumScrollEnd={onHeroScrollEnd}
+              scrollEventThrottle={16}
+              onScroll={onHeroScroll}
               accessibilityLabel={`Photos of ${displayName}, ${heroPage + 1} of ${heroCount}`}
             >
               {heroSlides.map(([url, real], i) => (
@@ -771,6 +780,11 @@ export default function PlaceDetailScreen({ navigation, route }) {
                 showsHorizontalScrollIndicator={false}
                 onLayout={(e) => setReviewWidth(e.nativeEvent.layout.width)}
                 onMomentumScrollEnd={(e) => {
+                  if (reviewWidth) setReviewPage(Math.round(e.nativeEvent.contentOffset.x / reviewWidth));
+                }}
+                // The dot follows each review as it passes, even mid-swipe.
+                scrollEventThrottle={16}
+                onScroll={(e) => {
                   if (reviewWidth) setReviewPage(Math.round(e.nativeEvent.contentOffset.x / reviewWidth));
                 }}
               >

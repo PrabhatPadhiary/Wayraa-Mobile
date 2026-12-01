@@ -40,7 +40,7 @@ export { default as EditTripSheet } from './EditTripSheet';
 export { default as TravellersSheet } from './TravellersSheet';
 export { default as JournalCard } from './JournalCard';
 export { default as PhotoViewer } from './PhotoViewer';
-export { default as ExpenseSheet } from './ExpenseSheet';
+export { default as ExpenseAddSheet } from './ExpenseAddSheet';
 export { default as ActivityOfferCard } from './ActivityOfferCard';
 export { default as BookableActivities, OffersDisclosure, useActivityOffers } from './BookableActivities';
 export { default as BookTicketsChip, ActivityOffersSheet } from './BookTicketsChip';

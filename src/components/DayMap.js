@@ -108,6 +108,14 @@ function Pins({ stops, extras, onPressStop, onPressExtra, selectedId }) {
 export function DayMapBackground({ stops, extras = [], area, topInset, bottomInset, onPressStop, onPressExtra, selectedId }) {
   const mapRef = useRef(null);
   const [ready, setReady] = useState(false);
+  // The map is the slowest part of the Itinerary to build. Draw the tab
+  // first and the map a moment later, so opening it doesn't stall.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    let timer;
+    const frameId = requestAnimationFrame(() => { timer = setTimeout(() => setMounted(true), 0); });
+    return () => { cancelAnimationFrame(frameId); clearTimeout(timer); };
+  }, []);
   const signature = [...stops.map((s) => `${s.id}:${s.n}`), ...extras.map((x) => x.id), area?.latitude].join(',');
 
   // Re-frame when the stops change or the sheet moves.
@@ -121,6 +129,8 @@ export function DayMapBackground({ stops, extras = [], area, topInset, bottomIns
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, signature, bottomInset]);
+
+  if (!mounted) return <View style={[StyleSheet.absoluteFill, styles.mapPlaceholder]} />;
 
   return (
     <MapView
@@ -146,6 +156,9 @@ export function DayMapBackground({ stops, extras = [], area, topInset, bottomIns
 }
 
 const styles = StyleSheet.create({
+  mapPlaceholder: {
+    backgroundColor: '#EDF0F2',
+  },
   pin: {
     width: 28,
     height: 28,

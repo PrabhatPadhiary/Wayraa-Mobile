@@ -1,6 +1,7 @@
 import { API_URL } from '../config';
 import { getAuthToken } from './authService';
 import { AuthRequiredError, ForbiddenError } from './errors';
+import { cachedFetch, peekCache, setCache, CacheKeys } from './cache';
 
 /**
  * Trip sharing: invite links and member management.
@@ -68,7 +69,16 @@ function withLinks(data) {
  * The trip's shared invite links (made when missing). Owners and editors.
  * Backend: GET /api/trips/{tripId}/share-links
  */
-export async function getShareLinks(tripId) {
+export function getShareLinks(tripId) {
+  return cachedFetch(CacheKeys.shareLinks(tripId), () => fetchShareLinks(tripId));
+}
+
+/** The trip's invite links as last loaded (instant, e.g. for the ticket's QR), or undefined. */
+export function peekShareLinks(tripId) {
+  return peekCache(CacheKeys.shareLinks(tripId));
+}
+
+async function fetchShareLinks(tripId) {
   const response = await authedFetch(`/trips/${encodeURIComponent(tripId)}/share-links`);
   if (response.status === 403) throw new ForbiddenError('Only the owner and editors can invite people.');
   if (!response.ok) throw await errorFrom(response, 'Could not load the invite links');
@@ -86,7 +96,9 @@ export async function resetShareLink(tripId, role) {
   });
   if (response.status === 403) throw new ForbiddenError('Only the trip owner can reset invite links.');
   if (!response.ok) throw await errorFrom(response, 'Could not reset the link');
-  return withLinks(await response.json());
+  const links = withLinks(await response.json());
+  setCache(CacheKeys.shareLinks(tripId), links); // the old link no longer works
+  return links;
 }
 
 /**
@@ -173,6 +185,25 @@ export async function changeMemberRole(tripId, memberUserId, role) {
   if (response.status === 403) throw new ForbiddenError('Only the trip owner can change roles.');
   if (!response.ok) throw await errorFrom(response, 'Could not change the role');
   return response.json();
+}
+
+/**
+ * Leave a trip you joined (editors and viewers; the owner can't). Refused
+ * while you still owe or are owed money on it: the error then has
+ * `code: 'unsettled'` and `net` (positive = you're owed).
+ * Backend: POST /api/trips/{tripId}/members/leave
+ */
+export async function leaveTrip(tripId) {
+  const response = await authedFetch(`/trips/${encodeURIComponent(tripId)}/members/leave`, { method: 'POST' });
+  if (response.status === 409) {
+    const body = await response.json().catch(() => ({}));
+    const error = new Error(body?.message || 'Settle up before you leave.');
+    error.code = body?.code || 'unsettled';
+    error.net = Number(body?.net) || 0;
+    throw error;
+  }
+  if (!response.ok) throw await errorFrom(response, 'Could not leave the trip');
+  return true;
 }
 
 /**

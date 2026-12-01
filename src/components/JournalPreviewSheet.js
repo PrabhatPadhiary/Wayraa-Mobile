@@ -19,7 +19,7 @@ import { COLORS, SIZES } from '../constants';
 import { fallbackGradientFor } from './PlaceTile';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { timeAgo, tripWhen } from './JournalCard';
-import { vibeLabel } from '../services/journalsService';
+import { vibeLabel, destinationShort } from '../services/journalsService';
 import { useLikes } from '../services/likesStore';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
 
@@ -112,7 +112,7 @@ export default function JournalPreviewSheet({ journal, onClose, onToggleLike, on
             <View style={styles.flex}>
               <Text style={styles.authorName} numberOfLines={1}>{author}</Text>
               <Text style={styles.meta} numberOfLines={1}>
-                {j.destination}{when ? ` · ${when}` : ''}
+                {destinationShort(j)}{when ? ` · ${when}` : ''}
               </Text>
             </View>
             <TouchableOpacity style={styles.close} onPress={onClose} hitSlop={8} accessibilityLabel="Close">
@@ -126,6 +126,9 @@ export default function JournalPreviewSheet({ journal, onClose, onToggleLike, on
                 horizontal
                 pagingEnabled
                 showsHorizontalScrollIndicator={false}
+                // The dot follows each photo as it passes, even mid-swipe.
+                scrollEventThrottle={16}
+                onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / photoWidth))}
                 onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / photoWidth))}
               >
                 {photos.map((p) => (

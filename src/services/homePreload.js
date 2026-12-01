@@ -9,6 +9,7 @@ import { pickActiveTrips } from '../utils/tripDates';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
 import { onClearAllCaches } from './cache';
+import { getDestinationActivities, savedDestinationActivities, restoreDestinationActivities } from './offersService';
 
 /**
  * Home page preload: started while the logo screen is up, so the Explore page
@@ -29,12 +30,18 @@ import { onClearAllCaches } from './cache';
  * restoreHomeSnapshot() puts the saved copy in place at once, so Home opens
  * filled straight away; the fresh results replace it as they arrive. Your
  * trips and favourites are only restored for the same signed-in account.
+ *
+ * Things to do (Viator tours) come slowly, so they're asked for here too, as
+ * soon as the nearby location and your trips are known: around you, and at
+ * your next trips' main stops. They don't hold the logo up. The last ones
+ * found are saved in the snapshot too, so the row is filled at once next time.
  */
 
 const SNAPSHOT_KEY = 'wayraa_home_snapshot_v1';
 const SNAPSHOT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // older than this: start fresh
 const PUBLIC_KEYS = ['journals', 'nearby'];
-const PRIVATE_KEYS = ['trips', 'favourites'];
+const PRIVATE_KEYS = ['trips', 'favourites', 'tours'];
+const MAX_SAVED_TOURS = 4;
 let snapshotOwner = null; // signed-in account the private results belong to
 let saveTimer = null;
 let runId = 0; // bumped on log out: answers for the last account are dropped
@@ -42,6 +49,7 @@ let runId = 0; // bumped on log out: answers for the last account are dropped
 const tasks = {};   // key -> promise of the value
 const results = {}; // key -> { value } once settled successfully
 const latest = {};  // key -> { value } fetched this run (kept for the saved copy)
+const tourSources = new Map(); // "name|lat|lng" -> source, asked for this run
 
 // Log out: drop this run's results and the saved copy, so the next account
 // never opens Home with the last person's trips or favourites.
@@ -50,6 +58,7 @@ onClearAllCaches(() => {
   clearTimeout(saveTimer);
   snapshotOwner = null;
   [tasks, results, latest].forEach((map) => Object.keys(map).forEach((key) => { delete map[key]; }));
+  tourSources.clear();
   AsyncStorage.removeItem(SNAPSHOT_KEY).catch(() => {});
 });
 
@@ -99,6 +108,44 @@ async function loadNearby() {
   return { loc, places, label };
 }
 
+// ── Things to do ─────────────────────────────────────────────────────────
+
+const hasCoords = (p) => Number.isFinite(Number(p?.latitude)) && Number.isFinite(Number(p?.longitude));
+
+/**
+ * Start loading tours for these areas ({ name, lat, lng }, as Home asks for
+ * them, so it finds them in the cache), without waiting. Found ones are kept
+ * for the saved copy, and their first photos cached.
+ */
+function prefetchTours(sources) {
+  const id = runId;
+  sources.forEach((source) => {
+    const k = `${(source.name || '').toLowerCase()}|${source.lat}|${source.lng}`;
+    if (tourSources.has(k)) return;
+    tourSources.set(k, source);
+    getDestinationActivities(source).then((r) => {
+      if (id !== runId || !r?.items?.length) return;
+      const saved = [...tourSources.values()]
+        .map((src) => ({ source: src, ...(savedDestinationActivities(src) || {}) }))
+        .filter((t) => t.value?.items?.length)
+        .slice(-MAX_SAVED_TOURS);
+      latest.tours = { value: saved };
+      scheduleSnapshotSave();
+      const urls = r.items.slice(0, 3).map((o) => o.imageUrl).filter(Boolean);
+      if (urls.length) Image.prefetch(urls, 'memory-disk').catch(() => {});
+    });
+  });
+}
+
+// Your next trips' main stops (Home shows tours for an upcoming or ongoing trip).
+function tourSourcesForTrips(trips) {
+  return pickActiveTrips(trips || []).slice(0, 2).map((trip) => {
+    const stop = hasCoords(trip.primaryStop) ? trip.primaryStop : (trip.stops || []).find(hasCoords);
+    if (!stop) return null;
+    return { name: stop.name || trip.primaryDestination || '', lat: stop.latitude, lng: stop.longitude };
+  }).filter(Boolean);
+}
+
 /**
  * @param {string[]} [staticImages]  fixed images on the home page (popular
  *                                   destinations, categories) to cache too
@@ -107,6 +154,9 @@ export function preloadPublic(staticImages = []) {
   if (staticImages.length) Image.prefetch(staticImages, 'memory-disk').catch(() => {});
   run('journals', loadJournals, (list) => list.map((j) => cloudinarySized(j.photos?.[0]?.url, IMAGE_WIDTH.COVER)));
   run('nearby', loadNearby, (n) => n.places.slice(0, 6).map((p) => p.photoUrl));
+  tasks.nearby?.then((n) => {
+    if (n?.loc) prefetchTours([{ name: n.label || '', lat: n.loc.lat, lng: n.loc.lng }]);
+  });
 }
 
 /**
@@ -122,6 +172,7 @@ export function preloadSignedIn(profilePhoto, userId) {
     placePhotoUrl(t.primaryPlaceId, 800) || normalizePhotoUrl(t.coverPhotoUrl, 800)));
   run('favourites', getFavourites, (favs) => favs.slice(0, 8).map((f) =>
     placePhotoUrl(f.placeId, 400) || normalizePhotoUrl(f.photoUrl, 400)));
+  tasks.trips?.then((trips) => prefetchTours(tourSourcesForTrips(trips)));
 }
 
 export function waitForHomePreload(maxMs) {
@@ -187,6 +238,11 @@ export async function restoreHomeSnapshot(userId) {
     keys.forEach((key) => {
       if (!results[key] && snap.data[key] !== undefined) results[key] = { value: snap.data[key] };
     });
+    // Last time's things to do: in the cache (as old as they are, so Home
+    // still fetches fresh ones and swaps them in).
+    if (keys.includes('tours') && Array.isArray(snap.data.tours)) {
+      snap.data.tours.forEach((t) => restoreDestinationActivities(t.source, t.value, t.at || 0));
+    }
     // Saved by another account (or a guest): its hearts aren't yours.
     if (snap.owner !== userId && Array.isArray(results.journals?.value) && results.journals.value === snap.data.journals) {
       results.journals = { value: results.journals.value.map((j) => ({ ...j, isLiked: false })) };

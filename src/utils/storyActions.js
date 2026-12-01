@@ -4,6 +4,7 @@ import {
   updateJournal,
   deleteJournal,
   journalShareUrl,
+  destinationsOf,
   REPORT_REASONS,
   reportJournal,
   hideJournal,
@@ -34,7 +35,8 @@ export function isMyStory(journal, myUserId) {
 
 async function shareStory(journal) {
   const url = journalShareUrl(journal.id);
-  const where = journal.destination ? ` from ${journal.destination}` : '';
+  const places = destinationsOf(journal);
+  const where = places.length ? ` from ${places.join(', ')}` : '';
   try {
     await Share.share({
       message: `"${journal.title}": a trip story${where} on Wayraa\n${url}`,

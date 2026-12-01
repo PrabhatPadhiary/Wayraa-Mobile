@@ -49,6 +49,8 @@ export default function NextTripCarousel({ trips, getImageUri, onPressTrip }) {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={onMomentumEnd}
+        // The dot follows each card as it passes, even mid-swipe.
+        onScroll={onMomentumEnd}
         scrollEventThrottle={16}
       >
         {trips.map((trip) => (

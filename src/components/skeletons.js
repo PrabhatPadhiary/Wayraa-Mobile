@@ -143,6 +143,29 @@ export function TripDetailSkeleton() {
 }
 
 const styles = StyleSheet.create({
+  checklistHero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_base,
+    paddingTop: SIZES.spacing_sm,
+    paddingBottom: SIZES.spacing_lg,
+  },
+  checklistHeroText: {
+    flex: 1,
+    gap: SIZES.spacing_sm,
+  },
+  checklistTabs: {
+    flexDirection: 'row',
+    gap: SIZES.spacing_xl,
+    paddingVertical: SIZES.spacing_md,
+    marginBottom: SIZES.spacing_lg,
+  },
+  checklistCats: {
+    flexDirection: 'row',
+    gap: SIZES.spacing_md,
+    overflow: 'hidden',
+    marginBottom: SIZES.spacing_lg,
+  },
   fill: {
     flex: 1,
   },
@@ -251,6 +274,7 @@ const styles = StyleSheet.create({
   },
   rowText: { flex: 1 },
   gapMd: { marginTop: SIZES.spacing_md },
+  gapXs: { marginTop: SIZES.spacing_xs },
   gapBottom: { marginBottom: SIZES.spacing_md },
   itinerary: { padding: SIZES.spacing_base },
   chipsRow: {
@@ -270,10 +294,10 @@ function Card({ children, style }) {
 }
 
 /** Card heading: round icon + title (+ a button on the right). */
-function CardHead({ button = false }) {
+function CardHead({ button = false, icon = true }) {
   return (
     <View style={styles.headRow}>
-      <Skeleton width={32} height={32} radius={16} />
+      {icon && <Skeleton width={32} height={32} radius={16} />}
       <Skeleton width="38%" height={16} style={styles.headTitle} />
       {button && <Skeleton width={74} height={32} radius={16} />}
     </View>
@@ -299,12 +323,10 @@ export function BudgetSkeleton() {
   return (
     <Group label="Loading budget">
       <Card>
-        <CardHead button />
+        <CardHead button icon={false} />
         <Skeleton width="55%" height={28} style={styles.gapMd} />
         <Skeleton width="100%" height={8} radius={4} style={styles.gapMd} />
-        <View style={styles.statsRow}>
-          {[0, 1, 2].map((i) => <Skeleton key={i} width="31%" height={54} radius={SIZES.radius_md} />)}
-        </View>
+        <Skeleton width="70%" height={12} style={styles.gapXs} />
       </Card>
       <Card>
         <Skeleton width="42%" height={16} />
@@ -312,7 +334,7 @@ export function BudgetSkeleton() {
         {[0, 1, 2].map((i) => <Row key={i} thumb={30} round trailing />)}
       </Card>
       <Card>
-        <CardHead button />
+        <CardHead icon={false} />
         {[0, 1, 2].map((i) => <Row key={i} thumb={40} round trailing />)}
       </Card>
     </Group>
@@ -321,12 +343,26 @@ export function BudgetSkeleton() {
 
 /** Checklist tab: the add box, then a card of to-dos (tick circle + text). */
 export function ChecklistSkeleton({ count = 5 }) {
+  // Ring + count, the tabs, category cards, then the list.
   return (
     <Group label="Loading checklist">
-      <Skeleton width="100%" height={48} radius={SIZES.radius_lg} style={styles.gapBottom} />
+      <View style={styles.checklistHero}>
+        <Skeleton width={64} height={64} radius={32} />
+        <View style={styles.checklistHeroText}>
+          <Skeleton width="55%" height={22} />
+          <Skeleton width="80%" height={12} />
+        </View>
+      </View>
+      <View style={styles.checklistTabs}>
+        {[36, 40, 40].map((w, i) => <Skeleton key={i} width={w} height={14} />)}
+      </View>
+      <Skeleton width={110} height={16} style={styles.gapBottom} />
+      <View style={styles.checklistCats}>
+        {[0, 1, 2].map((i) => <Skeleton key={i} width={136} height={104} radius={SIZES.radius_lg} />)}
+      </View>
       <Card>
-        <CardHead />
-        {Array.from({ length: count }, (_, i) => <Row key={i} thumb={24} round />)}
+        <Skeleton width="25%" height={16} />
+        {Array.from({ length: count }, (_, i) => <Row key={i} thumb={22} round />)}
       </Card>
     </Group>
   );

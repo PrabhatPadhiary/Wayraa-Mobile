@@ -43,6 +43,7 @@ export {
   peekMyTrips,
   peekTrip,
   forgetTrip,
+  emitTripsChanged,
   duplicateTrip,
   deleteTripInBackground,
   onMyTripsChanged,
@@ -74,7 +75,9 @@ export {
   peekChecklist,
   createChecklistItem,
   toggleChecklistItem,
+  updateChecklistItem,
   deleteChecklistItem,
+  getChecklistFromOtherTrips,
 } from './checklistService';
 export { AuthRequiredError, ForbiddenError } from './errors';
 export {
@@ -90,6 +93,7 @@ export {
   parseInviteId,
   createInvitation,
   getShareLinks,
+  peekShareLinks,
   resetShareLink,
   getPendingInvitations,
   revokeInvitation,
@@ -97,6 +101,7 @@ export {
   joinTrip,
   changeMemberRole,
   removeMember,
+  leaveTrip,
 } from './invitationsService';
 export { getMyProfile, peekMyProfile, updateMyName, updateMyBio, MAX_BIO, signInMethods, sendPasswordReset, sendPasswordResetTo, deleteMyAccount, uploadProfilePhoto, removeProfilePhoto, uploadCoverPhoto, removeCoverPhoto, useMyPhoto, setMyPhoto, seedMyPhoto } from './profileService';
 export {
@@ -135,6 +140,10 @@ export {
   getJournalsForPlace,
   getTravellerProfile,
   peekTravellerProfile,
+  MAX_DESTINATIONS,
+  destinationsOf,
+  destinationShort,
+  destinationRoute,
 } from './journalsService';
 export { toggleLike, setLiked, likeStateOf, useLikeState, useLikes } from './likesStore';
 export {

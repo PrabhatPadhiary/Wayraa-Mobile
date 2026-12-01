@@ -9,6 +9,7 @@ import { fallbackGradientFor } from './PlaceTile';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
 import { useLikes } from '../services/likesStore';
+import { destinationShort } from '../services/journalsService';
 
 const TILE_COUNT = 4;  // under the featured story, two per row
 const FEATURED_HEIGHT = 230;
@@ -97,7 +98,7 @@ export default function CommunityHighlights({ journals, loading, navigation }) {
   for (let i = 0; i < rest.length; i += 2) rows.push(rest.slice(i, i + 2));
   const open = (j) => navigation.navigate('JournalDetail', { journalId: j.id, title: j.title });
   const featuredCover = coverOf(featured, IMAGE_WIDTH.PHOTO);
-  const byline = (j) => [j.author?.name || 'Traveller', j.destination].filter(Boolean).join(' · ');
+  const byline = (j) => [j.author?.name || 'Traveller', destinationShort(j)].filter(Boolean).join(' · ');
 
   return (
     <View style={styles.wrap}>

@@ -8,7 +8,6 @@ import {
   RefreshControl,
   TouchableOpacity,
   TextInput,
-  ScrollView,
   Animated,
   Easing,
 } from 'react-native';
@@ -27,7 +26,7 @@ import {
 import { COLORS, SIZES } from '../constants';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { ScreenHeader, FilterChips, Skeleton, JournalCard, EmptyState } from '../components';
-import { getJournalFeed, peekJournalFeed, toggleLike, setLiked, vibeLabel, getStoredUser } from '../services';
+import { getJournalFeed, peekJournalFeed, toggleLike, setLiked, getStoredUser, destinationsOf } from '../services';
 import { openStoryMenu, isMyStory, openTraveller } from '../utils/storyActions';
 import { showAlert } from '../components/AppDialog';
 import RefreshSpinner from '../components/RefreshSpinner';
@@ -49,7 +48,7 @@ function byPopularity(a, b) {
 /**
  * CommunityScreen — trip journals shared by travellers (public + published).
  *
- * Sort by Recent / Popular, filter by vibe (built from the vibes in the feed),
+ * Sort by Recent / Popular
  * and search by destination, title or author. Hearts toggle likes right on
  * the card; tapping a card opens the full story.
  */
@@ -60,7 +59,6 @@ export default function CommunityScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
   const [sort, setSort] = useState('recent');
-  const [vibe, setVibe] = useState('all');
   const [query, setQuery] = useState('');
   const [headerHeight, setHeaderHeight] = useState(0);
   // Header collapses on scroll down (title + share row fold away, leaving the
@@ -172,19 +170,11 @@ export default function CommunityScreen({ navigation }) {
   // Refresh on focus so likes / comments made on a story show up here.
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  // Vibe chips: only vibes that actually appear in the feed, most used first.
-  const vibeCounts = {};
-  journals.forEach((j) => j.vibes.forEach((v) => {
-    const key = v.toLowerCase();
-    vibeCounts[key] = (vibeCounts[key] || 0) + 1;
-  }));
-  const vibeChips = Object.keys(vibeCounts).sort((a, b) => vibeCounts[b] - vibeCounts[a]);
 
   const q = query.trim().toLowerCase();
   const matching = journals
-    .filter((j) => vibe === 'all' || j.vibes.some((v) => v.toLowerCase() === vibe))
     .filter((j) => !q
-      || (j.destination || '').toLowerCase().includes(q)
+      || destinationsOf(j).some((d) => d.toLowerCase().includes(q))
       || (j.title || '').toLowerCase().includes(q)
       || (j.author?.name || '').toLowerCase().includes(q));
   // The feed already comes newest first.
@@ -232,32 +222,6 @@ export default function CommunityScreen({ navigation }) {
         )}
       </View>
 
-      {vibeChips.length > 0 && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.vibeScroll}
-          contentContainerStyle={styles.vibeRow}
-        >
-          {['all', ...vibeChips].map((v) => {
-            const on = vibe === v;
-            return (
-              <TouchableOpacity
-                key={v}
-                style={[styles.vibeChip, on && styles.vibeChipOn]}
-                onPress={() => setVibe(v)}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-              >
-                <Text style={[styles.vibeChipText, on && styles.vibeChipTextOn]}>
-                  {v === 'all' ? 'All vibes' : vibeLabel(v)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      )}
     </View>
   );
 
@@ -267,12 +231,7 @@ export default function CommunityScreen({ navigation }) {
         <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading stories">
           {[0, 1].map((i) => (
             <View key={i} style={styles.skeletonCard}>
-              <Skeleton width="100%" height={190} radius={0} />
-              <View style={styles.skeletonBody}>
-                <Skeleton width="75%" height={18} />
-                <Skeleton width="100%" height={12} style={styles.skeletonGap} />
-                <Skeleton width="60%" height={12} style={styles.skeletonGap} />
-              </View>
+              <Skeleton width="100%" height="100%" radius={0} />
             </View>
           ))}
         </View>
@@ -308,7 +267,7 @@ export default function CommunityScreen({ navigation }) {
         style={styles.state}
         icon="search-outline"
         title="No matching stories"
-        text="Try another search or vibe."
+        text="Try another search."
       />
     );
   };
@@ -497,6 +456,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: '#E9EDF1',
+    marginBottom: SIZES.spacing_base, // space before the first story
   },
   searchInput: {
     flex: 1,
@@ -504,49 +464,14 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
   },
-  vibeScroll: {
-    marginHorizontal: -SIZES.spacing_base,
-    marginTop: SIZES.spacing_md,
-    marginBottom: SIZES.spacing_base,
-    flexGrow: 0,
-  },
-  vibeRow: {
-    gap: SIZES.spacing_sm,
-    paddingHorizontal: SIZES.spacing_base,
-  },
-  vibeChip: {
-    paddingHorizontal: SIZES.spacing_md,
-    paddingVertical: 6,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: '#E9EDF1',
-  },
-  vibeChipOn: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
-  vibeChipText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textPrimary,
-  },
-  vibeChipTextOn: {
-    color: COLORS.white,
-    fontFamily: 'Poppins_600SemiBold',
-  },
 
+  // Same shape as the 4:5 photo card.
   skeletonCard: {
     marginTop: SIZES.spacing_base,
+    aspectRatio: 4 / 5,
     borderRadius: SIZES.radius_xl,
     overflow: 'hidden',
     backgroundColor: COLORS.white,
-  },
-  skeletonBody: {
-    padding: SIZES.spacing_base,
-  },
-  skeletonGap: {
-    marginTop: SIZES.spacing_sm,
   },
 
   state: {

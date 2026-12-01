@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 import { Modal, View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,18 +9,23 @@ import { COLORS, SIZES } from '../constants';
 /**
  * The trip's invite QR, big enough to scan from across a table. A friend
  * points their phone camera at it and lands on the trip's join page (the
- * app on Android, the website on iPhone). "Share link" sends the same link
- * another way.
+ * app on Android, the website on iPhone). A switch picks whether they join
+ * as an Editor or a Viewer. "Share link" sends the same link another way.
  *
  * @param {boolean} visible
  * @param {string} tripName
- * @param {string|null} link     the trip's invite link (editor role)
- * @param {() => void} onShare
+ * @param {object|null} links    the trip's invite links: { member: { link }, viewer: { link } }
+ * @param {'member'|'viewer'} [initialRole='member']  shown first each time it opens
+ * @param {(role: string, link: string) => void} onShare
  * @param {() => void} onClose
  * @param {string[]} [joined]   people who joined while it's open (live), newest last
  */
-export default function InviteQrSheet({ visible, tripName, link, onShare, onClose, joined = [] }) {
+export default function InviteQrSheet({ visible, tripName, links, initialRole = 'member', onShare, onClose, joined = [] }) {
   const insets = useSafeAreaInsets();
+  const [role, setRole] = useState(initialRole);
+  useEffect(() => { if (visible) setRole(initialRole); }, [visible, initialRole]);
+  const link = links?.[role]?.link || null;
+  const roleName = role === 'viewer' ? 'Viewer' : 'Editor';
   // Someone just joined: a success buzz (the banner says who).
   const seen = useRef(joined.length);
   useEffect(() => {
@@ -48,13 +53,39 @@ export default function InviteQrSheet({ visible, tripName, link, onShare, onClos
           )}
           <Text style={styles.eyebrow}>SCAN TO JOIN</Text>
           <Text style={styles.title} numberOfLines={2}>{tripName}</Text>
-          <View style={styles.qr} accessible accessibilityLabel={`QR code to join ${tripName}`}>
+          {/* Who joins as what: Editor (can add and edit) or Viewer (view only). */}
+          <View style={styles.roles} accessibilityRole="radiogroup">
+            {[['member', 'Editor'], ['viewer', 'Viewer']].map(([key, label]) => {
+              const on = role === key;
+              return (
+                <TouchableOpacity
+                  key={key}
+                  style={[styles.role, on && styles.roleOn]}
+                  onPress={() => {
+                    if (!on) Haptics.selectionAsync().catch(() => {});
+                    setRole(key);
+                  }}
+                  activeOpacity={0.85}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`Join as ${label}`}
+                >
+                  <Text style={[styles.roleText, on && styles.roleTextOn]}>{label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <View style={[styles.qr, styles.qrUnderRoles]} accessible accessibilityLabel={`QR code to join ${tripName} as ${roleName}`}>
             {link
               ? <QRCode value={link} size={220} color={COLORS.textPrimary} backgroundColor={COLORS.white} ecl="M" />
               : <Text style={styles.noLink}>Invite link not available. Check your connection.</Text>}
           </View>
-          <Text style={styles.hint}>Point a phone camera at the code. They'll join as an editor.</Text>
-          <TouchableOpacity style={styles.share} onPress={onShare} disabled={!link} activeOpacity={0.88} accessibilityRole="button">
+          <Text style={styles.hint}>
+            {role === 'viewer'
+              ? "Point a phone camera at the code. They'll join as a Viewer and can only view the trip."
+              : "Point a phone camera at the code. They'll join as an Editor and can add and edit plans."}
+          </Text>
+          <TouchableOpacity style={styles.share} onPress={() => onShare(role, link)} disabled={!link} activeOpacity={0.88} accessibilityRole="button">
             <Ionicons name="share-outline" size={18} color={COLORS.white} />
             <Text style={styles.shareText}>Share link instead</Text>
           </TouchableOpacity>
@@ -141,6 +172,41 @@ const styles = StyleSheet.create({
     minWidth: 244,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  // Editor / Viewer switch above the code.
+  roles: {
+    flexDirection: 'row',
+    marginTop: SIZES.spacing_md,
+    padding: 3,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: COLORS.backgroundWarm,
+  },
+  role: {
+    minWidth: 96,
+    height: 36,
+    paddingHorizontal: SIZES.spacing_base,
+    borderRadius: SIZES.radius_full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleOn: {
+    backgroundColor: COLORS.white,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+  },
+  roleText: {
+    fontSize: SIZES.sm + 1,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textSecondary,
+  },
+  roleTextOn: {
+    color: COLORS.textPrimary,
+  },
+  qrUnderRoles: {
+    marginTop: SIZES.spacing_md,
   },
   noLink: {
     fontSize: SIZES.md,

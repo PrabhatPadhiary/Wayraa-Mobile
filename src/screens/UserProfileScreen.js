@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import { EmptyState } from '../components';
-import { useStoryPlaces, TravelStyle, WhereBeen, StoryGrid, placeOf } from '../components/TravellerSections';
+import { useStoryPlaces, TravelStyle, WhereBeen, StoryGrid, placesOf } from '../components/TravellerSections';
 import RankBadge from '../components/RankBadge';
 import { ProfileSceneBack, ProfileSceneFront, SCENE_W, SCENE_H } from '../components/ProfileScene';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
@@ -110,7 +110,7 @@ export default function UserProfileScreen({ navigation, route }) {
   const { width: windowWidth } = useWindowDimensions();
 
   const shown = useMemo(
-    () => (activePlace ? stories.filter((s) => placeOf(s).toLowerCase() === activePlace) : stories),
+    () => (activePlace ? stories.filter((s) => placesOf(s).some((p) => p.toLowerCase() === activePlace)) : stories),
     [stories, activePlace]
   );
 

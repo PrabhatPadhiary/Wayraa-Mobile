@@ -100,7 +100,8 @@ export function startStoryUpload(journal, photos) {
   set({
     status: 'uploading',
     title: journal.title,
-    coverUri: photos[0]?.uri || null,
+    // The small copy the composer made, when there is one.
+    coverUri: photos[0]?.thumbUri || photos[0]?.uri || null,
     total: photos.length,
     uploaded: 0,
     progress: 0,

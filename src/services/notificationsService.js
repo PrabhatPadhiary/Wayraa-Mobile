@@ -46,7 +46,9 @@ export function setupNotificationHandler(getOpenTripId, getOpenJournalId) {
   Notifications.setNotificationHandler({
     handleNotification: async (notification) => {
       const data = notification?.request?.content?.data || {};
-      const onThatTrip = (!!data.tripId && data.type !== 'reminder' && getOpenTripId?.() === data.tripId)
+      // Reminders and "How was your trip?" show even on the trip's page.
+      const tripUpdate = data.type !== 'reminder' && data.type !== 'story_prompt';
+      const onThatTrip = (!!data.tripId && tripUpdate && getOpenTripId?.() === data.tripId)
         || (!!data.journalId && getOpenJournalId?.() === data.journalId);
       return {
         shouldShowBanner: !onThatTrip,

@@ -9,6 +9,26 @@ export function showTripActionMenu({ tripName, onEdit, onDelete }) {
   ]);
 }
 
+/** Trip menu for someone who joined (not the owner): just "Leave trip". */
+export function showMemberTripMenu({ tripName, onLeave }) {
+  showAlert(tripName, undefined, [
+    { text: 'Leave trip', icon: 'exit-outline', style: 'destructive', onPress: onLeave },
+    { text: 'Cancel', style: 'cancel' },
+  ], { sheet: true });
+}
+
+/** Confirm before leaving a trip. Calls `onConfirm` on "Leave". */
+export function confirmLeaveTrip(tripName, onConfirm) {
+  showAlert(
+    `Leave "${tripName}"?`,
+    "It's removed from your trips. Expenses you paid or shared stay on the trip. You'll need a new invite to rejoin.",
+    [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Leave', style: 'destructive', onPress: onConfirm },
+    ]
+  );
+}
+
 /** Confirm before permanently deleting a trip. Calls `onConfirm` on "Delete". */
 export function confirmDeleteTrip(tripName, onConfirm) {
   showAlert(

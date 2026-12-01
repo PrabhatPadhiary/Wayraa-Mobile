@@ -322,6 +322,12 @@ export default function ItineraryTab({
     });
   }, [days, daySet]);
 
+  // The tab stays open in the background, so a day picked later from
+  // Overview ("Trip at a glance") switches to it here.
+  useEffect(() => {
+    if (initialDay != null && daySet.has(initialDay)) setSelectedDay(initialDay);
+  }, [initialDay]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Scroll the day strip so the selected day is visible (pills are 64 wide + gap).
   useEffect(() => {
     const idx = days.findIndex((d) => d.day === selectedDay);

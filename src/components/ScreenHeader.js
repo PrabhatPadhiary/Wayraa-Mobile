@@ -54,6 +54,7 @@ export default function ScreenHeader({
   left,
   collapseExtra = 0,
   onCollapseDistance,
+  titleInset = 0, // keep the centred title clear of buttons at the sides
 }) {
   const insets = useSafeAreaInsets();
 
@@ -119,7 +120,7 @@ export default function ScreenHeader({
           ],
         }}
       >
-        <View style={styles.titleBlock}>
+        <View style={[styles.titleBlock, titleInset ? { paddingHorizontal: titleInset } : null]}>
           <Text style={styles.title} numberOfLines={1}>
             {title}
           </Text>

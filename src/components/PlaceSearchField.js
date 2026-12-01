@@ -25,6 +25,8 @@ export function placeIconFor(result) {
  * @param {boolean} [regionsOnly]       suggest cities / regions only
  * @param {{ lat, lng, radius }} [near] only suggest places inside this area
  * @param {boolean} [autoFocus]       focus the field (and open the keyboard) on mount
+ * @param {() => void} [onFocus]      the field got focus (e.g. scroll it up, so the
+ *                                    suggestions under it aren't behind the keyboard)
  */
 export default function PlaceSearchField({
   onSelect,
@@ -34,6 +36,7 @@ export default function PlaceSearchField({
   regionsOnly = false,
   near = null,
   autoFocus = false,
+  onFocus,
 }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
@@ -81,6 +84,7 @@ export default function PlaceSearchField({
           placeholderTextColor={COLORS.textMuted}
           autoCorrect={false}
           autoFocus={autoFocus}
+          onFocus={onFocus}
           returnKeyType="search"
           accessibilityLabel={placeholder}
         />

@@ -19,12 +19,15 @@ export function groupDigits(value, currency) {
 }
 
 /**
- * "₹8,400", "$120", "AED 1,200": a whole amount with the trip's currency
- * symbol. Codes (two or more capitals) read better with a space before the number.
+ * "₹8,400", "$120", "AED 1,200": the amount with the trip's currency symbol.
+ * Whole amounts stay whole; anything with paise/cents shows both digits
+ * ("₹1,250.50", "₹33.33") so it matches what was entered. Codes (two or
+ * more capitals) read better with a space before the number.
  */
 export function formatMoney(amount, currency) {
   const cur = currency || '₹';
-  const n = groupDigits(Math.round(Number(amount) || 0), cur);
+  const cents = Math.round((Number(amount) || 0) * 100);
+  const n = groupDigits(cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2), cur);
   return /^[A-Z]{2,}/.test(cur) ? `${cur} ${n}` : `${cur}${n}`;
 }
 

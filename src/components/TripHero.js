@@ -63,6 +63,9 @@ export default function TripHero({ title, countdown, photos, height, bottomInset
         pagingEnabled
         scrollEnabled={multi}
         showsHorizontalScrollIndicator={false}
+        // The dot follows each photo as it passes, even mid-swipe.
+        scrollEventThrottle={16}
+        onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
         onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
         accessibilityLabel={multi ? `Photos of each stop, ${page + 1} of ${photos.length}` : undefined}
       >

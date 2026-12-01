@@ -31,9 +31,12 @@ const TYPE_ICON = {
   announcement: { name: 'megaphone', bg: COLORS.accent },
   poll: { name: 'stats-chart', bg: COLORS.primaryLight },
   joined: { name: 'person-add', bg: COLORS.success },
+  left: { name: 'person-remove', bg: COLORS.textSecondary },
   places: { name: 'bookmark', bg: COLORS.primaryLight },
   expenses: { name: 'wallet', bg: '#8A6D3B' },
   itinerary: { name: 'calendar', bg: COLORS.primary },
+  reminder: { name: 'alarm', bg: COLORS.accentDeep },
+  story_prompt: { name: 'create', bg: COLORS.accent },
   likes: { name: 'heart', bg: '#E05024' },
   comment: { name: 'chatbubble', bg: COLORS.primaryLight },
   reply: { name: 'return-down-forward', bg: COLORS.primaryLight },
@@ -121,9 +124,15 @@ export default function NotificationsScreen({ navigation }) {
       return;
     }
     if (!item.tripId) return;
+    // "How was your trip?": write a story about it.
+    if (item.type === 'story_prompt') {
+      navigation.navigate('WriteJournal', { tripId: item.tripId });
+      return;
+    }
     navigation.navigate('MyTrips', {
       screen: 'TripDetail',
-      params: { tripId: item.tripId, tripName: item.title },
+      // A checklist reminder opens the trip's checklist.
+      params: { tripId: item.tripId, tripName: item.title, initialTab: item.type === 'reminder' ? 'checklist' : undefined },
       initial: false, // keep My Trips underneath, so back lands there
     });
   };

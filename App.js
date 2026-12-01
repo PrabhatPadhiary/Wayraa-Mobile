@@ -20,6 +20,7 @@ import { hydrateCache } from './src/services/cache';
 import OfflineBanner from './src/components/OfflineBanner';
 import './src/config/offlineFetch';
 import { AppDialogHost } from './src/components/AppDialog';
+import { AppToastHost } from './src/components/AppToast';
 import { PassPrintHost } from './src/components/PassPrintOverlay';
 import { TicketRipHost } from './src/components/TicketRipOverlay';
 import { TipsHost } from './src/components/Tips';
@@ -118,12 +119,18 @@ function openTripFromNotification(data) {
     });
     return;
   }
+  // "How was your trip?" (the day after it ended): write a story about it.
+  if (data.type === 'story_prompt') {
+    navigationRef.navigate('WriteJournal', { tripId: data.tripId });
+    return;
+  }
   if (openTripId() === data.tripId) return;
   navigationRef.navigate('Main', {
     screen: 'MyTrips',
     params: {
       screen: 'TripDetail',
-      params: { tripId: data.tripId, tripName: data.tripName },
+      // A checklist reminder opens the trip's checklist.
+      params: { tripId: data.tripId, tripName: data.tripName, initialTab: data.type === 'reminder' ? 'checklist' : undefined },
       initial: false,
     },
   });
@@ -153,16 +160,30 @@ preloadPublic(HOME_STATIC_IMAGES);
  * My Trips → Join a trip.
  */
 const linking = {
-  // https://wayraa.com/join/<id> opens here directly on Android (App Links:
-  // app.json intentFilters + wayraa.com/.well-known/assetlinks.json).
+  // https://wayraa.com/join/<id> and shared stories
+  // (https://wayraa.com/community/journal/<id>) open here directly on Android
+  // (App Links: app.json intentFilters + wayraa.com/.well-known/assetlinks.json).
   prefixes: [Linking.createURL('/'), 'wayraa://', 'https://wayraa.com'],
   config: {
     screens: {
       Main: {
         screens: {
           MyTrips: {
+            // Put the My Trips list underneath a linked Join screen (and the
+            // trip it opens), so back goes to the list. Without it the stack
+            // held only Join → TripDetail: back fell through to Home, and the
+            // My Trips tab kept reopening that trip until the app restarted.
+            initialRouteName: 'MyTripsHome',
             screens: {
               JoinTrip: 'join/:inviteId',
+            },
+          },
+          // A shared story opens on the Community tab, its list underneath
+          // (so back goes to Community, not out of the app).
+          Community: {
+            initialRouteName: 'CommunityHome',
+            screens: {
+              JournalDetail: 'community/journal/:journalId',
             },
           },
         },
@@ -301,6 +322,8 @@ export default function App() {
         <PassPrintHost />
         {/* A deleted trip's ticket ripping in half (ripTicket). */}
         <TicketRipHost />
+        {/* Short notes like "Saved to drafts" (showAppToast), over the screens. */}
+        <AppToastHost />
         {/* Wayraa's own alerts and menus (showAlert), above everything. */}
         <AppDialogHost />
       </BottomBarProvider>

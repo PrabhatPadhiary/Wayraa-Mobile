@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import PassportStamp from './PassportStamp';
 import TravellerMap from './TravellerMap';
-import { vibeLabel, vibeIcon, geocodePlaceName } from '../services';
+import { vibeLabel, vibeIcon, geocodePlaceName, destinationsOf } from '../services';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
 
 /**
@@ -30,9 +30,14 @@ const TOP_VIBES = 4;
 // Names looked up on the phone for the map, at most (the rest go without).
 const MAX_LOOKUPS = 15;
 
-/** "Kyoto, Japan" -> "Kyoto" (grouping key and stamp text). */
+/** "Kyoto, Japan" -> "Kyoto" (grouping key and stamp text): the main destination. */
 export function placeOf(story) {
   return (story.destination || '').split(',')[0].trim();
+}
+
+/** Every destination of a story as city names ("Jaipur", "Udaipur", ...). */
+export function placesOf(story) {
+  return destinationsOf(story).map((d) => d.split(',')[0].trim()).filter(Boolean);
 }
 
 /** "Mar 2026", from the trip's dates (else when it was posted). */
@@ -51,16 +56,18 @@ export function monthLabel(story) {
 export function useStoryPlaces(stories) {
   const places = useMemo(() => {
     const byPlace = new Map();
-    (stories || []).forEach((s) => {
-      const p = placeOf(s);
+    // A story with several destinations counts towards each of them.
+    (stories || []).forEach((s) => destinationsOf(s).forEach((full, i) => {
+      const p = full.split(',')[0].trim();
       if (!p) return;
       const key = p.toLowerCase();
-      const entry = byPlace.get(key) || { key, label: p, place: s.destination || p, when: monthLabel(s), count: 0, vibes: new Map(), lat: null, lng: null };
+      const entry = byPlace.get(key) || { key, label: p, place: full, when: monthLabel(s), count: 0, vibes: new Map(), lat: null, lng: null };
       entry.count += 1;
-      if (entry.lat == null && s.point) { entry.lat = s.point.lat; entry.lng = s.point.lng; }
+      // The story's map point is its main destination's; others are looked up by name.
+      if (i === 0 && entry.lat == null && s.point) { entry.lat = s.point.lat; entry.lng = s.point.lng; }
       (s.vibes || []).forEach((v) => entry.vibes.set(v.toLowerCase(), (entry.vibes.get(v.toLowerCase()) || 0) + 1));
       byPlace.set(key, entry);
-    });
+    }));
     return [...byPlace.values()].map((e) => {
       const top = [...e.vibes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
       return { ...e, icon: top ? vibeIcon(top) : 'airplane-outline' };

@@ -57,7 +57,7 @@ import useRankUp from '../hooks/useRankUp';
 import { rankFromProfile } from '../utils/ranks';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { useOnReconnect } from '../hooks/useNetwork';
-import { useStoryPlaces, TravelStyle, WhereBeen, StoryGrid, placeOf } from '../components/TravellerSections';
+import { useStoryPlaces, TravelStyle, WhereBeen, StoryGrid, placesOf } from '../components/TravellerSections';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
   'August', 'September', 'October', 'November', 'December'];
@@ -137,7 +137,7 @@ export default function ProfileScreen({ navigation }) {
   const myStories = useMemo(() => publicMe?.stories || [], [publicMe]);
   const { places, vibes, mapPlaces } = useStoryPlaces(myStories);
   const shownStories = useMemo(
-    () => (activePlace ? myStories.filter((x) => placeOf(x).toLowerCase() === activePlace) : myStories).slice(0, PROFILE_STORIES),
+    () => (activePlace ? myStories.filter((x) => placesOf(x).some((p) => p.toLowerCase() === activePlace)) : myStories).slice(0, PROFILE_STORIES),
     [myStories, activePlace]
   );
 

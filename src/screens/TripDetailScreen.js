@@ -26,7 +26,7 @@ import { avatarColorFor, initialsFor } from '../utils/avatars';
 import TripHero from '../components/TripHero';
 import AnnouncementsCard from '../components/AnnouncementsCard';
 import PollsCard from '../components/PollsCard';
-import { showTripActionMenu, confirmDeleteTrip } from '../utils/tripActions';
+import { showTripActionMenu, showMemberTripMenu, confirmDeleteTrip, confirmLeaveTrip } from '../utils/tripActions';
 import { useBottomBar } from '../context/BottomBarContext';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import useAuth from '../hooks/useAuth';
@@ -34,9 +34,17 @@ import {
   getTripById,
   getExpenses,
   getItinerary,
+  peekExpenses,
+  peekItinerary,
   getStoredUser,
   getShareLinks,
+  peekShareLinks,
   deleteTripInBackground,
+  leaveTrip,
+  getBalances,
+  peekBalances,
+  forgetTrip,
+  emitTripsChanged,
   peekMyTrips,
   addTripDestination,
   removeTripPlace,
@@ -57,6 +65,7 @@ import { showAlert } from '../components/AppDialog';
 import { registerPassTarget, onPassLanded } from '../components/PassPrintOverlay';
 import TripTicket, { TICKET_TEAR_FROM_RIGHT } from '../components/TripTicket';
 import InviteQrSheet from '../components/InviteQrSheet';
+import FloatingAddButton from '../components/FloatingAddButton';
 import TornEdge from '../components/TornEdge';
 import { shareInvite } from '../components/TravellersSheet';
 import { onTripPicksSaving } from '../hooks/useTripPicks';
@@ -78,7 +87,7 @@ const SHEET_BG = COLORS.backgroundWarm; // alpine frost (60%)
 // Filled Ionicons, the same set and size as the main tabs (Home, My trips…),
 // so the bar looks the same in a trip as everywhere else.
 const TRIP_TABS = [
-  { key: 'overview', label: 'Overview', icon: 'ticket' },
+  { key: 'overview', label: 'Overview', icon: 'earth' },
   { key: 'itinerary', label: 'Itinerary', icon: 'calendar' },
   { key: 'budget', label: 'Budget', icon: 'wallet' },
   { key: 'checklist', label: 'Checklist', icon: 'clipboard' },
@@ -230,6 +239,8 @@ export default function TripDetailScreen({ navigation, route }) {
   ));
   // The trip's tab bar hides while you scroll down and returns on scroll up; a new section starts with it showing.
   const onBarScroll = useHideTabBarOnScroll(activeTab);
+  // Tabs opened once stay built (hidden) so going back to them is instant.
+  const [visitedTabs, setVisitedTabs] = useState(() => [activeTab]);
   // Itinerary drag and drop: a layer above the page (drag card, drop bar,
   // undo toast) and the page frozen while dragging.
   const [tabOverlay, setTabOverlay] = useState(null);
@@ -264,8 +275,10 @@ export default function TripDetailScreen({ navigation, route }) {
   const selectTab = useCallback((key) => {
     if (key !== 'itinerary') setItinStartDay(null);
     setActiveTab(key);
+    setVisitedTabs((prev) => (prev.includes(key) ? prev : [...prev, key]));
     const y = key === 'overview' ? overviewYRef.current : 0;
-    restoreOverviewYRef.current = key === 'overview' && y > 0 ? y : null;
+    // Overview stays built while hidden, so it's still where you left it.
+    restoreOverviewYRef.current = null;
     scrollY.setValue(y);
     const dark = key === 'overview' && y > HEADER_SHOW_AT - 20;
     darkStatusBarRef.current = dark;
@@ -291,7 +304,7 @@ export default function TripDetailScreen({ navigation, route }) {
     navigation.setOptions({ gestureEnabled: activeTab === 'overview' });
   }, [navigation, activeTab]);
   // Bumped by pull-to-refresh on the work tabs so they reload their data.
-  const [tabRefreshKey, setTabRefreshKey] = useState(0);
+  const [tabRefreshKeys, setTabRefreshKeys] = useState({});
   const [tabHeaderHeight, setTabHeaderHeight] = useState(120);
   // Which destination "Add place" targets (matters only for multi-stop trips).
   // Selected stop: its places are listed and "Add place" adds to it.
@@ -499,13 +512,28 @@ export default function TripDetailScreen({ navigation, route }) {
   // shown, so expenses added on the Budget tab are reflected.
   const [spentTotal, setSpentTotal] = useState(null);
   const [openBudgetSheet, setOpenBudgetSheet] = useState(false);
+  // The Budget header's "Add expense": BudgetTab opens its sheet.
+  const [openExpenseSheet, setOpenExpenseSheet] = useState(false);
+  // The Budget tab's opening motion (total counting up, bars filling): once
+  // per visit to the trip, not every time you switch back to the tab.
+  const budgetIntroPlayed = useRef(false);
+  // The same for the Checklist tab (bars filling, the count climbing).
+  const checklistIntroPlayed = useRef(false);
+  // The Checklist's floating +: ChecklistTab opens its quick-add card, out of
+  // the button (its position on screen, or true when unknown).
+  const [openChecklistAdd, setOpenChecklistAdd] = useState(null);
+  const checklistAddOpened = useCallback(() => setOpenChecklistAdd(null), []);
+  const expenseSheetOpened = useCallback(() => setOpenExpenseSheet(false), []);
   // Owner trip actions (⋯ menu): edit sheet + delete.
   const [editOpen, setEditOpen] = useState(false);
   const [tripDatesOpen, setTripDatesOpen] = useState(false);
   // Travellers sheet: who's on the trip, and inviting friends.
   const [travellersOpen, setTravellersOpen] = useState(false);
   // The ticket's invite QR, for people who can invite; tapping it shows it big.
-  const [inviteLink, setInviteLink] = useState(null);
+  // Saved from last time, so the QR is there straight away.
+  const [shareLinks, setShareLinks] = useState(() => peekShareLinks(tripId) || null);
+  // The ticket's own QR is always the Editor link.
+  const inviteLink = shareLinks?.member?.link || null;
   const [qrOpen, setQrOpen] = useState(false);
   // Who joined while the QR was up (shown on it, live).
   const [qrJoined, setQrJoined] = useState([]);
@@ -516,7 +544,6 @@ export default function TripDetailScreen({ navigation, route }) {
     try {
       const link = inviteLink || (await getShareLinks(trip.id))?.member?.link;
       if (!link) throw new Error('Could not load the invite link. Please try again.');
-      setInviteLink(link);
       await shareInvite(trip.name, { role: 'member', link });
     } catch (e) {
       showAlert('Could not share the invite', e?.message || 'Please try again.');
@@ -524,27 +551,38 @@ export default function TripDetailScreen({ navigation, route }) {
   };
   const canShareQr = ['owner', 'member'].includes((trip?.myRole || '').toLowerCase());
   useEffect(() => {
-    if (!trip?.id || !canShareQr) { setInviteLink(null); return undefined; }
+    if (!trip?.id || !canShareQr) { setShareLinks(null); return undefined; }
     let alive = true;
+    const saved = peekShareLinks(trip.id);
+    if (saved) setShareLinks(saved);
     getShareLinks(trip.id)
-      .then((links) => { if (alive) setInviteLink(links?.member?.link || null); })
+      .then((links) => { if (alive) setShareLinks(links || null); })
       .catch(() => {});
     return () => { alive = false; };
   }, [trip?.id, canShareQr]);
   const [deletingTrip, setDeletingTrip] = useState(false);
+  const [leavingTrip, setLeavingTrip] = useState(false);
   // Itinerary items, for the Overview "Next up" card.
   const [planItems, setPlanItems] = useState(null);
   useEffect(() => {
     if (!tripLoaded || activeTab !== 'overview' || !isFocused) return undefined;
     let cancelled = false;
+    const total = (list) => list.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    // What's saved on the phone straight away (the Budget and Itinerary tabs
+    // keep it up to date), then a quiet refresh that only redraws on a change.
+    const savedExpenses = peekExpenses(tripId);
+    if (savedExpenses) setSpentTotal(total(savedExpenses));
+    const savedPlan = peekItinerary(tripId);
+    if (savedPlan) setPlanItems((prev) => (prev === savedPlan ? prev : savedPlan));
     getExpenses(tripId)
-      .then((list) => {
-        if (!cancelled) setSpentTotal(list.reduce((sum, e) => sum + (Number(e.amount) || 0), 0));
-      })
-      .catch(() => { if (!cancelled) setSpentTotal(null); });
+      .then((list) => { if (!cancelled) setSpentTotal(total(list)); })
+      .catch(() => { if (!cancelled && !savedExpenses) setSpentTotal(null); });
     getItinerary(tripId)
-      .then((list) => { if (!cancelled) setPlanItems(list); })
-      .catch(() => { if (!cancelled) setPlanItems(null); });
+      .then((list) => {
+        if (cancelled) return;
+        setPlanItems((prev) => (prev && JSON.stringify(prev) === JSON.stringify(list) ? prev : list));
+      })
+      .catch(() => { if (!cancelled && !savedPlan) setPlanItems(null); });
     return () => { cancelled = true; };
   }, [tripLoaded, activeTab, isFocused, tripId]);
   useEffect(() => {
@@ -619,8 +657,82 @@ export default function TripDetailScreen({ navigation, route }) {
     });
   };
 
+  // Leaving: wait for the server (it refuses while you owe or are owed
+  // money), then the trip is gone from your trips and you're back at My Trips.
+  const leaveThisTrip = async () => {
+    const { id, name } = trip;
+    setLeavingTrip(true);
+    try {
+      await leaveTrip(id);
+    } catch (e) {
+      setLeavingTrip(false);
+      if (e?.code === 'unsettled') {
+        showAlert('Settle up first', e.message, [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open budget', onPress: () => selectTab('budget') },
+        ]);
+      } else {
+        showAlert(`Could not leave "${name}"`, e?.message || 'Please try again.');
+      }
+      return;
+    }
+    forgetTrip(id);
+    emitTripsChanged();
+    const left = (peekMyTrips() || []).length;
+    navigation.popToTop();
+    if (left === 0) navigation.getParent()?.navigate('Explore');
+  };
+  // The latest balances, fetched as soon as "Leave trip" comes into view
+  // (the ⋯ menu or the Travellers sheet opens), so they're in by the time
+  // it's tapped and the answer shows at once.
+  const leaveCheck = useRef(null); // { at, promise }
+  const prefetchLeaveCheck = useCallback(() => {
+    if (!trip?.id || isOwner) return;
+    const last = leaveCheck.current;
+    if (last && Date.now() - last.at < 30000) return;
+    leaveCheck.current = { at: Date.now(), promise: getBalances(trip.id).catch(() => null) };
+  }, [trip?.id, isOwner]);
+  useEffect(() => { if (travellersOpen) prefetchLeaveCheck(); }, [travellersOpen, prefetchLeaveCheck]);
+
+  // Money first: while you owe or are owed anything, say so (and offer the
+  // budget) instead of asking to leave. The server checks again when you do.
+  const askToLeave = async () => {
+    const { id, name, currency } = trip;
+    const me = await getStoredUser().catch(() => null);
+    const netIn = (balances) => Number(balances?.people?.find((p) => p.userId === me?.id)?.net) || 0;
+    // The saved copy answers at once when it says you're settled. Otherwise
+    // use the latest (normally already fetched when the menu opened), so an
+    // old copy never blocks you.
+    let net = netIn(peekBalances(id));
+    if (!peekBalances(id) || Math.abs(net) >= 0.01) {
+      prefetchLeaveCheck();
+      const fresh = await (leaveCheck.current?.promise || getBalances(id).catch(() => null));
+      if (fresh) net = netIn(fresh);
+    }
+    if (Math.abs(net) >= 0.01) {
+      const amount = formatMoney(Math.abs(net), currency);
+      showAlert(
+        'Settle up first',
+        net < 0
+          ? `You still owe ${amount} on this trip. Settle up before you leave.`
+          : `You're still owed ${amount} on this trip. Settle up before you leave.`,
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open budget', onPress: () => selectTab('budget') },
+        ],
+      );
+      return;
+    }
+    confirmLeaveTrip(name, leaveThisTrip);
+  };
+
   const openTripMenu = () => {
     if (!trip) return;
+    if (!isOwner) {
+      prefetchLeaveCheck();
+      showMemberTripMenu({ tripName: trip.name, onLeave: askToLeave });
+      return;
+    }
     showTripActionMenu({
       tripName: trip.name,
       onEdit: () => setEditOpen(true),
@@ -1038,30 +1150,6 @@ export default function TripDetailScreen({ navigation, route }) {
     </TouchableOpacity>
   );
 
-  // Owner-only ⋯ button, top right (opposite the back button).
-  const renderMenuButton = (onHeader) => (isOwner ? (
-    <TouchableOpacity
-      style={[
-        styles.backButton,
-        styles.menuButton,
-        onHeader && styles.backButtonOnHeader,
-        { top: insets.top + (onHeader ? SIZES.spacing_base : SIZES.spacing_sm) },
-      ]}
-      onPress={openTripMenu}
-      disabled={deletingTrip}
-      accessibilityLabel="Trip options"
-      accessibilityHint="Edit or delete this trip"
-      activeOpacity={0.8}
-      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-    >
-      {deletingTrip ? (
-        <ActivityIndicator size="small" color={COLORS.white} />
-      ) : (
-        <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.white} />
-      )}
-    </TouchableOpacity>
-  ) : null);
-
   const editSheet = (
     <EditTripSheet
       visible={editOpen}
@@ -1271,12 +1359,10 @@ export default function TripDetailScreen({ navigation, route }) {
 
   // ── Itinerary: the day's map fills the screen; the plan sits in a bottom
   // sheet you drag between peek, half and full, so the map is always there. ──
-  if (activeTab === 'itinerary') {
-    return (
+  const renderItinerary = () => (
       <View style={[styles.container, { backgroundColor: SHEET_BG }]}>
-        <StatusBar barStyle="dark-content" />
         <ItineraryTab
-          key={`itinerary-${tabRefreshKey}`}
+          key={`itinerary-${tabRefreshKeys.itinerary || 0}`}
           trip={trip}
           liveKey={liveKey}
           sortedDests={sortedDestinations}
@@ -1290,27 +1376,24 @@ export default function TripDetailScreen({ navigation, route }) {
             <View style={[styles.heroControls, { top: insets.top + SIZES.spacing_sm }]} pointerEvents="box-none">
               {heroRoundButton('chevron-back', () => selectTab('overview'), 'Back to overview')}
               <View style={styles.headerRight}>
+                {/* Trip options (⋯) live on Overview only: they're about the whole trip. */}
                 <ViewerFaces viewers={viewers} />
-                {isOwner && heroRoundButton('ellipsis-horizontal', openTripMenu, 'Trip options', deletingTrip)}
               </View>
             </View>
           )}
         />
-        {tabOverlay}
-        <LiveToast toast={liveToast} top={liveToastTop} />
-        {editSheet}
       </View>
-    );
-  }
+  );
 
   // ── Budget / Checklist: plain header like My Trips, no photo ──
-  if (activeTab !== 'overview') {
-    const tabMeta = TRIP_TABS.find((t) => t.key === activeTab);
+  const renderWorkTab = (tabKey) => {
+    const tabMeta = TRIP_TABS.find((t) => t.key === tabKey);
+    // Trip options (⋯) are on Overview only, so the right of the title row
+    // holds the live viewers' faces; adding is the floating + (bottom right).
     return (
       <View style={[styles.container, { backgroundColor: SHEET_BG }]}>
-        <StatusBar barStyle="dark-content" />
         <ScrollView
-          ref={tabScrollRef}
+          ref={tabKey === 'budget' ? tabScrollRef : undefined}
           showsVerticalScrollIndicator={false}
           scrollEnabled={!tabScrollLocked}
           scrollEventThrottle={16}
@@ -1328,23 +1411,47 @@ export default function TripDetailScreen({ navigation, route }) {
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={() => { setTabRefreshKey((k) => k + 1); onRefresh(); }}
+              onRefresh={() => {
+                setTabRefreshKeys((prev) => ({ ...prev, [tabKey]: (prev[tabKey] || 0) + 1 }));
+                onRefresh();
+              }}
               progressViewOffset={tabHeaderHeight}
               tintColor={COLORS.accent}
               colors={[COLORS.accent]}
             />
           }
         >
-          <View key={`${activeTab}-${tabRefreshKey}`}>
-              {activeTab === 'checklist' && <ChecklistTab tripId={trip.id} canEdit={canEdit} liveKey={liveKey} />}
+          <View key={`${tabKey}-${tabRefreshKeys[tabKey] || 0}`}>
+              {tabKey === 'checklist' && (
+                <ChecklistTab
+                  tripId={trip.id}
+                  canEdit={canEdit}
+                  liveKey={liveKey}
+                  members={trip.members}
+                  tripStartDate={trip.startDate}
+                  tripEndDate={trip.endDate}
+                  tripPlace={primaryDestination?.name || trip.primaryDestination || ''}
+                  playIntro={!checklistIntroPlayed.current}
+                  onIntroPlayed={() => { checklistIntroPlayed.current = true; }}
+                  openAddSheet={openChecklistAdd}
+                  onAddSheetOpened={checklistAddOpened}
+                />
+              )}
 
-              {activeTab === 'budget' && (
+              {tabKey === 'budget' && (
                 <BudgetTab
                   trip={trip}
                   canEdit={canEdit}
                   liveKey={liveKey}
+                  playIntro={!budgetIntroPlayed.current}
+                  onIntroPlayed={() => { budgetIntroPlayed.current = true; }}
                   openBudgetSheet={openBudgetSheet}
                   onBudgetSheetOpened={() => setOpenBudgetSheet(false)}
+                  openExpenseSheet={openExpenseSheet}
+                  onExpenseSheetOpened={expenseSheetOpened}
+                  // Content starts below the floating header (paddingTop), so
+                  // y + spacing_md is where it sits; leave a small gap under the header.
+                  onRevealY={(y) => tabScrollRef.current?.scrollTo({ y: Math.max(0, y + SIZES.spacing_md - SIZES.spacing_sm), animated: true })}
                   onBudgetSaved={({ totalBudget, currency }) =>
                     setTrip((prev) => prev && ({ ...prev, totalBudget, currency }))}
                 />
@@ -1356,6 +1463,8 @@ export default function TripDetailScreen({ navigation, route }) {
         <ScreenHeader
           title={tabMeta?.label || ''}
           subtitle={trip.name}
+          // Keep a long trip name clear of the buttons on either side.
+          titleInset={38 + SIZES.spacing_sm}
           onLayout={(e) => setTabHeaderHeight(e.nativeEvent.layout.height)}
         />
         {/* iPhone: the refresh spinner, below the header (see RefreshSpinner). */}
@@ -1371,20 +1480,25 @@ export default function TripDetailScreen({ navigation, route }) {
         >
           <Ionicons name="chevron-back" size={22} color={COLORS.white} />
         </TouchableOpacity>
+        {/* Checklist and Budget: a floating + (bottom right, above the tab
+            bar); what it opens pours out of it. */}
+        {tabKey === 'checklist' && canEdit && (
+          <FloatingAddButton onPress={(at) => setOpenChecklistAdd(at || true)} accessibilityLabel="Add checklist item" />
+        )}
+        {tabKey === 'budget' && canEdit && (
+          <FloatingAddButton onPress={(at) => setOpenExpenseSheet(at || true)} accessibilityLabel="Add expense" />
+        )}
+        {/* Who else is looking at the trip right now. */}
         <ViewerFaces
           viewers={viewers}
-          style={[styles.tabHeaderFaces, { top: insets.top + SIZES.spacing_base + 4, right: SIZES.spacing_lg + (isOwner ? 38 + SIZES.spacing_sm : 0) }]}
+          style={[styles.tabHeaderFaces, { top: insets.top + SIZES.spacing_base + 4, right: SIZES.spacing_lg }]}
         />
-        {renderMenuButton(true)}
-        <LiveToast toast={liveToast} top={liveToastTop} />
-        {editSheet}
       </View>
     );
-  }
+  };
 
-  return (
+  const renderOverview = () => (
     <View style={styles.container}>
-      <StatusBar barStyle={darkStatusBar ? 'dark-content' : 'light-content'} animated />
 
       <Animated.ScrollView
         ref={overviewScrollRef}
@@ -1420,7 +1534,7 @@ export default function TripDetailScreen({ navigation, route }) {
             {heroRoundButton('chevron-back', () => navigation.goBack(), 'Go back')}
             <View style={styles.headerRight}>
                 <ViewerFaces viewers={viewers} />
-                {isOwner && heroRoundButton('ellipsis-horizontal', openTripMenu, 'Trip options', deletingTrip)}
+                {heroRoundButton('ellipsis-horizontal', openTripMenu, 'Trip options', deletingTrip)}
               </View>
           </View>
         </TripHero>
@@ -1429,7 +1543,7 @@ export default function TripDetailScreen({ navigation, route }) {
         {/* Sheet overlapping the hero */}
         <View style={styles.sheet}>
 
-          {activeTab === 'overview' && (
+          {(
           <>
           {/* Summary: status + dates, three key numbers, and who's going
               (opens the Travellers sheet to see everyone and invite friends). */}
@@ -2020,25 +2134,19 @@ export default function TripDetailScreen({ navigation, route }) {
           <Ionicons name="chevron-back" size={22} color={COLORS.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.stickyTitle} numberOfLines={1}>{trip.name}</Text>
-        {/* Owners: faces sit left of ⋯. Others have no ⋯, so the faces take its spot. */}
-        {isOwner && <ViewerFaces viewers={viewers} style={styles.stickyFaces} />}
-        {isOwner ? (
-          <TouchableOpacity
-            style={styles.stickyButton}
-            onPress={openTripMenu}
-            disabled={deletingTrip}
-            accessibilityLabel="Trip options"
-            accessibilityHint="Edit or delete this trip"
-          >
-            {deletingTrip
-              ? <ActivityIndicator size="small" color={COLORS.textPrimary} />
-              : <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.textPrimary} />}
-          </TouchableOpacity>
-        ) : viewers.length ? (
-          <ViewerFaces viewers={viewers} />
-        ) : (
-          <View style={styles.stickyButtonSpacer} />
-        )}
+        {/* Faces sit left of ⋯ (owner: edit or delete; others: leave). */}
+        <ViewerFaces viewers={viewers} style={styles.stickyFaces} />
+        <TouchableOpacity
+          style={styles.stickyButton}
+          onPress={openTripMenu}
+          disabled={deletingTrip}
+          accessibilityLabel="Trip options"
+          accessibilityHint={isOwner ? 'Edit or delete this trip' : 'Leave this trip'}
+        >
+          {deletingTrip
+            ? <ActivityIndicator size="small" color={COLORS.textPrimary} />
+            : <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.textPrimary} />}
+        </TouchableOpacity>
       </Animated.View>
 
       <DestinationSheet
@@ -2065,16 +2173,18 @@ export default function TripDetailScreen({ navigation, route }) {
         onApply={applyTripDates}
       />
 
-      <LiveToast toast={liveToast} top={liveToastTop} />
       {/* iPhone: the refresh spinner, below the status bar (see RefreshSpinner). */}
       <RefreshSpinner refreshing={refreshing} top={insets.top} />
-      {editSheet}
       <InviteQrSheet
         visible={qrOpen}
         tripName={trip?.name || ''}
-        link={inviteLink}
+        links={shareLinks}
         joined={qrJoined}
-        onShare={() => { setQrOpen(false); inviteNow(); }}
+        onShare={(role, link) => {
+          setQrOpen(false);
+          shareInvite(trip.name, { role, link })
+            .catch((e) => showAlert('Could not share the invite', e?.message || 'Please try again.'));
+        }}
         onClose={() => { setQrOpen(false); setQrJoined([]); }}
       />
       <TravellersSheet
@@ -2082,14 +2192,61 @@ export default function TripDetailScreen({ navigation, route }) {
         trip={trip}
         onClose={() => setTravellersOpen(false)}
         onChanged={loadTrip}
+        onLeave={() => { setTravellersOpen(false); askToLeave(); }}
       />
       {/* Waiting: the animated logo over the page (which can't be touched meanwhile). */}
-      <LoaderOverlay visible={deletingTrip} message="Deleting trip…" />
+      <LoaderOverlay visible={deletingTrip || leavingTrip} message={leavingTrip ? 'Leaving trip…' : 'Deleting trip…'} />
+    </View>
+  );
+
+  const renderTab = (key) => {
+    if (key === 'overview') return renderOverview();
+    if (key === 'itinerary') return renderItinerary();
+    return renderWorkTab(key);
+  };
+
+  return (
+    <View style={styles.container}>
+      <StatusBar
+        barStyle={activeTab === 'overview' && !darkStatusBar ? 'light-content' : 'dark-content'}
+        animated
+      />
+      {TRIP_TABS.filter((t) => visitedTabs.includes(t.key)).map((t) => (
+        <TabLayer key={t.key} active={activeTab === t.key} render={() => renderTab(t.key)} />
+      ))}
+      {activeTab === 'itinerary' && tabOverlay}
+      <LiveToast toast={liveToast} top={liveToastTop} />
+      {editSheet}
     </View>
   );
 }
 
+/**
+ * One trip tab, kept built after its first visit. A hidden tab is moved off
+ * screen (so its scroll position, map and data stay as they were) and isn't
+ * re-rendered until it's shown again.
+ */
+const TabLayer = React.memo(
+  function TabLayer({ active, render }) {
+    return (
+      <View
+        style={[StyleSheet.absoluteFill, !active && styles.hiddenLayer]}
+        pointerEvents={active ? 'auto' : 'none'}
+        accessibilityElementsHidden={!active}
+        importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
+      >
+        {render()}
+      </View>
+    );
+  },
+  (prev, next) => !prev.active && !next.active,
+);
+
 const styles = StyleSheet.create({
+  hiddenLayer: {
+    opacity: 0,
+    transform: [{ translateX: 100000 }],
+  },
   // Rating under a saved spot's name.
   placeRowRating: {
     marginTop: 3,
@@ -2632,11 +2789,6 @@ const styles = StyleSheet.create({
   tabScroll: {
     paddingHorizontal: SIZES.spacing_base,
     paddingBottom: 150,
-  },
-  menuButton: {
-    left: undefined,
-    right: SIZES.spacing_lg,
-    paddingRight: 0,
   },
   // Above the floating ScreenHeader (zIndex 20).
   backButtonOnHeader: {

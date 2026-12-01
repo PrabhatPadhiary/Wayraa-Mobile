@@ -1,12 +1,13 @@
 import { Linking } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { API_URL } from '../config';
-import { cachedFetch, peekCache } from './cache';
+import { cachedFetch, peekCache, cacheAge, seedCache } from './cache';
 
 /**
  * Tours and tickets you can book (Viator, affiliate). The backend finds the
  * tours; booking happens on Viator's site in an in-app browser. Results are
- * kept in memory for an hour.
+ * kept in memory for an hour. Home's tours are also saved on the phone (in
+ * the Home snapshot, see homePreload) so they show at once on the next start.
  *
  * Every call resolves to { areaName, seeAllUrl, items } and never throws:
  * an empty `items` (also on any error) means "hide the row".
@@ -51,8 +52,11 @@ async function loadOnce(path) {
 // "No tours here" is kept too (an hour); a failed load isn't.
 const keepIfFound = (value) => !value.failed;
 
+// An area's tours: keyed to ~1 km, so a location fix that moved a little
+// still finds the last copy (the tours are the same).
+const roundArea = (n) => Math.round(Number(n) * 100) / 100;
 function destinationKey(name, lat, lng, theme) {
-  return `offers:dest:${theme || 'all'}:${(name || '').toLowerCase()}:${round(lat)},${round(lng)}`;
+  return `offers:dest:${theme || 'all'}:${(name || '').toLowerCase()}:${roundArea(lat)},${roundArea(lng)}`;
 }
 function placeKey(name, lat, lng, exact) {
   return `offers:place:${exact ? 'x' : 'a'}:${(name || '').toLowerCase()}:${round(lat)},${round(lng)}`;
@@ -104,6 +108,17 @@ export function peekActivityDetail(code) {
 /** Last loaded results (instant), or undefined. */
 export function peekDestinationActivities({ name, lat, lng, theme }) {
   return peekCache(destinationKey(name, lat, lng, theme));
+}
+/** An area's tours with when they were fetched ({ value, at }), for saving; or undefined. */
+export function savedDestinationActivities(source) {
+  const value = peekDestinationActivities(source);
+  if (value === undefined) return undefined;
+  return { value, at: Date.now() - cacheAge(destinationKey(source.name, source.lat, source.lng, source.theme)) };
+}
+/** Put a saved copy back (app start), unless a fresher one is already here. */
+export function restoreDestinationActivities(source, value, at) {
+  if (!source || !validCoords(source.lat, source.lng)) return;
+  seedCache(destinationKey(source.name, source.lat, source.lng, source.theme), value, at);
 }
 export function peekPlaceActivities({ name, lat, lng, exact = false }) {
   return peekCache(placeKey(name, lat, lng, exact));

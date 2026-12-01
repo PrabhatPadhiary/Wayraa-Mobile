@@ -32,6 +32,7 @@ import {
   deleteJournalComment,
   getStoredUser,
   vibeLabel,
+  destinationRoute,
   AuthRequiredError,
   REPORT_REASONS,
   reportComment,
@@ -597,6 +598,9 @@ export default function JournalDetailScreen({ navigation, route }) {
                 horizontal
                 pagingEnabled
                 showsHorizontalScrollIndicator={false}
+                // The dot follows each photo as it passes, even mid-swipe.
+                scrollEventThrottle={16}
+                onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
                 onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
               >
                 {photos.map((p, i) => (
@@ -640,7 +644,8 @@ export default function JournalDetailScreen({ navigation, route }) {
           <View style={styles.sheet}>
             <View style={styles.destPill}>
               <Ionicons name="location" size={13} color={COLORS.accent} />
-              <Text style={styles.destText} numberOfLines={1}>{journal.destination}</Text>
+              {/* Every destination, in order (wraps to a second line if long). */}
+              <Text style={styles.destText} numberOfLines={2}>{destinationRoute(journal)}</Text>
             </View>
             <Text style={styles.title} accessibilityRole="header">{journal.title || routeTitle}</Text>
             {journal.visibility === 'private' && (
@@ -952,6 +957,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     gap: 4,
     paddingHorizontal: SIZES.spacing_sm,
     paddingVertical: 4,
@@ -959,6 +965,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FDEFEA',
   },
   destText: {
+    flexShrink: 1, // a long route wraps inside the pill
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,

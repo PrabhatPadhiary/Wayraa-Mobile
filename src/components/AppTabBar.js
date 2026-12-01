@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback, startTransition } from 'react';
 import {
   View,
   Text,
@@ -14,37 +14,11 @@ import GlassSurface from './GlassSurface';
 import { useBlurTarget } from '../context/BlurTargetContext';
 import { useBottomBar } from '../context/BottomBarContext';
 import { GlassView } from 'expo-glass-effect';
-import { GestureDetector } from 'react-native-gesture-handler';
-import usePillDrag, { tick } from '../hooks/usePillDrag';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Reanimated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import { tick } from '../hooks/usePillDrag';
 import { useGlassMode } from '../utils/glass';
-
-/**
- * The sliding pill behind the selected tab. While you drag it (usePillDrag)
- * it lifts a little, and on iOS 26 becomes a Liquid Glass lens.
- */
-function DragCapsule({ x, width, dragAnim, dragging, liquid }) {
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={[
-        styles.capsule,
-        {
-          left: x,
-          width,
-          transform: [{ scale: dragAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) }],
-        },
-      ]}
-    >
-      {liquid && (
-        <GlassView
-          style={[StyleSheet.absoluteFill, styles.capsuleGlass]}
-          glassEffectStyle={{ style: dragging ? 'clear' : 'none', animate: true, animationDuration: 0.2 }}
-          colorScheme="light"
-        />
-      )}
-    </Animated.View>
-  );
-}
 
 const CIRCLE = 66; // collapsed circle diameter (matches the pill outer height)
 
@@ -65,60 +39,188 @@ const CIRCLE = 66; // collapsed circle diameter (matches the pill outer height)
 /**
  * Section tabs (trip screen) drawn inside the main glass pill in place of the
  * app tabs, with their own sliding capsule.
+ *
+ * Built to stay smooth while the trip screen swaps sections (a heavy redraw):
+ *  - a tap moves the pill at once (its own `selected`), on the UI thread
+ *    (Reanimated), so a busy JS thread can't make it stutter;
+ *  - the screen switches only once the slide is (nearly) done: adding the new
+ *    section's views also runs on the UI thread, and doing it mid-slide froze
+ *    the pill just before it landed.
  */
+// The app's tabs as pill-row items (filled icons, so they read clearly on glass).
+const APP_TAB_ITEMS = MAIN_TABS.map((t) => ({ key: t.key, label: t.label, icon: t.activeIcon || t.icon }));
+
+const PILL_SPRING = { duration: 280, dampingRatio: 0.9 };
+// When the screen switches after a tap: the slide is visually done by then.
+const SWITCH_AFTER_MS = 240;
+
 function SectionTabs({ tabs, width }) {
   const [layouts, setLayouts] = useState({});
-  const x = useRef(new Animated.Value(0)).current;
-  const w = useRef(new Animated.Value(0)).current;
-  const placed = useRef(false);
-  const active = layouts[tabs.activeKey];
+  const [selected, setSelected] = useState(tabs.activeKey);
+  // The screen's own section (e.g. "back" to Overview) wins once it changes.
+  useEffect(() => { setSelected(tabs.activeKey); }, [tabs.activeKey]);
+  const [dragKey, setDragKey] = useState(null);
 
+  const sx = useSharedValue(0);
+  const sw = useSharedValue(0);
+  const lift = useSharedValue(0);
+  const placed = useRef(false);
+  const target = layouts[selected];
   useEffect(() => {
-    if (!active) return;
+    if (!target) return;
     if (!placed.current) {
-      x.setValue(active.x);
-      w.setValue(active.width);
+      sx.set(target.x);
+      sw.set(target.width);
       placed.current = true;
       return;
     }
-    Animated.parallel([
-      Animated.spring(x, { toValue: active.x, useNativeDriver: false, friction: 18, tension: 60 }),
-      Animated.spring(w, { toValue: active.width, useNativeDriver: false, friction: 18, tension: 60 }),
-    ]).start();
-  }, [active, x, w]);
+    sx.set(withSpring(target.x, PILL_SPRING));
+    sw.set(withSpring(target.width, PILL_SPRING));
+  }, [target?.x, target?.width]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Drag the pill between the trip's sections.
-  const liquid = useGlassMode() === 'liquid';
-  const { gesture: pillGesture, dragKey, dragAnim } = usePillDrag({
-    x,
-    width: w,
-    layouts,
-    keys: tabs.items.map((t) => t.key),
-    activeKey: tabs.activeKey,
-    onSelect: tabs.onChange,
+  // Latest values for the callbacks the gesture calls back into.
+  const live = useRef({});
+  live.current = { tabs, selected };
+  const switchTimer = useRef(null);
+  useEffect(() => () => clearTimeout(switchTimer.current), []);
+  const choose = useCallback((key) => {
+    const { selected: current } = live.current;
+    // The selected one again (app tabs): its screen scrolls to the top etc.
+    if (key === current) { live.current.tabs.onReselect?.(key); return; }
+    setSelected(key);
+    // A quick second tap replaces the first: only the last one switches.
+    clearTimeout(switchTimer.current);
+    switchTimer.current = setTimeout(() => {
+      startTransition(() => live.current.tabs.onChange(key));
+      // If the switch didn't happen (a screen held on to it), the pill goes
+      // back to where you really are.
+      switchTimer.current = setTimeout(() => {
+        const now = live.current.tabs.activeKey;
+        if (now !== key) setSelected(now);
+      }, 2000);
+    }, SWITCH_AFTER_MS);
+  }, []);
+
+  // The options in order, and the selected one, where the gesture can read them.
+  const slots = useSharedValue([]);
+  const selectedIndex = useSharedValue(0);
+  useEffect(() => {
+    slots.set(tabs.items.map((t) => layouts[t.key]).filter(Boolean).map((l, i) => ({ ...l, i })));
+  }, [layouts, tabs.items]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    selectedIndex.set(Math.max(0, tabs.items.findIndex((t) => t.key === selected)));
+  }, [selected, tabs.items]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onDragOver = useCallback((i) => {
+    const key = live.current.tabs.items[i]?.key;
+    if (!key) return;
+    setDragKey(key);
+    tick();
+  }, []);
+  const onDragEnd = useCallback((i) => {
+    setDragKey(null);
+    const key = live.current.tabs.items[i]?.key;
+    if (key) choose(key);
+  }, [choose]);
+
+  // Drag the pill between the sections: press on it and slide.
+  const dragging = useSharedValue(false);
+  const startX = useSharedValue(0);
+  const hover = useSharedValue(-1);
+  const finish = () => {
+    'worklet';
+    if (!dragging.get()) return;
+    dragging.set(false);
+    lift.set(withSpring(0, { duration: 300, dampingRatio: 0.9 }));
+    const l = slots.get()[hover.get()];
+    if (!l) return;
+    sx.set(withSpring(l.x, PILL_SPRING));
+    sw.set(withSpring(l.width, PILL_SPRING));
+    scheduleOnRN(onDragEnd, hover.get());
+  };
+  const pan = usePanGesture({
+    // Sideways only: a vertical move lets the page scroll instead.
+    activeOffsetX: [-8, 8],
+    failOffsetY: [-14, 14],
+    onActivate: (e) => {
+      'worklet';
+      const list = slots.get();
+      const l = list[selectedIndex.get()];
+      const touchX = e.x - e.translationX; // where the finger first came down
+      if (!l || touchX < l.x - 10 || touchX > l.x + l.width + 10) return; // not on the pill
+      dragging.set(true);
+      startX.set(sx.get());
+      hover.set(selectedIndex.get());
+      lift.set(withSpring(1, { duration: 300, dampingRatio: 0.6 }));
+      scheduleOnRN(onDragOver, selectedIndex.get());
+    },
+    onUpdate: (e) => {
+      'worklet';
+      if (!dragging.get()) return;
+      const list = slots.get();
+      if (!list.length) return;
+      const w = sw.get();
+      const first = list[0];
+      const last = list[list.length - 1];
+      const nx = Math.min(Math.max(first.x, startX.get() + e.translationX), last.x + last.width - w);
+      sx.set(nx);
+      // The option under the pill's centre.
+      const centre = nx + w / 2;
+      let best = 0;
+      let bestDist = 1e9;
+      for (let k = 0; k < list.length; k += 1) {
+        const o = list[k];
+        const dist = centre < o.x ? o.x - centre : centre > o.x + o.width ? centre - (o.x + o.width) : 0;
+        if (dist < bestDist) { bestDist = dist; best = k; }
+      }
+      if (best !== hover.get()) {
+        hover.set(best);
+        sw.set(withSpring(list[best].width, PILL_SPRING));
+        scheduleOnRN(onDragOver, best);
+      }
+    },
+    onDeactivate: () => { 'worklet'; finish(); },
+    onFinalize: () => { 'worklet'; finish(); },
   });
 
+  const capsuleStyle = useAnimatedStyle(() => ({
+    left: sx.get(),
+    width: sw.get(),
+    transform: [{ scale: 1 + lift.get() * 0.08 }],
+  }));
+  const liquid = useGlassMode() === 'liquid';
+
   return (
-    <GestureDetector gesture={pillGesture}>
+    <GestureDetector gesture={pan}>
     <View style={[styles.fullTabsRow, { width }]} collapsable={false}>
-      {active && <DragCapsule x={x} width={w} dragAnim={dragAnim} dragging={!!dragKey} liquid={liquid} />}
+      {target && (
+        <Reanimated.View pointerEvents="none" style={[styles.capsule, capsuleStyle]}>
+          {liquid && (
+            <GlassView
+              style={[StyleSheet.absoluteFill, styles.capsuleGlass]}
+              glassEffectStyle={{ style: dragKey ? 'clear' : 'none', animate: true, animationDuration: 0.2 }}
+              colorScheme="light"
+            />
+          )}
+        </Reanimated.View>
+      )}
       {tabs.items.map((tab) => {
-        const isActive = tab.key === (dragKey ?? tabs.activeKey);
+        const isActive = tab.key === (dragKey ?? selected);
         return (
           <TouchableOpacity
             key={tab.key}
             style={styles.item}
             onLayout={(e) => {
-              const { x: lx, width } = e.nativeEvent.layout;
+              const { x: lx, width: lw } = e.nativeEvent.layout;
               setLayouts((prev) => (
-                prev[tab.key]?.x === lx && prev[tab.key]?.width === width
+                prev[tab.key]?.x === lx && prev[tab.key]?.width === lw
                   ? prev
-                  : { ...prev, [tab.key]: { x: lx, width } }
+                  : { ...prev, [tab.key]: { x: lx, width: lw } }
               ));
             }}
             onPress={() => {
-              if (tab.key !== tabs.activeKey) tick();
-              tabs.onChange(tab.key);
+              if (tab.key !== selected) tick();
+              choose(tab.key);
             }}
             activeOpacity={0.8}
             accessibilityRole="tab"
@@ -202,48 +304,6 @@ export default function AppTabBar({ state, navigation }) {
   const blur = useBlurTarget(activeKey);
   const glassProps = blur ? { blurTarget: blur.ref, blurKey: `${activeKey}-${blur.version}` } : {};
 
-  // Capsule slide (only relevant in the expanded state).
-  const [layouts, setLayouts] = useState({});
-  const capsuleX = useRef(new Animated.Value(0)).current;
-  const capsuleW = useRef(new Animated.Value(0)).current;
-  const hasPlaced = useRef(false);
-  const activeLayout = layouts[activeKey];
-
-  useEffect(() => {
-    if (!activeLayout) return;
-    if (!hasPlaced.current) {
-      capsuleX.setValue(activeLayout.x);
-      capsuleW.setValue(activeLayout.width);
-      hasPlaced.current = true;
-      return;
-    }
-    Animated.parallel([
-      Animated.spring(capsuleX, { toValue: activeLayout.x, useNativeDriver: false, friction: 18, tension: 50 }),
-      Animated.spring(capsuleW, { toValue: activeLayout.width, useNativeDriver: false, friction: 18, tension: 50 }),
-    ]).start();
-  }, [activeLayout, capsuleX, capsuleW]);
-
-  // Drag the pill between the app's tabs (not while it's a circle or
-  // showing a trip's sections).
-  const liquid = useGlassMode() === 'liquid';
-  const { gesture: pillGesture, dragKey, dragAnim } = usePillDrag({
-    x: capsuleX,
-    width: capsuleW,
-    layouts,
-    keys: MAIN_TABS.map((t) => t.key),
-    activeKey,
-    onSelect: (key) => onPressTab(key),
-    enabled: !collapsed && !tabs,
-  });
-
-  const handleLayout = (key) => (e) => {
-    const { x, width } = e.nativeEvent.layout;
-    setLayouts((prev) => {
-      const existing = prev[key];
-      if (existing && existing.x === x && existing.width === width) return prev;
-      return { ...prev, [key]: { x, width } };
-    });
-  };
 
   // Collapse animation (width morph). JS driver required for width/flex.
   const [rowWidth, setRowWidth] = useState(0);
@@ -266,15 +326,23 @@ export default function AppTabBar({ state, navigation }) {
   });
   const ctaGap = collapseAnim.interpolate({ inputRange: [0, 1], outputRange: [0, circleOnly ? 0 : SIZES.spacing_sm] });
 
-  const onPressTab = (key) => {
+  // Go to an app tab (or, for the one you're on, tell its screen it was
+  // tapped again). The pill row below does the tick and the slide.
+  const goToTab = (key) => {
     const isFocused = activeKey === key;
-    if (!isFocused) tick();
     const route = state.routes.find((r) => r.name === key);
     const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
     if (!isFocused && !event.defaultPrevented) {
       navigation.navigate(key);
     }
   };
+  const onPressTab = (key) => {
+    if (activeKey !== key) tick();
+    goToTab(key);
+  };
+  // The app tabs use the same pill row as a trip's sections: the pill
+  // slides on the UI thread and the screen switches as it lands.
+  const appTabs = { items: APP_TAB_ITEMS, activeKey, onChange: goToTab, onReselect: goToTab };
 
   return (
     <Animated.View
@@ -308,45 +376,12 @@ export default function AppTabBar({ state, navigation }) {
               ]}
               pointerEvents={collapsed ? 'none' : 'box-none'}
             >
-              <GestureDetector gesture={pillGesture}>
               <Animated.View
-                style={[
-                  styles.fullTabsRow,
-                  { width: rowWidth || 320, opacity: tabsAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) },
-                ]}
-                // Takes touches itself so the drag can start anywhere on the pill.
-                pointerEvents={tabs ? 'none' : 'auto'}
-                collapsable={false}
+                style={[styles.sectionLayer, { opacity: tabsAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}
+                pointerEvents={tabs ? 'none' : 'box-none'}
               >
-              {activeLayout && (
-                <DragCapsule x={capsuleX} width={capsuleW} dragAnim={dragAnim} dragging={!!dragKey} liquid={liquid} />
-              )}
-              {MAIN_TABS.map((tab) => {
-                // While dragging, the tab under the pill shows as selected.
-                const isActive = tab.key === (dragKey ?? activeKey);
-                return (
-                  <TouchableOpacity
-                    key={tab.key}
-                    style={styles.item}
-                    onLayout={handleLayout(tab.key)}
-                    onPress={() => onPressTab(tab.key)}
-                    activeOpacity={0.8}
-                  >
-                    {/* Filled icons on every tab, so they read clearly on glass;
-                        the selected one is orange. */}
-                    <Ionicons
-                      name={tab.activeIcon || tab.icon}
-                      size={24}
-                      color={isActive ? COLORS.accent : COLORS.textPrimary}
-                    />
-                    <Text style={[styles.label, isActive && styles.labelActive]} numberOfLines={1}>
-                      {tab.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+                <SectionTabs tabs={appTabs} width={rowWidth || 320} />
               </Animated.View>
-              </GestureDetector>
 
               {!!shownTabs && (
                 <Animated.View

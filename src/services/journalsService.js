@@ -39,6 +39,31 @@ export function vibeIcon(vibe) {
   return VIBE_ICONS[(vibe || '').trim().toLowerCase()] || 'compass-outline';
 }
 
+/** Most destinations a story can tag (the backend allows the same). */
+export const MAX_DESTINATIONS = 5;
+
+/**
+ * A story's destinations in order: its list when it covers several, else
+ * just its one destination (older stories, and the website, only have that).
+ */
+export function destinationsOf(journal) {
+  const list = Array.isArray(journal?.destinations) ? journal.destinations.filter(Boolean) : [];
+  if (list.length) return list;
+  return journal?.destination ? [journal.destination] : [];
+}
+
+/** "Jaipur", or "Jaipur +2" when there are more: for one-line spots. */
+export function destinationShort(journal) {
+  const all = destinationsOf(journal);
+  if (all.length <= 1) return all[0] || '';
+  return `${all[0]} +${all.length - 1}`;
+}
+
+/** "Jaipur → Udaipur → Jodhpur": every destination, for the story page. */
+export function destinationRoute(journal) {
+  return destinationsOf(journal).join(' → ');
+}
+
 /** Feed sends vibes as "a,b,c"; detail sends an array. Normalise to an array. */
 function vibesOf(raw) {
   if (Array.isArray(raw)) return raw.filter(Boolean);
