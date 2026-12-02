@@ -306,6 +306,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
+    includeFontPadding: false,
   },
   sectionSpacer: {
     height: SIZES.spacing_md,
@@ -354,6 +355,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   typeBadge: {
     position: 'absolute',
@@ -375,9 +377,11 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   bodyNew: {
     fontFamily: 'Poppins_500Medium',
+    includeFontPadding: false,
   },
   metaRow: {
     flexDirection: 'row',
@@ -390,11 +394,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primaryLight,
+    includeFontPadding: false,
   },
   time: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   newDot: {
     width: 8,
@@ -425,6 +431,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   stateText: {
     marginTop: SIZES.spacing_xs,
@@ -433,5 +440,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
 });

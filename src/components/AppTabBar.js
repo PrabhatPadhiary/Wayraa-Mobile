@@ -502,10 +502,12 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   labelActive: {
     color: COLORS.accentDeep,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
   // One row of tabs (app tabs or section tabs), stacked for the crossfade.
   fullTabsRow: {
@@ -533,5 +535,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 });

@@ -292,6 +292,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   closeButton: {
     width: 34,
@@ -314,6 +315,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   label: {
     marginTop: SIZES.spacing_base,
@@ -321,6 +323,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   input: {
     borderWidth: 1,
@@ -331,6 +334,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   multiline: {
     minHeight: 72,
@@ -354,6 +358,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   // "Set by your 4 stops" + how to change them
   readOnlyNote: {
@@ -369,6 +374,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   readOnlyHint: {
     marginTop: 4,
@@ -376,15 +382,18 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   readOnlyStrong: {
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
   error: {
     marginTop: SIZES.spacing_md,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.error,
+    includeFontPadding: false,
   },
   footer: {
     flexDirection: 'row',
@@ -403,6 +412,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   secondaryButton: {
     minHeight: 50,
@@ -416,6 +427,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   buttonDisabled: {
     opacity: 0.6,

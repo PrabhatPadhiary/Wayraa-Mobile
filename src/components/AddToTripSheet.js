@@ -657,6 +657,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   closeButton: {
     width: 34,
@@ -693,11 +694,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   previewSub: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
 
   body: {
@@ -716,12 +719,14 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   stateText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   successCircle: {
     width: 56,
@@ -743,6 +748,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     marginTop: SIZES.spacing_md,
     marginBottom: SIZES.spacing_sm,
+    includeFontPadding: false,
   },
   tripList: {
     maxHeight: 220,
@@ -790,16 +796,19 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   tripDates: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   reason: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -826,6 +835,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   emptyTrips: {
     alignItems: 'center',
@@ -861,10 +871,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   pillTextActive: {
     color: COLORS.white,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
 
   farBox: {
@@ -886,18 +899,21 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   note: {
     marginTop: SIZES.spacing_md,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   error: {
     marginTop: SIZES.spacing_md,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.error,
+    includeFontPadding: false,
   },
 
   footer: {
@@ -918,6 +934,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   secondaryButton: {
     minHeight: 50,
@@ -931,6 +949,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   buttonDisabled: {
     opacity: 0.45,

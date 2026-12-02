@@ -710,6 +710,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
 
 
@@ -726,12 +727,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: 'rgba(255,255,255,0.85)',
+    includeFontPadding: false,
   },
   destinationName: {
     fontSize: 34,
     lineHeight: 42,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   destinationPlaceRow: {
     flexDirection: 'row',
@@ -743,6 +746,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: 'rgba(255,255,255,0.9)',
+    includeFontPadding: false,
   },
   // White sheet holding the form, overlapping the photo's bottom edge
   formSheet: {
@@ -780,6 +784,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     marginBottom: 6,
     marginTop: SIZES.spacing_md,
+    includeFontPadding: false,
   },
   input: {
     borderWidth: 1,
@@ -791,6 +796,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
     backgroundColor: COLORS.white,
+    includeFontPadding: false,
   },
   multiline: {
     minHeight: 64,
@@ -801,6 +807,7 @@ const styles = StyleSheet.create({
   optional: {
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   inputError: {
     borderColor: COLORS.error,
@@ -817,6 +824,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.error,
+    includeFontPadding: false,
   },
   destRow: {
     flexDirection: 'row',
@@ -845,16 +853,19 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   destSecondary: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   changeText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   keepDest: {
     alignSelf: 'flex-start',
@@ -865,6 +876,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   addPlaceNote: {
     flexDirection: 'row',
@@ -877,12 +889,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   hint: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
     marginTop: SIZES.spacing_sm,
+    includeFontPadding: false,
   },
 
 
@@ -891,6 +905,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.error,
+    includeFontPadding: false,
   },
 
   submitButton: {
@@ -909,5 +924,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

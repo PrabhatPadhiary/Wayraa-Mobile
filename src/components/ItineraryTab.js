@@ -1827,6 +1827,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   sheetContent: {
     paddingHorizontal: SIZES.spacing_base,
@@ -1852,6 +1853,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   mapExtraCard: {
     position: 'absolute',
@@ -1883,6 +1885,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   pinCardNote: {
     fontSize: SIZES.sm,
@@ -1892,6 +1895,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 10,
     backgroundColor: '#F2F5F7',
+    includeFontPadding: false,
   },
   pinCardActions: {
     flexDirection: 'row',
@@ -1912,16 +1916,20 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   mapExtraLabel: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   mapExtraTitle: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   // Matches the trip screen's section cards.
   card: {
@@ -1954,12 +1962,14 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   stateText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   solidButton: {
     marginTop: SIZES.spacing_sm,
@@ -1972,6 +1982,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 
   headerRow: {
@@ -1996,16 +2008,19 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   cardTitle: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   count: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   subText: {
     marginTop: 2,
@@ -2013,12 +2028,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   hint: {
     marginTop: SIZES.spacing_xs,
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
 
   // Date + day strip (rounded day squares, like a calendar)
@@ -2026,6 +2043,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   dayMetaRow: {
     flexDirection: 'row',
@@ -2038,6 +2056,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   dayStrip: {
     gap: 10,
@@ -2070,6 +2089,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
     letterSpacing: 0.4,
+    includeFontPadding: false,
   },
   dayPillRule: {
     width: 18,
@@ -2085,6 +2105,7 @@ const styles = StyleSheet.create({
     lineHeight: 26,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   dayPillMark: {
     width: 5,
@@ -2116,6 +2137,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 
   flex: {
@@ -2125,11 +2148,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   slotCount: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   // A part of the day: soft panel with a label, its stops in order.
   slot: {
@@ -2182,10 +2207,12 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   slotEmptyTextHover: {
     color: COLORS.accentDeep,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
   // Between stops: how far the next one is, and free time.
   gapRow: {
@@ -2207,10 +2234,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   gapFrom: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   // Travel/free time next to the stop name: never shrinks, so it's never cut off.
   gapInfo: {
@@ -2218,6 +2247,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   // Card: number circle (matches the map pin), title, time pill + type.
   stopNo: {
@@ -2231,6 +2261,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   itemMetaRow: {
     flexDirection: 'row',
@@ -2251,6 +2282,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   dropLine: {
     height: 3,
@@ -2292,6 +2325,7 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   itemWhenRow: {
     flexDirection: 'row',
@@ -2303,6 +2337,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   pillRow: {
     flexDirection: 'row',
@@ -2326,6 +2361,8 @@ const styles = StyleSheet.create({
   typePillText: {
     fontSize: 11,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   notePill: {
     flexShrink: 1,
@@ -2342,6 +2379,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   item: {
     flexDirection: 'row',
@@ -2389,6 +2428,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_sm,
     borderRadius: SIZES.radius_sm || 8,
     backgroundColor: COLORS.cardBackground,
+    includeFontPadding: false,
   },
   editorLabel: {
     fontSize: SIZES.xs,
@@ -2396,6 +2436,7 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+    includeFontPadding: false,
   },
   chipRow: {
     flexDirection: 'row',
@@ -2421,6 +2462,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   chipTextOn: {
     color: COLORS.white,
@@ -2445,6 +2488,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   notesInput: {
     minHeight: 40,
@@ -2456,6 +2500,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
     textAlignVertical: 'top',
+    includeFontPadding: false,
   },
   removeButton: {
     flexDirection: 'row',
@@ -2468,6 +2513,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.error,
+    includeFontPadding: false,
   },
 
   // Inline add
@@ -2489,6 +2535,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
 
   // Tray
@@ -2504,6 +2551,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   trayGroup: {
     marginTop: SIZES.spacing_sm,
@@ -2519,11 +2568,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   trayGroupCount: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   trayRow: {
     flexDirection: 'row',
@@ -2552,12 +2603,14 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   traySub: {
     marginTop: 1,
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   planButton: {
     flexDirection: 'row',
@@ -2577,6 +2630,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   planButtonTextOn: {
     color: COLORS.white,
@@ -2598,6 +2653,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   pickChips: {
     flexDirection: 'row',
@@ -2619,6 +2675,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 
   // Outside the trip
@@ -2626,12 +2684,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.error,
+    includeFontPadding: false,
   },
   outsideItem: {
     marginTop: SIZES.spacing_xs,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
 
   // Drag overlay
@@ -2671,6 +2731,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   dockTextOn: {
     color: COLORS.white,
@@ -2704,6 +2765,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.error,
+    includeFontPadding: false,
   },
   toast: {
     position: 'absolute',
@@ -2728,10 +2790,12 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   toastUndo: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_700Bold',
     color: '#F2A087',
+    includeFontPadding: false,
   },
 });

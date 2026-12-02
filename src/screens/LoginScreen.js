@@ -236,17 +236,20 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
     marginBottom: SIZES.spacing_sm,
+    includeFontPadding: false,
   },
   subtitle: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   emailText: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
     marginBottom: SIZES.spacing_xl,
+    includeFontPadding: false,
   },
   inputContainer: {
     flexDirection: 'row',
@@ -263,6 +266,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   eyeButton: {
     padding: SIZES.spacing_xs,
@@ -272,6 +276,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: '#D33F2F',
     marginBottom: SIZES.spacing_base,
+    includeFontPadding: false,
   },
   primaryButton: {
     backgroundColor: COLORS.accent,
@@ -287,6 +292,8 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   forgotButton: {
     alignItems: 'center',
@@ -296,12 +303,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   methodHint: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     marginBottom: SIZES.spacing_lg,
+    includeFontPadding: false,
   },
   googleButton: {
     flexDirection: 'row',
@@ -316,5 +325,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 });

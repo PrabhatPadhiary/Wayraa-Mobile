@@ -204,6 +204,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   badge: {
     paddingHorizontal: 8,
@@ -215,6 +216,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   newButton: {
     flexDirection: 'row',
@@ -229,6 +232,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   list: {
     marginTop: SIZES.spacing_sm,
@@ -245,6 +250,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primaryLight,
+    includeFontPadding: false,
   },
   empty: {
     marginTop: SIZES.spacing_sm,
@@ -257,6 +263,7 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   emptyCta: {
     flexDirection: 'row',
@@ -273,5 +280,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 });

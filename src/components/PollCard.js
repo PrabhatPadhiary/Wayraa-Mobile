@@ -492,6 +492,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   questionClosed: {
     color: COLORS.textSecondary,
@@ -501,10 +502,12 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   standingWon: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   votePill: {
     flexDirection: 'row',
@@ -525,6 +528,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   closedBadge: {
     paddingHorizontal: 9,
@@ -537,6 +542,8 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
     letterSpacing: 0.3,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   clip: {
     overflow: 'hidden',
@@ -624,6 +631,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   optionTextFaded: {
     color: COLORS.textMuted,
@@ -631,6 +639,7 @@ const styles = StyleSheet.create({
   optionTextOn: {
     color: COLORS.accentDeep,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
   pct: {
     minWidth: 34,
@@ -639,6 +648,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
     fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
   },
   faces: {
     flexDirection: 'row',
@@ -661,12 +671,14 @@ const styles = StyleSheet.create({
     fontSize: 8,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   facesMore: {
     marginLeft: 3,
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   foot: {
     flexDirection: 'row',
@@ -681,6 +693,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   footActions: {
     flexDirection: 'row',
@@ -699,6 +712,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   planned: {
     flexDirection: 'row',
@@ -711,6 +725,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.success,
+    includeFontPadding: false,
   },
   addButton: {
     flexDirection: 'row',
@@ -728,5 +743,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

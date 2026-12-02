@@ -207,23 +207,27 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
     marginBottom: SIZES.spacing_sm,
+    includeFontPadding: false,
   },
   subtitle: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   emailText: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
     marginBottom: SIZES.spacing_xl,
+    includeFontPadding: false,
   },
   label: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
     marginBottom: SIZES.spacing_sm,
+    includeFontPadding: false,
   },
   inputContainer: {
     flexDirection: 'row',
@@ -251,6 +255,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   ruleTextMet: {
     color: COLORS.textPrimary,
@@ -265,6 +270,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
     outlineStyle: 'none',
+    includeFontPadding: false,
   },
   eyeButton: {
     padding: SIZES.spacing_xs,
@@ -274,6 +280,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: '#D33F2F',
     marginBottom: SIZES.spacing_base,
+    includeFontPadding: false,
   },
   primaryButton: {
     backgroundColor: COLORS.accent,
@@ -290,6 +297,8 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   legalText: {
     marginTop: SIZES.spacing_base,
@@ -298,10 +307,12 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   legalLink: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primaryLight,
     textDecorationLine: 'underline',
+    includeFontPadding: false,
   },
 });

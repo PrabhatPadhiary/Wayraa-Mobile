@@ -184,12 +184,14 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   stateText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   retry: {
     marginTop: SIZES.spacing_sm,
@@ -202,5 +204,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

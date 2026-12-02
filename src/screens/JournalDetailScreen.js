@@ -906,6 +906,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   roundButtonDark: {
     backgroundColor: COLORS.primary,
@@ -969,6 +970,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   title: {
     marginTop: SIZES.spacing_sm,
@@ -976,6 +978,7 @@ const styles = StyleSheet.create({
     lineHeight: 34,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   authorRow: {
     flexDirection: 'row',
@@ -990,16 +993,19 @@ const styles = StyleSheet.create({
   avatarText: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   authorName: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   posted: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   facts: {
     flexDirection: 'row',
@@ -1020,6 +1026,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   vibes: {
     flexDirection: 'row',
@@ -1038,6 +1045,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   paragraph: {
     marginTop: SIZES.spacing_base,
@@ -1045,6 +1053,7 @@ const styles = StyleSheet.create({
     lineHeight: 26,
     fontFamily: 'Poppins_400Regular',
     color: '#2F3437',
+    includeFontPadding: false,
   },
   tips: {
     marginTop: SIZES.spacing_lg,
@@ -1064,12 +1073,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: '#7C280E',
+    includeFontPadding: false,
   },
   tipsText: {
     fontSize: SIZES.md,
     lineHeight: 22,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   sectionTitle: {
     marginTop: SIZES.spacing_xl,
@@ -1079,6 +1090,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
+    includeFontPadding: false,
   },
   places: {
     flexDirection: 'row',
@@ -1102,6 +1114,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   actions: {
     flexDirection: 'row',
@@ -1123,11 +1136,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   commentCountText: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   commentCount: {
     flexDirection: 'row',
@@ -1138,6 +1154,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   comment: {
     flexDirection: 'row',
@@ -1165,6 +1182,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   threadToggle: {
     flexDirection: 'row',
@@ -1183,6 +1202,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   replyingBar: {
     flexDirection: 'row',
@@ -1199,10 +1220,12 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   replyingName: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   commentBubble: {
     padding: SIZES.spacing_md,
@@ -1220,12 +1243,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   commentTime: {
     flex: 1,
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   commentBody: {
     marginTop: 2,
@@ -1233,6 +1258,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   composer: {
     flexDirection: 'row',
@@ -1252,6 +1278,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   send: {
     width: 38,
@@ -1270,6 +1297,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   stateText: {
     marginTop: SIZES.spacing_xs,
@@ -1277,6 +1305,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   retry: {
     marginTop: SIZES.spacing_lg,
@@ -1289,5 +1318,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

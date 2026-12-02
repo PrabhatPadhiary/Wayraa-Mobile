@@ -230,8 +230,11 @@ const CORNER = 26;
 const BORDER = 3;
 
 const styles = StyleSheet.create({
+  // minHeight, not height: frame + caption stack in normal flow, so a
+  // taller Android text box grows the card instead of overlapping the frame.
   card: {
-    height: CARD_H,
+    minHeight: CARD_H,
+    paddingVertical: SIZES.spacing_base,
     borderRadius: SIZES.radius_xl,
     overflow: 'hidden',
     backgroundColor: PALETTE.frost,
@@ -266,7 +269,6 @@ const styles = StyleSheet.create({
   frame: {
     width: FRAME,
     height: FRAME,
-    marginTop: -70,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -289,22 +291,23 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.accent,
   },
   caption: {
-    position: 'absolute',
-    left: SIZES.spacing_base,
-    right: SIZES.spacing_base,
-    bottom: SIZES.spacing_base,
+    alignSelf: 'stretch',
+    marginTop: SIZES.spacing_base,
+    paddingHorizontal: SIZES.spacing_base,
     alignItems: 'center',
   },
   captionTitle: {
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   captionText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   scanPill: {
     flexDirection: 'row',
@@ -320,6 +323,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   roundButton: {
     position: 'absolute',
@@ -350,6 +355,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: COLORS.white,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   photosButton: {
     flexDirection: 'row',
@@ -373,10 +379,12 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   photosHint: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
 });

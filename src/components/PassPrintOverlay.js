@@ -431,6 +431,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   captionText: {
     fontSize: SIZES.md,
@@ -438,5 +439,6 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     textAlign: 'center',
     marginTop: 2,
+    includeFontPadding: false,
   },
 });

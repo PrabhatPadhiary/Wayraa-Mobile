@@ -137,6 +137,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   titleInset: {},
   scrollInset: { marginHorizontal: -SIZES.spacing_base },
@@ -173,6 +174,8 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   remove: {
     width: 22,
@@ -198,12 +201,14 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0,0,0,0.35)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
+    includeFontPadding: false,
   },
   when: {
     marginTop: 1,
     fontSize: 10,
     fontFamily: 'Poppins_400Regular',
     color: 'rgba(255,255,255,0.8)',
+    includeFontPadding: false,
   },
   // Where · photos · title · your experience: a bit per part, lit when done.
   progress: {

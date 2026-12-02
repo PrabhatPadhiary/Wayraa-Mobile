@@ -305,6 +305,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     fontSize: SIZES.lg,
     color: COLORS.white,
+    includeFontPadding: false,
   },
   area: {
     flex: 1,
@@ -349,6 +350,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     fontSize: SIZES.sm,
     color: 'rgba(255,255,255,0.7)',
+    includeFontPadding: false,
   },
   primary: {
     height: 50,
@@ -361,6 +363,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     fontSize: SIZES.md,
     color: COLORS.white,
+    includeFontPadding: false,
   },
   disabled: {
     opacity: 0.5,
@@ -378,6 +381,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     fontSize: SIZES.md,
     color: COLORS.white,
+    includeFontPadding: false,
   },
   card: {
     width: '88%',
@@ -404,6 +408,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     fontSize: SIZES.lg,
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   cardRow: {
     marginTop: SIZES.spacing_base,
@@ -420,6 +425,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     fontSize: SIZES.md,
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   initials: {
     justifyContent: 'center',
@@ -428,5 +434,6 @@ const styles = StyleSheet.create({
   initialsText: {
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

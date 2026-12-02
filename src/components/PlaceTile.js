@@ -108,6 +108,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: 'rgba(255,255,255,0.85)',
     marginBottom: SIZES.spacing_xl,
+    includeFontPadding: false,
   },
   // The same white rating badge as the place cards ("4.6 ★ (2.3k)"), on the photo.
   ratingBadge: {
@@ -125,6 +126,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   shade: {
     position: 'absolute',
@@ -139,11 +141,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   subtitle: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: 'rgba(255,255,255,0.8)',
     marginTop: 1,
+    includeFontPadding: false,
   },
 });

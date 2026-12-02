@@ -208,9 +208,11 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md + 1,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   titleRest: {
     fontFamily: 'Poppins_400Regular',
+    includeFontPadding: false,
   },
   chevron: {
     marginRight: 6,
@@ -219,12 +221,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   continueText: {
     flexShrink: 0,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   close: {
     flexShrink: 0,

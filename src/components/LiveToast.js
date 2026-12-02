@@ -122,12 +122,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   text: {
     flex: 1,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });
 
@@ -196,9 +198,9 @@ const viewerStyles = StyleSheet.create({
     overflow: 'hidden',
   },
   photo: { width: '100%', height: '100%' },
-  initials: { fontSize: 11, fontFamily: 'Poppins_700Bold', color: COLORS.white },
+  initials: { fontSize: 11, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
   more: { backgroundColor: COLORS.primary },
-  moreText: { fontSize: 10, fontFamily: 'Poppins_700Bold', color: COLORS.white },
+  moreText: { fontSize: 10, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
   // "Here now": bottom-right of each face.
   dot: {
     position: 'absolute',

@@ -821,6 +821,7 @@ const styles = StyleSheet.create({
     color: PALETTE.slateInk,
     letterSpacing: -0.4,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   headlineCompact: {
     fontSize: 24,
@@ -837,6 +838,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     maxWidth: 320,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   dots: {
     flexDirection: 'row',

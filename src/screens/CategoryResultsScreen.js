@@ -272,12 +272,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   sectionSub: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     marginTop: 1,
+    includeFontPadding: false,
   },
 
   // Near you (sideways row)
@@ -301,6 +303,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
 
   // Around the world (grid of PlaceGridCard)

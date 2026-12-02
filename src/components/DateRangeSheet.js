@@ -200,15 +200,18 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
     textTransform: 'uppercase',
+    includeFontPadding: false,
   },
   summaryValue: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   summaryPlaceholder: {
     color: COLORS.textMuted,
     fontFamily: 'Poppins_500Medium',
+    includeFontPadding: false,
   },
   nightsPill: {
     alignSelf: 'flex-start',
@@ -222,6 +225,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
 
   // Field
@@ -271,6 +275,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   closeButton: {
     width: 34,
@@ -286,6 +291,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   footer: {
     flexDirection: 'row',
@@ -306,6 +312,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   secondaryButton: {
     minHeight: 50,
@@ -319,5 +327,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 });

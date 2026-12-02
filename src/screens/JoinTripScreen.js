@@ -497,12 +497,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xxl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   subtitle: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     marginBottom: SIZES.spacing_lg,
+    includeFontPadding: false,
   },
   inputRow: {
     flexDirection: 'row',
@@ -519,6 +521,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   secondaryButton: {
     marginTop: SIZES.spacing_md,
@@ -531,6 +534,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   disabled: {
     opacity: 0.5,
@@ -551,6 +556,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   pasteChip: {
     flexDirection: 'row',
@@ -565,6 +571,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   ownerChip: {
     position: 'absolute',
@@ -585,6 +592,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   facts: {
     gap: SIZES.spacing_md,
@@ -601,10 +609,12 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   factMuted: {
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   avatarStack: {
     flexDirection: 'row',
@@ -622,6 +632,7 @@ const styles = StyleSheet.create({
   avatarText: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   startOver: {
     flexDirection: 'row',
@@ -635,6 +646,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.primaryLight,
+    includeFontPadding: false,
   },
   errorBox: {
     flexDirection: 'row',
@@ -650,6 +662,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: '#AE3325',
+    includeFontPadding: false,
   },
   tripCard: {
     marginTop: SIZES.spacing_lg,
@@ -670,6 +683,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   placeRow: {
     flexDirection: 'row',
@@ -681,6 +695,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   cardBody: {
     padding: SIZES.spacing_base,
@@ -691,6 +706,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     marginBottom: SIZES.spacing_md,
+    includeFontPadding: false,
   },
   roleBox: {
     flexDirection: 'row',
@@ -702,11 +718,13 @@ const styles = StyleSheet.create({
   roleTitle: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
   roleHint: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   already: {
     marginTop: SIZES.spacing_md,
@@ -714,6 +732,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   primaryButton: {
     marginTop: SIZES.spacing_base,
@@ -727,5 +746,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 });

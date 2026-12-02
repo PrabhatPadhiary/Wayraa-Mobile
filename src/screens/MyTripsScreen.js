@@ -885,6 +885,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
     marginTop: SIZES.spacing_sm,
+    includeFontPadding: false,
   },
 
   // Header buttons: Join (quiet) on the left, New (orange) on the right.
@@ -900,6 +901,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   newButton: {
     flexDirection: 'row',
@@ -915,6 +917,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 
   // Search, arrange and Mine / Joined under the title.
@@ -943,6 +946,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   arrangeButton: {
     width: 44,
@@ -1000,6 +1004,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 
   // Totals under Memories.
@@ -1026,6 +1032,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   statDivider: {
     width: 1,
@@ -1076,6 +1083,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   boardRule: {
     flex: 1,
@@ -1086,6 +1094,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
 
   // State (empty / error)
@@ -1100,6 +1109,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     marginTop: SIZES.spacing_base,
+    includeFontPadding: false,
   },
   stateSubtitle: {
     fontSize: SIZES.md,
@@ -1107,6 +1117,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     textAlign: 'center',
     marginTop: SIZES.spacing_xs,
+    includeFontPadding: false,
   },
   retryButton: {
     marginTop: SIZES.spacing_lg,
@@ -1119,5 +1130,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

@@ -426,6 +426,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   metaDot: {
     fontSize: SIZES.md,
@@ -435,6 +436,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   statsLine: {
     marginTop: SIZES.spacing_md,
@@ -442,10 +444,12 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   statsValue: {
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   statsDot: {
     color: COLORS.textMuted,
@@ -464,6 +468,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   commonRow: {
     flexDirection: 'row',
@@ -476,6 +481,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   avatar: {
     width: AVATAR,
@@ -489,6 +495,7 @@ const styles = StyleSheet.create({
     fontSize: 32,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   name: {
     marginTop: SIZES.spacing_md,
@@ -496,6 +503,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   // Counts: plain numbers over labels, no box (like a profile header).
   // Left-aligned blocks under the centred header, split by a hairline.
@@ -511,6 +519,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
     marginBottom: SIZES.spacing_md,
+    includeFontPadding: false,
   },
   // Travel style: one row, an icon over each label.
   // Stamps run to the screen edges while the rest keeps its padding.
@@ -518,6 +527,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   gridWrap: {
     paddingHorizontal: PAD,
@@ -535,11 +545,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   sectionCount: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   state: {
     alignItems: 'center',
@@ -555,12 +567,14 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   stateText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   button: {
     marginTop: SIZES.spacing_sm,
@@ -573,5 +587,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 });

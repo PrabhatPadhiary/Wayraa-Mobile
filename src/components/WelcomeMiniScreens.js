@@ -203,11 +203,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: INK,
     letterSpacing: -0.2,
+    includeFontPadding: false,
   },
   meta: {
     fontSize: 7.5,
     fontFamily: 'Poppins_400Regular',
     color: MUTED,
+    includeFontPadding: false,
   },
   chips: {
     flexDirection: 'row',
@@ -231,6 +233,8 @@ const styles = StyleSheet.create({
     fontSize: 7,
     fontFamily: 'Poppins_600SemiBold',
     color: PALETTE.slate,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   chipTextOn: {
     color: '#FFFFFF',
@@ -267,11 +271,13 @@ const styles = StyleSheet.create({
     fontSize: 6.5,
     fontFamily: 'Poppins_500Medium',
     color: MUTED,
+    includeFontPadding: false,
   },
   rowTitle: {
     fontSize: 8.5,
     fontFamily: 'Poppins_600SemiBold',
     color: INK,
+    includeFontPadding: false,
   },
   amountRow: {
     flexDirection: 'row',
@@ -283,11 +289,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: INK,
     letterSpacing: -0.4,
+    includeFontPadding: false,
   },
   amountOf: {
     fontSize: 7.5,
     fontFamily: 'Poppins_400Regular',
     color: MUTED,
+    includeFontPadding: false,
   },
   track: {
     height: 5,
@@ -308,6 +316,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     marginTop: 9,
     marginBottom: 4,
+    includeFontPadding: false,
   },
   personRow: {
     flexDirection: 'row',
@@ -338,16 +347,19 @@ const styles = StyleSheet.create({
     fontSize: 7,
     fontFamily: 'Poppins_700Bold',
     color: '#FFFFFF',
+    includeFontPadding: false,
   },
   personName: {
     flex: 1,
     fontSize: 8,
     fontFamily: 'Poppins_600SemiBold',
     color: INK,
+    includeFontPadding: false,
   },
   personAmount: {
     fontSize: 7.5,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
   settle: {
     alignSelf: 'center',
@@ -361,6 +373,7 @@ const styles = StyleSheet.create({
     fontSize: 7.5,
     fontFamily: 'Poppins_600SemiBold',
     color: '#FFFFFF',
+    includeFontPadding: false,
   },
   photo: {
     height: 84,
@@ -382,6 +395,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: '#4F6070',
     marginTop: 5,
+    includeFontPadding: false,
   },
   footer: {
     flexDirection: 'row',
@@ -393,6 +407,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: MUTED,
     marginLeft: 3,
+    includeFontPadding: false,
   },
   footerGap: {
     marginLeft: 10,

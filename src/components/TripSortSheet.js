@@ -133,6 +133,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   close: {
     width: 36,
@@ -149,6 +150,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     marginTop: SIZES.spacing_md,
     marginBottom: SIZES.spacing_sm,
+    includeFontPadding: false,
   },
   groupRow: {
     flexDirection: 'row',
@@ -174,6 +176,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primaryLight,
+    includeFontPadding: false,
   },
   groupLabelOn: { color: COLORS.accentDeep },
   sortRow: {
@@ -196,11 +199,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md + 1,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
-  sortLabelOn: { fontFamily: 'Poppins_600SemiBold' },
+  sortLabelOn: { fontFamily: 'Poppins_600SemiBold', includeFontPadding: false },
   sortHint: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
 });

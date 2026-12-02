@@ -397,6 +397,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   monthBarButton: {
     width: 38,
@@ -444,6 +445,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   monthGrid: {
     flexDirection: 'row',
@@ -466,6 +468,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   monthChipTextOn: {
     color: COLORS.white,
@@ -486,10 +490,12 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   weekdayWeekend: {
     color: COLORS.accentDeep,
     fontFamily: 'Poppins_700Bold',
+    includeFontPadding: false,
   },
   monthTitle: {
     height: MONTH_TITLE_HEIGHT,
@@ -497,6 +503,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   grid: {
     flexDirection: 'row',
@@ -522,6 +529,7 @@ const styles = StyleSheet.create({
     lineHeight: 13,
     fontFamily: 'Poppins_600SemiBold',
     zIndex: 1,
+    includeFontPadding: false,
   },
   plannedStart: {
     left: 4,
@@ -553,11 +561,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   // Saturdays and Sundays (in range / selected / past styles still win).
   dayTextWeekend: {
     color: COLORS.accentDeep,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
   dayTextDisabled: {
     color: '#C4C9CC',
@@ -568,6 +578,7 @@ const styles = StyleSheet.create({
   dayTextSelected: {
     color: COLORS.white,
     fontFamily: 'Poppins_700Bold',
+    includeFontPadding: false,
   },
   todayDot: {
     position: 'absolute',

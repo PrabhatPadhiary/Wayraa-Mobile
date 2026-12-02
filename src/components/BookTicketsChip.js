@@ -114,9 +114,12 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs + 1,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   chipPrice: {
     fontFamily: 'Poppins_500Medium',
+    includeFontPadding: false,
   },
   backdrop: {
     flex: 1,
@@ -151,11 +154,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   subtitle: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   close: {
     width: 36,
@@ -180,6 +185,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   disclosure: {
     textAlign: 'center',

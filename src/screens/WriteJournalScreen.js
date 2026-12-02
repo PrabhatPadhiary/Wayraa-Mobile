@@ -1400,9 +1400,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_base,
     height: 52,
   },
-  topTitle: { fontSize: SIZES.lg, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary },
+  topTitle: { fontSize: SIZES.lg, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   topSpacer: { width: 52 },
-  previewText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep },
+  previewText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep, includeFontPadding: false },
 
   form: { padding: SIZES.spacing_base, paddingBottom: SIZES.spacing_xl },
   // Written out (RN 0.88: spreading absoluteFillObject does nothing).
@@ -1417,12 +1417,13 @@ const styles = StyleSheet.create({
   stepItem: { flex: 1 },
   stepBar: { height: 4, borderRadius: 2, backgroundColor: '#ECEFF2' },
   stepBarOn: { backgroundColor: COLORS.accent },
-  stepLabel: { marginTop: 6, fontSize: SIZES.xs, fontFamily: 'Poppins_500Medium', color: COLORS.textMuted },
-  stepLabelOn: { color: COLORS.textPrimary, fontFamily: 'Poppins_600SemiBold' },
-  stepTitle: { marginTop: SIZES.spacing_sm, fontSize: 22, lineHeight: 30, fontFamily: 'Poppins_700Bold', color: COLORS.textPrimary },
+  stepLabel: { marginTop: 6, fontSize: SIZES.xs, fontFamily: 'Poppins_500Medium', color: COLORS.textMuted, includeFontPadding: false },
+  stepLabelOn: { color: COLORS.textPrimary, fontFamily: 'Poppins_600SemiBold', includeFontPadding: false },
+  stepTitle: { marginTop: SIZES.spacing_sm, fontSize: 22, lineHeight: 30, fontFamily: 'Poppins_700Bold', color: COLORS.textPrimary, includeFontPadding: false },
   stepSub: {
     marginTop: 4, marginBottom: SIZES.spacing_base, fontSize: SIZES.md, lineHeight: 20,
     fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   firstLabel: { marginTop: SIZES.spacing_sm },
 
@@ -1441,8 +1442,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 3, elevation: 2,
   },
-  modeText: { fontSize: SIZES.md, fontFamily: 'Poppins_500Medium', color: COLORS.textSecondary },
-  modeTextOn: { fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary },
+  modeText: { fontSize: SIZES.md, fontFamily: 'Poppins_500Medium', color: COLORS.textSecondary, includeFontPadding: false },
+  modeTextOn: { fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   skeletonGap: { marginTop: 6 },
 
   // Step 1: trips
@@ -1456,15 +1457,15 @@ const styles = StyleSheet.create({
     width: 52, height: 52, borderRadius: SIZES.radius_md, overflow: 'hidden',
     justifyContent: 'center', alignItems: 'center', backgroundColor: '#ECF1F5',
   },
-  tripName: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary },
-  tripMeta: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary },
+  tripName: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  tripMeta: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   radio: {
     width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: COLORS.border,
     justifyContent: 'center', alignItems: 'center', marginRight: 4,
   },
   radioOn: { borderColor: COLORS.accent, backgroundColor: COLORS.accent },
   showAll: { alignSelf: 'flex-start', paddingVertical: 6 },
-  showAllText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep },
+  showAllText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep, includeFontPadding: false },
 
   // Step 2: photos
   // Width and height set to fit the screen (see carouselH).
@@ -1481,7 +1482,7 @@ const styles = StyleSheet.create({
     borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.45)',
   },
   carouselPillButton: { backgroundColor: 'rgba(255,255,255,0.94)' },
-  carouselPillText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.white },
+  carouselPillText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
   carouselPillTextDark: { color: COLORS.textPrimary },
   carouselCount: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'], color: COLORS.white },
   carouselDots: { position: 'absolute', left: 0, right: 0, bottom: SIZES.spacing_md, alignItems: 'center' },
@@ -1489,8 +1490,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline',
     marginTop: SIZES.spacing_base, marginBottom: SIZES.spacing_sm,
   },
-  stripNotice: { fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep },
-  stripTitle: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary },
+  stripNotice: { fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep, includeFontPadding: false },
+  stripTitle: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
 
   // Step 3: more details
   moreRow: {
@@ -1498,8 +1499,8 @@ const styles = StyleSheet.create({
     paddingVertical: SIZES.spacing_md, paddingHorizontal: SIZES.spacing_base,
     borderRadius: SIZES.radius_md, backgroundColor: '#F5F7F9',
   },
-  moreTitle: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary },
-  moreSub: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary },
+  moreTitle: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  moreSub: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
 
   // Footer
   footer: {
@@ -1508,13 +1509,13 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.border, backgroundColor: COLORS.white,
   },
   backButton: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 52, paddingHorizontal: SIZES.spacing_sm },
-  backText: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary },
+  backText: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   nextButton: {
     flex: 1, height: 52, borderRadius: SIZES.radius_full,
     justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.accentDeep,
   },
   nextButtonOff: { opacity: 0.45 },
-  nextText: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.white },
+  nextText: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
 
   // Preview
   previewBackdrop: {
@@ -1523,11 +1524,13 @@ const styles = StyleSheet.create({
   previewTitle: {
     marginBottom: SIZES.spacing_md, textAlign: 'center', fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold', color: COLORS.white,
+    includeFontPadding: false,
   },
   previewCard: { width: '100%' },
   previewClose: {
     marginTop: SIZES.spacing_md, textAlign: 'center', fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular', color: 'rgba(255,255,255,0.7)',
+    includeFontPadding: false,
   },
   addPhotos: {
     alignItems: 'center', justifyContent: 'center', height: 260, borderRadius: SIZES.radius_xl,
@@ -1537,29 +1540,31 @@ const styles = StyleSheet.create({
     width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center',
     backgroundColor: '#FBE4DD', marginBottom: SIZES.spacing_sm,
   },
-  addPhotosTitle: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary },
-  addPhotosHint: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary },
+  addPhotosTitle: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  addPhotosHint: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   destChips: { marginTop: SIZES.spacing_sm, marginBottom: 0 },
   addDest: {
     flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6,
     marginTop: SIZES.spacing_sm, paddingVertical: 4,
   },
-  addDestText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep },
+  addDestText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep, includeFontPadding: false },
   addDestField: { marginTop: SIZES.spacing_sm },
-  stripHint: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary },
+  stripHint: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   storyInput: { minHeight: 170, lineHeight: 21 },
 
   label: {
     marginTop: SIZES.spacing_lg, marginBottom: SIZES.spacing_sm,
     fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
-  optional: { fontFamily: 'Poppins_400Regular', color: COLORS.textMuted },
+  optional: { fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, includeFontPadding: false },
   hint: {
     marginTop: -4,
     marginBottom: SIZES.spacing_sm,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   whereCard: {
     flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_md, minHeight: 56,
@@ -1570,25 +1575,26 @@ const styles = StyleSheet.create({
     width: 34, height: 34, borderRadius: 17, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FBE4DD',
   },
   whereText: { flex: 1, minWidth: 0 },
-  whereName: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary },
-  whereSub: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary },
+  whereName: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  whereSub: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   placeChips: { flexDirection: 'row', flexWrap: 'wrap', gap: SIZES.spacing_sm, marginBottom: SIZES.spacing_sm },
   placeChip: {
     flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%',
     paddingLeft: SIZES.spacing_md, paddingRight: SIZES.spacing_sm, paddingVertical: 7,
     borderRadius: SIZES.radius_full, backgroundColor: '#FDEFEA',
   },
-  placeChipText: { flexShrink: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_500Medium', color: COLORS.textPrimary },
+  placeChipText: { flexShrink: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_500Medium', color: COLORS.textPrimary, includeFontPadding: false },
   inputRow: {
     flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_sm, height: 48,
     paddingHorizontal: SIZES.spacing_base, borderRadius: SIZES.radius_md, borderWidth: 1, borderColor: COLORS.border,
   },
-  rowInput: { flex: 1, fontSize: SIZES.base, fontFamily: 'Poppins_400Regular', color: COLORS.textPrimary },
-  currency: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textSecondary },
+  rowInput: { flex: 1, fontSize: SIZES.base, fontFamily: 'Poppins_400Regular', color: COLORS.textPrimary, includeFontPadding: false },
+  currency: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textSecondary, includeFontPadding: false },
   box: {
     borderRadius: SIZES.radius_md, borderWidth: 1, borderColor: COLORS.border,
     paddingHorizontal: SIZES.spacing_base, paddingVertical: SIZES.spacing_md,
     fontSize: SIZES.md, fontFamily: 'Poppins_400Regular', color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   tipsInput: { minHeight: 80 },
   audience: { flexDirection: 'row', gap: SIZES.spacing_sm },
@@ -1597,7 +1603,7 @@ const styles = StyleSheet.create({
     height: 46, borderRadius: SIZES.radius_full, borderWidth: 1.5, borderColor: COLORS.border,
   },
   audienceOptionOn: { borderColor: COLORS.accent, backgroundColor: '#FEF9F7' },
-  audienceLabel: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary },
+  audienceLabel: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   audienceLabelOn: { color: COLORS.accentDeep },
-  error: { marginTop: SIZES.spacing_base, fontSize: SIZES.sm, fontFamily: 'Poppins_500Medium', color: '#D33F2F' },
+  error: { marginTop: SIZES.spacing_base, fontSize: SIZES.sm, fontFamily: 'Poppins_500Medium', color: '#D33F2F', includeFontPadding: false },
 });

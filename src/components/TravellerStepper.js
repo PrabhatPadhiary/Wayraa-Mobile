@@ -110,6 +110,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     paddingVertical: 0,
+    includeFontPadding: false,
   },
   valueFocused: {
     borderColor: COLORS.accent,

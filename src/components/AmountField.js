@@ -86,6 +86,7 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   amountShown: {
     flexDirection: 'row',
@@ -97,6 +98,7 @@ const styles = StyleSheet.create({
     fontSize: AMOUNT_SIZE,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   amountPlaceholder: {
     color: COLORS.border,

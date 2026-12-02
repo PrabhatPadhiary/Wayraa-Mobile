@@ -174,6 +174,7 @@ const styles = StyleSheet.create({
     minHeight: 38,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   metaRow: {
     flexDirection: 'row',
@@ -191,6 +192,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs + 1,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   footer: {
     flexDirection: 'row',
@@ -204,11 +206,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   priceFrom: {
     fontSize: SIZES.xs + 1,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   book: {
     flexDirection: 'row',
@@ -223,5 +227,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

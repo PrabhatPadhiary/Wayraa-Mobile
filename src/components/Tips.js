@@ -421,6 +421,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   text: {
     fontSize: SIZES.md,
@@ -428,6 +429,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     marginTop: SIZES.spacing_xs,
+    includeFontPadding: false,
   },
   button: {
     alignSelf: 'flex-end',
@@ -441,5 +443,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 });

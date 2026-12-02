@@ -556,12 +556,14 @@ const styles = StyleSheet.create({
     fontSize: 8,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   extra: {
     marginLeft: 4,
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   tear: {
     width: 2,
@@ -588,6 +590,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     letterSpacing: 1,
     color: 'rgba(255,255,255,0.85)',
+    includeFontPadding: false,
   },
   stubValue: {
     fontSize: 38,
@@ -605,6 +608,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     letterSpacing: 1,
     color: 'rgba(255,255,255,0.85)',
+    includeFontPadding: false,
   },
   progressTrack: {
     marginTop: 6,

@@ -897,6 +897,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   // A white ring, so the photo stands clear of the scene behind it.
   avatarRing: {
@@ -945,6 +946,7 @@ const styles = StyleSheet.create({
     fontSize: 34,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   // Your first name, big, between the scene's layers.
   // Photo centred on the scene's bottom edge (half over it), details below.
@@ -969,6 +971,7 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   rankChip: {
     flexDirection: 'row',
@@ -986,16 +989,20 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   email: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   sinceText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   bioRow: {
     flexDirection: 'row',
@@ -1011,11 +1018,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   bioAdd: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   bioInput: {
     minHeight: 96,
@@ -1026,6 +1035,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
 
   statsCard: {
@@ -1053,11 +1063,13 @@ const styles = StyleSheet.create({
     lineHeight: 28,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   statLabel: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   error: {
     marginTop: SIZES.spacing_md,
@@ -1066,6 +1078,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: '#D33F2F',
+    includeFontPadding: false,
   },
 
   section: {
@@ -1090,6 +1103,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   sectionTitle: {
     marginLeft: SIZES.spacing_xs,
@@ -1099,6 +1113,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
+    includeFontPadding: false,
   },
   nextTrip: {
     flexDirection: 'row',
@@ -1128,11 +1143,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   nextMeta: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   nextPill: {
     alignSelf: 'flex-start',
@@ -1146,6 +1163,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 
   group: {
@@ -1182,16 +1201,19 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   rowLabelDanger: {
     color: COLORS.error,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
   rowValue: {
     maxWidth: '50%',
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   deleteLink: {
     alignSelf: 'center',
@@ -1201,6 +1223,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.error,
+    includeFontPadding: false,
   },
   deleteIcon: {
     width: 48,
@@ -1229,6 +1252,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   deleteType: {
     marginTop: SIZES.spacing_md,
@@ -1236,6 +1260,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   deleteButton: {
     marginTop: SIZES.spacing_base,
@@ -1254,6 +1279,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   version: {
     marginTop: SIZES.spacing_md,
@@ -1261,6 +1287,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
 
   backdrop: {
@@ -1287,12 +1314,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   sheetHint: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     marginBottom: SIZES.spacing_md,
+    includeFontPadding: false,
   },
   input: {
     borderWidth: 1,
@@ -1303,12 +1332,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   nameError: {
     marginTop: SIZES.spacing_sm,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: '#D33F2F',
+    includeFontPadding: false,
   },
   saveButton: {
     marginTop: SIZES.spacing_base,
@@ -1325,5 +1356,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

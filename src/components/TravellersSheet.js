@@ -546,6 +546,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   closeButton: {
     width: 34,
@@ -572,12 +573,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   inviteHint: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     marginBottom: SIZES.spacing_md,
+    includeFontPadding: false,
   },
   roleRow: {
     flexDirection: 'row',
@@ -603,6 +606,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   roleOptionLabelOn: {
     color: COLORS.accentDeep,
@@ -615,6 +619,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   // "Invite with link" / "Invite with QR".
   modeRow: {
@@ -646,6 +651,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   modeTextOn: {
     color: COLORS.textPrimary,
@@ -675,12 +681,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   qrSideText: {
     marginTop: 2,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   linkPreview: {
     flexDirection: 'row',
@@ -699,6 +707,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   qrFrame: {
     width: 152,
@@ -716,6 +725,7 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     textAlign: 'center',
     paddingHorizontal: SIZES.spacing_sm,
+    includeFontPadding: false,
   },
   shareButton: {
     flexDirection: 'row',
@@ -734,6 +744,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   linkActions: {
     flexDirection: 'row',
@@ -746,6 +758,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   inviteFoot: {
     marginTop: SIZES.spacing_sm,
@@ -753,6 +766,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   leaveButton: {
     flexDirection: 'row',
@@ -770,6 +784,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: '#D33F2F',
+    includeFontPadding: false,
   },
   error: {
     marginTop: SIZES.spacing_sm,
@@ -777,6 +792,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: '#D33F2F',
     textAlign: 'center',
+    includeFontPadding: false,
   },
 
   sectionLabel: {
@@ -787,6 +803,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     marginTop: SIZES.spacing_md,
     marginBottom: SIZES.spacing_xs,
+    includeFontPadding: false,
   },
   memberRow: {
     flexDirection: 'row',
@@ -805,6 +822,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   memberText: {
     flex: 1,
@@ -814,11 +832,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   memberEmail: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   roleBadge: {
     paddingHorizontal: SIZES.spacing_sm,
@@ -828,6 +848,8 @@ const styles = StyleSheet.create({
   roleBadgeText: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   memberMore: {
     width: 28,
@@ -838,6 +860,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   inviteRow: {
     flexDirection: 'row',

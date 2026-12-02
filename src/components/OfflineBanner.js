@@ -80,5 +80,6 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     fontSize: 12.5,
     fontFamily: 'Poppins_500Medium',
+    includeFontPadding: false,
   },
 });

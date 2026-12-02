@@ -135,6 +135,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     letterSpacing: 0.3,
+    includeFontPadding: false,
   },
   cityRound: {
     maxWidth: 50,
@@ -146,11 +147,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: '#1C2833',
     textAlign: 'center',
+    includeFontPadding: false,
   },
   when: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: '#7F8D99',
     textAlign: 'center',
+    includeFontPadding: false,
   },
 });

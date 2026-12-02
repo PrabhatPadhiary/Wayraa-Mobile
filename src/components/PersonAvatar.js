@@ -23,5 +23,6 @@ const styles = StyleSheet.create({
   text: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

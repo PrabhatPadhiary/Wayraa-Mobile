@@ -179,6 +179,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   subtitle: {
     fontSize: SIZES.sm,
@@ -186,6 +187,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
     marginTop: 2,
+    includeFontPadding: false,
   },
   close: {
     width: 36,
@@ -201,6 +203,7 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     letterSpacing: 1,
     marginBottom: 6,
+    includeFontPadding: false,
   },
   input: {
     height: 48,
@@ -210,6 +213,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base - 1,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   dateHead: {
     marginTop: SIZES.spacing_base,
@@ -219,6 +223,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
     marginBottom: SIZES.spacing_xs,
+    includeFontPadding: false,
   },
   calendar: {
     flex: 1,
@@ -230,12 +235,14 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
     marginTop: SIZES.spacing_sm,
+    includeFontPadding: false,
   },
   error: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.error,
     marginTop: SIZES.spacing_sm,
+    includeFontPadding: false,
   },
   primary: {
     marginTop: SIZES.spacing_md,
@@ -250,5 +257,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

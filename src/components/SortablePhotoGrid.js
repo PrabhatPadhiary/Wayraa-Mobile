@@ -308,6 +308,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   remove: {
     position: 'absolute',

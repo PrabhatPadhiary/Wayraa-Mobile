@@ -370,10 +370,12 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   labelActive: {
     color: COLORS.accent,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
 
   // "pills" variant — a connected SEGMENTED CONTROL. One rounded track holds
@@ -461,6 +463,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   segmentLabelCompact: {
     fontSize: 15,
@@ -468,6 +472,7 @@ const styles = StyleSheet.create({
   segmentLabelActive: {
     color: COLORS.white,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
   // iOS 26, while dragging: the label under the clear glass pill.
   segmentLabelOnGlass: {

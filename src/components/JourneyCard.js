@@ -125,17 +125,20 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
+    includeFontPadding: false,
   },
   title: {
     fontSize: 22,
     lineHeight: 28,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   sub: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   next: {
     borderRadius: SIZES.radius_lg,
@@ -152,13 +155,15 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
-  nextName: { fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary },
+  nextName: { fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   nextPts: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
     fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
   },
   bar: {
     height: 10,
@@ -184,6 +189,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   checkDone: { color: COLORS.textMuted, textDecorationLine: 'line-through' },
   topRank: {
@@ -191,6 +197,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   ladder: {
     flexDirection: 'row',
@@ -219,8 +226,9 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
-  stepNameCurrent: { fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary },
+  stepNameCurrent: { fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   how: {
     flexDirection: 'row',
     alignSelf: 'center',
@@ -231,5 +239,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
 });

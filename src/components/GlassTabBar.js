@@ -160,9 +160,11 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   labelActive: {
     color: COLORS.accent,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
 });

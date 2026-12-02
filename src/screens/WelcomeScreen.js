@@ -395,6 +395,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
     letterSpacing: -0.6,
+    includeFontPadding: false,
   },
   brandDot: {
     color: COLORS.accent,
@@ -433,6 +434,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_700Bold',
     letterSpacing: 0.3,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   secondaryButton: {
     height: 50,
@@ -448,6 +451,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md + 1,
     fontFamily: 'Poppins_600SemiBold',
     letterSpacing: 0.2,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   signInLink: {
     alignSelf: 'center',
@@ -458,11 +463,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   signInBold: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
     textDecorationLine: 'underline',
+    includeFontPadding: false,
   },
 
   // ── Auth bottom sheet ────────────────────────────────────────────────
@@ -509,12 +516,14 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
     marginBottom: SIZES.spacing_sm,
+    includeFontPadding: false,
   },
   sheetSubtitle: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     marginBottom: SIZES.spacing_xl,
+    includeFontPadding: false,
   },
   inputContainer: {
     marginBottom: SIZES.spacing_base,
@@ -528,6 +537,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   sheetPrimaryButton: {
     backgroundColor: COLORS.accent,
@@ -540,6 +550,8 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   dividerRow: {
     flexDirection: 'row',
@@ -556,6 +568,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     color: COLORS.textMuted,
     fontFamily: 'Poppins_400Regular',
+    includeFontPadding: false,
   },
   socialButton: {
     flexDirection: 'row',
@@ -571,11 +584,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   termsLink: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primaryLight,
     textDecorationLine: 'underline',
+    includeFontPadding: false,
   },
   termsText: {
     fontSize: SIZES.sm,
@@ -584,6 +600,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: SIZES.spacing_base,
     lineHeight: 18,
+    includeFontPadding: false,
   },
   loadingOverlay: {
     position: 'absolute',
@@ -602,6 +619,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   toast: {
     position: 'absolute',
@@ -622,5 +640,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

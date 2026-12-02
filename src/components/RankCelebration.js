@@ -201,6 +201,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     letterSpacing: 1.4,
     textTransform: 'uppercase',
+    includeFontPadding: false,
   },
   title: {
     fontSize: 30,
@@ -208,6 +209,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   sub: {
     fontSize: SIZES.md,
@@ -216,6 +218,7 @@ const styles = StyleSheet.create({
     color: '#B6C3CF',
     textAlign: 'center',
     maxWidth: 300,
+    includeFontPadding: false,
   },
   actions: { alignItems: 'center', gap: SIZES.spacing_base, marginTop: SIZES.spacing_lg },
   cta: {
@@ -224,6 +227,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 30,
     paddingVertical: 14,
   },
-  ctaText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.white },
-  later: { fontSize: SIZES.md, fontFamily: 'Poppins_500Medium', color: '#B6C3CF' },
+  ctaText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
+  later: { fontSize: SIZES.md, fontFamily: 'Poppins_500Medium', color: '#B6C3CF', includeFontPadding: false },
 });

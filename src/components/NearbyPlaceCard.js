@@ -105,6 +105,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   shade: {
     position: 'absolute',
@@ -119,6 +120,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   addressRow: {
     flexDirection: 'row',
@@ -131,5 +133,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: 'rgba(255,255,255,0.85)',
+    includeFontPadding: false,
   },
 });

@@ -1974,6 +1974,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   locationRow: {
     flexDirection: 'row',
@@ -1985,6 +1986,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   // Absolutely placed in its folding box: always laid out at full size.
   headlineBox: {
@@ -1999,9 +2001,11 @@ const styles = StyleSheet.create({
     lineHeight: 32,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   headlineName: {
     fontFamily: 'Poppins_700Bold',
+    includeFontPadding: false,
   },
   // Search row: slim pill + New trip.
   searchRow: {
@@ -2056,6 +2060,7 @@ const styles = StyleSheet.create({
   avatarInitials: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   // As tall as the pill, so each hint centres exactly where the plain text did.
   searchHintClip: {
@@ -2075,6 +2080,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   // Greeting subline about the next trip (tappable).
   // Next trip: a light orange pill.
@@ -2100,11 +2106,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   // Nearby detected location chip (plain text).
   sectionTitleSub: {
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   // Profile circle.
 
@@ -2142,6 +2150,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   searchInputFade: {
     flex: 1,
@@ -2174,6 +2183,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
     marginBottom: SIZES.spacing_lg,
+    includeFontPadding: false,
   },
   // Rounded search field — same medium size as the home search bar so the two
   // match. (Slightly smaller than the previous large modal field.)
@@ -2199,6 +2209,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     paddingVertical: 0,
     outlineStyle: 'none',
+    includeFontPadding: false,
   },
 
   // Suggestions/results fill the remaining screen height.
@@ -2219,11 +2230,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     marginBottom: SIZES.spacing_sm,
+    includeFontPadding: false,
   },
   clearText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   suggestionItem: {
     flexDirection: 'row',
@@ -2248,11 +2261,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   suggestionSub: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   noResults: {
     paddingVertical: SIZES.spacing_xl,
@@ -2265,12 +2280,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   noResultsText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
     textAlign: 'center',
+    includeFontPadding: false,
   },
 
   unfinishedTrip: {
@@ -2292,6 +2309,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -2306,6 +2324,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
     marginBottom: SIZES.spacing_base,
+    includeFontPadding: false,
   },
   sectionTitle: {
     fontSize: SIZES.lg + 1,
@@ -2313,16 +2332,19 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     paddingHorizontal: SIZES.spacing_lg,
     marginBottom: SIZES.spacing_base,
+    includeFontPadding: false,
   },
   seeAllText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   sectionHeaderTitle: {
     fontSize: SIZES.lg + 1,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
 
   // Horizontal rows of PlaceTile cards (Recently Explored, favourites)
@@ -2377,11 +2399,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: 'rgba(255,255,255,0.9)',
+    includeFontPadding: false,
   },
   cardName: {
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   cardRating: {
     flexDirection: 'row',
@@ -2395,12 +2419,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   reviewCount: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: 'rgba(255,255,255,0.7)',
     marginLeft: SIZES.spacing_xs,
+    includeFontPadding: false,
   },
 
   // Categories
@@ -2442,6 +2468,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 
   // Location Card
@@ -2461,11 +2488,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   locationCardSubtitle: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   // "See all" card at the end of Near You: same height and corners as the
   // place cards, a photo mosaic under a navy wash.
@@ -2504,6 +2533,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   showAllSub: {
     marginTop: 2,
@@ -2511,6 +2541,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_500Medium',
     color: 'rgba(255,255,255,0.85)',
+    includeFontPadding: false,
   },
 
   // Journals

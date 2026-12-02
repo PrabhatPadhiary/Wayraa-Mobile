@@ -332,6 +332,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   message: {
     marginTop: SIZES.spacing_sm,
@@ -340,6 +341,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   buttons: {
     flexDirection: 'row',
@@ -367,6 +369,8 @@ const styles = StyleSheet.create({
   buttonText: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   buttonTextPrimary: {
     color: COLORS.white,
@@ -402,12 +406,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg + 1,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   sheetMessage: {
     marginTop: 2,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   sheetList: {
     paddingVertical: SIZES.spacing_xs,
@@ -434,6 +440,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   destructiveText: {
     color: DESTRUCTIVE,
@@ -450,5 +457,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
 });

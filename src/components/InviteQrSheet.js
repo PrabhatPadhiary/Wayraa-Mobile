@@ -146,6 +146,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm + 1,
     fontFamily: 'Poppins_600SemiBold',
     color: '#2F7A52',
+    includeFontPadding: false,
   },
   eyebrow: {
     fontSize: SIZES.xs,
@@ -153,6 +154,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.4,
     color: COLORS.accentDeep,
     marginTop: SIZES.spacing_xs,
+    includeFontPadding: false,
   },
   title: {
     fontSize: SIZES.xl,
@@ -161,6 +163,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 2,
     paddingHorizontal: SIZES.spacing_xl,
+    includeFontPadding: false,
   },
   qr: {
     marginTop: SIZES.spacing_lg,
@@ -201,6 +204,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm + 1,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   roleTextOn: {
     color: COLORS.textPrimary,
@@ -214,6 +218,7 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     textAlign: 'center',
     maxWidth: 200,
+    includeFontPadding: false,
   },
   hint: {
     fontSize: SIZES.sm + 1,
@@ -221,6 +226,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     textAlign: 'center',
     marginTop: SIZES.spacing_md,
+    includeFontPadding: false,
   },
   share: {
     flexDirection: 'row',
@@ -237,5 +243,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

@@ -202,6 +202,8 @@ export default function TripTicket({
 
         {/* Stub: what changes, and the invite QR */}
         <View style={[styles.stub, stub.live && styles.stubLive, stub.done && styles.stubDone]}>
+          {/* An ended trip's stub is just the QR: no "TRIP ✓ DONE" above it. */}
+          {!(stub.done && qrValue) && (
           <View style={styles.stateWrap} accessible accessibilityLabel={`${stub.top} ${stub.big} ${stub.bottom}`}>
             <View style={styles.stateTopRow}>
               {stub.live && <View style={styles.liveDot} />}
@@ -210,6 +212,7 @@ export default function TripTicket({
             <Text style={[styles.stateBig, !qrValue && styles.stateBigLarge]} numberOfLines={1} adjustsFontSizeToFit>{stub.big}</Text>
             <Text style={styles.stateBottom}>{stub.bottom}</Text>
           </View>
+          )}
           {!!qrValue && (
             <Pressable
               style={styles.qrWrap}
@@ -284,10 +287,12 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base + 1,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   datesDays: {
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   routeLabel: {
     fontSize: 9,
@@ -320,6 +325,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.accentDeep,
     marginBottom: -1,
+    includeFontPadding: false,
   },
   fields: {
     flexDirection: 'row',
@@ -361,12 +367,14 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   extra: {
     marginLeft: 4,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   tear: {
     width: 1,
@@ -412,6 +420,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     letterSpacing: 1,
     color: 'rgba(255,255,255,0.75)',
+    includeFontPadding: false,
   },
   stateBig: {
     fontSize: 20,
@@ -430,6 +439,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     letterSpacing: 1,
     color: 'rgba(255,255,255,0.75)',
+    includeFontPadding: false,
   },
   qrWrap: { alignItems: 'center' },
   qr: {
@@ -446,6 +456,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     letterSpacing: 0.6,
     color: 'rgba(255,255,255,0.75)',
+    includeFontPadding: false,
   },
   notch: {
     position: 'absolute',

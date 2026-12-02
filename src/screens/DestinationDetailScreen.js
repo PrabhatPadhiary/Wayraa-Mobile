@@ -845,6 +845,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   headerSubtitle: {
     fontSize: SIZES.md,
@@ -852,6 +853,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: 2,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   // Filter pills row, with more gap above and below. The pills scroll
   // horizontally and center themselves when they fit.
@@ -895,6 +897,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   seeAll: {
     flexDirection: 'row',
@@ -913,6 +917,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   column: {
     gap: SIZES.spacing_base,
@@ -937,12 +942,14 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     marginTop: SIZES.spacing_base,
+    includeFontPadding: false,
   },
   stateSubtitle: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     marginTop: SIZES.spacing_xs,
+    includeFontPadding: false,
   },
   retryButton: {
     marginTop: SIZES.spacing_lg,
@@ -955,6 +962,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 
   filtersButton: {

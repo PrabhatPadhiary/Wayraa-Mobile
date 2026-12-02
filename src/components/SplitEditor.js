@@ -406,6 +406,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   summaryBottom: {
     flexDirection: 'row',
@@ -422,6 +423,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
+    includeFontPadding: false,
   },
   faces: {
     flexDirection: 'row',
@@ -440,6 +442,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   avatar: {
     justifyContent: 'center',
@@ -451,6 +454,7 @@ const styles = StyleSheet.create({
   avatarText: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 
   // Editor (fills the sheet)
@@ -481,10 +485,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   segmentTextOn: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   search: {
     flexDirection: 'row',
@@ -501,6 +508,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   listHeader: {
     flexDirection: 'row',
@@ -513,11 +521,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   link: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   list: {
     flex: 1,
@@ -528,6 +538,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   row: {
     flexDirection: 'row',
@@ -546,11 +557,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   rowSub: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   tick: {
     width: 24,
@@ -578,6 +591,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   boxInput: {
     flex: 1,
@@ -586,6 +600,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   footer: {
     flexDirection: 'row',
@@ -605,6 +620,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
   doneButton: {
     minHeight: 46,
@@ -621,5 +637,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

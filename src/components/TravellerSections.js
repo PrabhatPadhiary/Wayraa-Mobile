@@ -267,6 +267,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   stamps: {
     gap: SIZES.spacing_md,
@@ -308,6 +309,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   tileBottom: {
     padding: SIZES.spacing_md,
@@ -317,11 +320,13 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   tileMeta: {
     marginTop: 2,
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_500Medium',
     color: 'rgba(255,255,255,0.88)',
+    includeFontPadding: false,
   },
 });

@@ -211,6 +211,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   featuredBody: {
     padding: SIZES.spacing_base,
@@ -220,6 +222,7 @@ const styles = StyleSheet.create({
     lineHeight: 26,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   featuredMeta: {
     flexDirection: 'row',
@@ -232,6 +235,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: 'rgba(255,255,255,0.9)',
+    includeFontPadding: false,
   },
   avatar: {
     justifyContent: 'center',
@@ -241,6 +245,7 @@ const styles = StyleSheet.create({
   avatarText: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   likes: {
     flexDirection: 'row',
@@ -251,6 +256,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   tileRow: {
     flexDirection: 'row',
@@ -283,6 +289,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   tileBody: {
     padding: SIZES.spacing_md,
@@ -292,6 +299,7 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   tileMeta: {
     flexDirection: 'row',
@@ -304,6 +312,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: 'rgba(255,255,255,0.9)',
+    includeFontPadding: false,
   },
   empty: {
     flexDirection: 'row',
@@ -319,5 +328,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
 });

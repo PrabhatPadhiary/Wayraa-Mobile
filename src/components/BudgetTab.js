@@ -1078,6 +1078,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   // Edit / Set budget: a quiet text link (dark slate is kept for + Add).
   outlineButton: {
@@ -1091,6 +1092,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   errorBox: {
     flexDirection: 'row',
@@ -1101,11 +1104,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   retryLink: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
 
   spentRow: {
@@ -1118,11 +1123,13 @@ const styles = StyleSheet.create({
     fontSize: 30,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   spentLabel: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   barSpacing: {
     marginTop: SIZES.spacing_sm,
@@ -1131,18 +1138,21 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.error,
+    includeFontPadding: false,
   },
   budgetEmpty: {
     marginTop: SIZES.spacing_sm,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   leftText: {
     marginTop: SIZES.spacing_xs,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
 
   breakHint: {
@@ -1151,6 +1161,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   breakRow: {
     flexDirection: 'row',
@@ -1205,15 +1216,19 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   dayTotal: {
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   filterChipText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   breakIcon: {
     width: 28,
@@ -1227,6 +1242,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   breakPct: {
     minWidth: 34,
@@ -1234,12 +1250,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   breakAmount: {
     textAlign: 'right',
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
 
   empty: {
@@ -1252,12 +1270,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   emptyText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   dayHeading: {
     marginTop: SIZES.spacing_md,
@@ -1266,6 +1286,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textMuted,
     textTransform: 'uppercase',
+    includeFontPadding: false,
   },
   moreRow: {
     flexDirection: 'row',
@@ -1277,12 +1298,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   myBalance: {
     marginTop: SIZES.spacing_md,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: '#327956',
+    includeFontPadding: false,
   },
   settledRow: {
     flexDirection: 'row',
@@ -1294,6 +1317,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   transferRow: {
     flexDirection: 'row',
@@ -1309,6 +1333,7 @@ const styles = StyleSheet.create({
     fontSize: 30,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   detailMetaRow: {
     flexDirection: 'row',
@@ -1329,11 +1354,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   detailMeta: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   detailLabel: {
     marginTop: SIZES.spacing_lg,
@@ -1342,6 +1369,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textMuted,
     textTransform: 'uppercase',
+    includeFontPadding: false,
   },
   detailShareRow: {
     flexDirection: 'row',
@@ -1352,16 +1380,19 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   detailShareAmount: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   detailNotes: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   detailNote: {
     flexDirection: 'row',
@@ -1377,6 +1408,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   foldRow: {
     flexDirection: 'row',
@@ -1392,6 +1424,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   sheetHeaderRow: {
     flexDirection: 'row',
@@ -1412,21 +1445,25 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: 2,
     marginBottom: SIZES.spacing_xs,
+    includeFontPadding: false,
   },
   transferText: {
     flex: 1,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   transferName: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   transferAmount: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   // Light pill: one per payment you're in, so not a dark block on every row.
   settleButton: {
@@ -1439,10 +1476,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   settlementAmount: {
     color: COLORS.textMuted,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
   // The "just added by a friend" wash, a little wider than the row.
   expenseGlow: {
@@ -1469,6 +1509,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   expensePending: {
     opacity: 0.6,
@@ -1477,11 +1518,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   expenseAmount: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
 
   // Budget sheet
@@ -1509,6 +1552,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   amountRow: {
     flexDirection: 'row',
@@ -1521,6 +1565,7 @@ const styles = StyleSheet.create({
     fontSize: 30,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   amountInput: {
     minWidth: 80,
@@ -1528,6 +1573,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   currencyRow: {
     flexDirection: 'row',
@@ -1552,6 +1598,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   currencyTextActive: {
     color: COLORS.white,
@@ -1562,6 +1609,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: COLORS.error,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   sheetFooter: {
     flexDirection: 'row',
@@ -1580,6 +1628,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   secondaryButton: {
     minHeight: 50,
@@ -1593,5 +1643,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 });

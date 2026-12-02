@@ -389,6 +389,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   // Overlaps the photo slightly, like the place page.
   sheet: {
@@ -410,12 +412,14 @@ const styles = StyleSheet.create({
     color: COLORS.accentDeep,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
+    includeFontPadding: false,
   },
   title: {
     fontSize: SIZES.xl,
     lineHeight: 29,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   metaRow: {
     flexDirection: 'row',
@@ -436,17 +440,21 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   price: {
     marginTop: 2,
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   priceFrom: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   bookButton: {
     flexDirection: 'row',
@@ -462,6 +470,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   centerNote: {
     textAlign: 'center',
@@ -493,6 +503,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   highlight: {
     flexDirection: 'row',
@@ -505,6 +516,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   sectionHead: {
     flexDirection: 'row',
@@ -525,18 +537,21 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   body: {
     fontSize: SIZES.md,
     lineHeight: 21,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   more: {
     marginTop: SIZES.spacing_sm,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   listRow: {
     flexDirection: 'row',
@@ -553,6 +568,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   listTextMuted: {
     color: COLORS.textSecondary,
@@ -572,6 +588,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: SIZES.spacing_sm,
+    includeFontPadding: false,
   },
   stop: {
     flexDirection: 'row',
@@ -593,6 +610,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   stopLine: {
     flex: 1,
@@ -609,33 +627,39 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   stopMeta: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   stopText: {
     fontSize: SIZES.sm + 1,
     lineHeight: 19,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   subhead: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textMuted,
     marginBottom: 2,
+    includeFontPadding: false,
   },
   pointName: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   pointAddress: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   pill: {
     flexDirection: 'row',
@@ -654,6 +678,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   footNote: {
     marginTop: SIZES.spacing_xs,
@@ -663,5 +689,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
     textAlign: 'center',
+    includeFontPadding: false,
   },
 });

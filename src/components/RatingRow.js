@@ -99,6 +99,7 @@ const styles = StyleSheet.create({
   },
   score: {
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
   star: {
     marginLeft: 3,
@@ -108,6 +109,7 @@ const styles = StyleSheet.create({
     marginLeft: 4,
     fontFamily: 'Poppins_400Regular',
     flexShrink: 1,
+    includeFontPadding: false,
   },
 
   // variant="badge": one pill, coloured by score — "4.6 ★ (2.3k)"
@@ -123,6 +125,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   badgeStar: {
     marginLeft: 3,
@@ -133,5 +136,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: 'rgba(255,255,255,0.88)',
+    includeFontPadding: false,
   },
 });

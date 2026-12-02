@@ -167,10 +167,12 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   titleCompact: {
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
   text: {
     fontSize: SIZES.md,
@@ -180,6 +182,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: SIZES.spacing_sm,
     maxWidth: 300,
+    includeFontPadding: false,
   },
   button: {
     marginTop: SIZES.spacing_lg,
@@ -192,6 +195,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   secondary: {
     marginTop: SIZES.spacing_base,
@@ -200,5 +205,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
 });

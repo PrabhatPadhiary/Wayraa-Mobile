@@ -159,6 +159,7 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0,0,0,0.35)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
+    includeFontPadding: false,
   },
   title: {
     fontSize: 30,
@@ -168,6 +169,7 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0,0,0,0.35)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 6,
+    includeFontPadding: false,
   },
   pill: {
     alignSelf: 'flex-start',
@@ -187,6 +189,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   pillTrack: {
     height: 3,

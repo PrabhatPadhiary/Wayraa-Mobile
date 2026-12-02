@@ -464,6 +464,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     letterSpacing: 1,
     color: COLORS.white,
+    includeFontPadding: false,
   },
   crew: {
     flexDirection: 'row',
@@ -484,12 +485,14 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   crewExtra: {
     marginLeft: 5,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   photoBottom: {
     flexDirection: 'row',
@@ -522,11 +525,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     letterSpacing: 1,
     color: 'rgba(255,255,255,0.7)',
+    includeFontPadding: false,
   },
   legValue: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   days: {
     position: 'absolute',
@@ -598,6 +603,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     letterSpacing: 1.2,
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   countBig: {
     fontSize: 24,
@@ -610,6 +616,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   countTextLive: { color: COLORS.white },
   planWrap: { flex: 1, minWidth: 0 },
@@ -619,6 +626,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
     color: COLORS.textLight,
     marginBottom: 3,
+    includeFontPadding: false,
   },
   planLoading: { gap: 8, paddingTop: 2 },
   planLoadingLine: {
@@ -631,6 +639,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   planIt: {
     flexDirection: 'row',
@@ -647,6 +656,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm + 1,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   planRow: {
     flexDirection: 'row',
@@ -687,12 +697,14 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   planTitle: {
     fontSize: SIZES.md,
     lineHeight: 19,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   more: {
     fontSize: SIZES.sm,
@@ -700,6 +712,7 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     marginLeft: 20,
     marginTop: -2,
+    includeFontPadding: false,
   },
 
   // Tiles
@@ -724,12 +737,14 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   tileSub: {
     fontSize: 10.5,
     lineHeight: 14,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   tileSubTodo: { color: COLORS.accentDeep },
   tileSubOver: { color: COLORS.error },

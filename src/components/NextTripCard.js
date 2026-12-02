@@ -178,6 +178,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   footer: {
     position: 'absolute',
@@ -197,6 +198,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
     marginBottom: 2,
+    includeFontPadding: false,
   },
   metaRow: {
     flexDirection: 'row',
@@ -209,6 +211,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_400Regular',
     color: 'rgba(255,255,255,0.9)',
+    includeFontPadding: false,
   },
   pill: {
     paddingHorizontal: SIZES.spacing_md,
@@ -220,5 +223,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
 });

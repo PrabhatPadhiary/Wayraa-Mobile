@@ -199,12 +199,14 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   plainTitle: {
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
     marginBottom: SIZES.spacing_md,
+    includeFontPadding: false,
   },
   // Inside the card the row runs to the card's edges while scrolling.
   cardRowBleed: {
@@ -281,6 +283,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   seeAllSub: {
     marginTop: 2,
@@ -289,11 +292,13 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     fontFamily: 'Poppins_500Medium',
     color: 'rgba(255,255,255,0.88)',
+    includeFontPadding: false,
   },
   disclosure: {
     marginTop: SIZES.spacing_sm,
     fontSize: SIZES.xs + 1,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
 });

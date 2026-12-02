@@ -650,11 +650,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   sectionCount: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   clearCity: {
     flexDirection: 'row',
@@ -670,6 +672,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
 
   // City collections
@@ -730,11 +733,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   collectionCount: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: 'rgba(255,255,255,0.85)',
+    includeFontPadding: false,
   },
   collectionCheck: {
     position: 'absolute',
@@ -807,12 +812,14 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   tileMeta: {
     marginTop: 2,
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_500Medium',
     color: 'rgba(255,255,255,0.88)',
+    includeFontPadding: false,
   },
   tripButton: {
     width: 30,
@@ -847,11 +854,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   toastUndo: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_700Bold',
     color: '#F2A087',
+    includeFontPadding: false,
   },
 
   // State (loading / empty / error)
@@ -872,6 +881,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     marginTop: SIZES.spacing_base,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   stateSubtitle: {
     fontSize: SIZES.md,
@@ -879,6 +889,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     textAlign: 'center',
     marginTop: SIZES.spacing_xs,
+    includeFontPadding: false,
   },
   retryButton: {
     marginTop: SIZES.spacing_lg,
@@ -891,5 +902,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 });

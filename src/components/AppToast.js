@@ -105,10 +105,12 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   action: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_700Bold',
     color: '#F2A087',
+    includeFontPadding: false,
   },
 });

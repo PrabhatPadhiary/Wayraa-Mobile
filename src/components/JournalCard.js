@@ -504,6 +504,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   authorText: {
     flex: 1,
@@ -514,6 +515,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
     ...SHADOW_TEXT,
+    includeFontPadding: false,
   },
   posted: {
     marginTop: -2,
@@ -521,6 +523,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: 'rgba(255,255,255,0.85)',
     ...SHADOW_TEXT,
+    includeFontPadding: false,
   },
   // Same height, roundness and shade as the ⋯ button beside it.
   counter: {
@@ -568,6 +571,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: 'rgba(255,255,255,0.92)',
     ...SHADOW_TEXT,
+    includeFontPadding: false,
   },
   badge: {
     flexDirection: 'row',
@@ -583,6 +587,8 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   title: {
     marginTop: 4,
@@ -591,6 +597,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
     ...SHADOW_TEXT,
+    includeFontPadding: false,
   },
   excerpt: {
     marginTop: 2,
@@ -599,6 +606,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: 'rgba(255,255,255,0.85)',
     ...SHADOW_TEXT,
+    includeFontPadding: false,
   },
   facts: {
     flexDirection: 'row',
@@ -619,6 +627,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   footer: {
     flexDirection: 'row',
@@ -636,6 +645,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
   dots: {
     flex: 1,

@@ -934,6 +934,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   retryButton: {
     marginTop: SIZES.spacing_sm,
@@ -946,6 +947,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 
   // Ring header
@@ -966,11 +968,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
     fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
   },
   heroSub: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   ringSvg: {
     transform: [{ rotate: '-90deg' }],
@@ -989,6 +993,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
     fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
   },
   ringDone: {
     backgroundColor: GREEN,
@@ -1014,10 +1019,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   tabTextActive: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   tabCount: {
     fontSize: SIZES.md,
@@ -1045,11 +1053,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   clearText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   catScroll: {
     marginHorizontal: -SIZES.spacing_base,
@@ -1095,10 +1105,12 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   catCount: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
+    includeFontPadding: false,
   },
 
   // To do / Done
@@ -1116,17 +1128,20 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
+    includeFontPadding: false,
   },
   sectionCount: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   note: {
     paddingVertical: SIZES.spacing_sm,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   itemRow: {
     flexDirection: 'row',
@@ -1166,6 +1181,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   itemTitleDone: {
     color: COLORS.textMuted,
@@ -1182,6 +1198,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   faces: {
     flexDirection: 'row',
@@ -1208,14 +1225,17 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   dueSoon: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   dueLate: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.error,
+    includeFontPadding: false,
   },
   moreButton: {
     flexDirection: 'row',
@@ -1229,6 +1249,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   removedRow: {
     gap: SIZES.spacing_md,
@@ -1239,6 +1260,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   undoButton: {
     paddingHorizontal: SIZES.spacing_md,
@@ -1250,6 +1272,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
+    includeFontPadding: false,
   },
 
   // Empty
@@ -1272,6 +1295,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   emptyText: {
     marginTop: SIZES.spacing_xs,
@@ -1279,6 +1303,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   starters: {
     flexDirection: 'row',
@@ -1298,5 +1323,6 @@ const styles = StyleSheet.create({
   starterText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
   },
 });
