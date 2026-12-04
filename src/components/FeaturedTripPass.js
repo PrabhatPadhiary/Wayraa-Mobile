@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Animated, Platform } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { ticketPath } from '../utils/ticketShape';
 import useHoldPress, { HOLD_MS } from '../hooks/useHoldPress';
-import { Image } from 'expo-image';
+import Image from './PlaceImage';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, SIZES } from '../constants';

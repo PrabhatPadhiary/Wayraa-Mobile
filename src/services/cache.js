@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { parseSavedCopy, withoutGoogleContent } from './savedCopy';
 
 /**
  * A small cache for API data, so screens open instantly with the last copy
@@ -17,6 +18,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  * announcements (so a trip still opens with no internet). Everything else is
  * memory only, gone when the app is closed. Saved trips that are no longer
  * in your trips list (deleted, or you left) are removed when the list loads.
+ *
+ * Ratings, addresses and photo links from Google are never saved (savedCopy).
  *
  * Saved copies are tagged with the account; clearAllCaches() on log out and
  * account deletion wipes everything, so the next person never sees them.
@@ -47,6 +50,8 @@ export const CacheKeys = {
   announcements: (tripId) => `announcements:${tripId}`,
   shareLinks: (tripId) => `shareLinks:${tripId}`,
   place: (placeId) => `place:${placeId}`,
+  // Memory only. Rounded to about 1 km: a new area is a new list.
+  nearby: (kind, lat, lng) => `nearby:${kind}:${lat.toFixed(2)},${lng.toFixed(2)}`,
 };
 
 const entries = new Map(); // key -> { value, at }
@@ -69,7 +74,7 @@ export function setCache(key, value) {
   const entry = { value, at: Date.now() };
   entries.set(key, entry);
   if (isPersisted(key) && ownerUid) {
-    AsyncStorage.setItem(STORAGE_PREFIX + key, JSON.stringify({ uid: ownerUid, ...entry })).catch(() => {});
+    AsyncStorage.setItem(STORAGE_PREFIX + key, JSON.stringify({ uid: ownerUid, ...entry }, withoutGoogleContent)).catch(() => {});
   }
   if (key === CacheKeys.trips && Array.isArray(value)) pruneSavedTrips(value);
 }
@@ -157,7 +162,7 @@ export async function hydrateCache(uid) {
     pairs.forEach(([storageKey, raw], i) => {
       if (!raw) return;
       try {
-        const saved = JSON.parse(raw);
+        const saved = parseSavedCopy(raw);
         if (saved?.uid !== uid) {
           AsyncStorage.removeItem(storageKey).catch(() => {});
           return;

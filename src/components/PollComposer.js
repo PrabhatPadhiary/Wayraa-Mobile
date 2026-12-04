@@ -11,7 +11,6 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SIZES } from '../constants';
@@ -23,7 +22,6 @@ import {
   POLL_MIN_OPTIONS,
   POLL_MAX_OPTIONS,
 } from '../services/pollsService';
-import { normalizePhotoUrl } from '../utils/placePhotos';
 import { DAY_SLOTS, tripDays, dayToIso, weekdayOf, dateOf } from '../utils/itinerary';
 
 /** Quick starts: the question, and which saved places to offer first. */
@@ -32,6 +30,9 @@ const STARTERS = [
   { question: 'What should we do?', category: 'activities' },
   { question: 'Where should we stay?', category: 'stays' },
 ];
+
+const PLACE_ICONS = { food: 'restaurant-outline', stays: 'bed-outline', activities: 'walk-outline' };
+const iconFor = (place) => PLACE_ICONS[CATEGORY_OF(place.category)];
 
 const CATEGORY_OF = (c) => {
   const k = (c || '').toLowerCase();
@@ -199,9 +200,9 @@ export default function PollComposer({ trip, sortedDests = [], draft, onClose, o
               <View key={r.key} style={styles.optionRow}>
                 {r.place ? (
                   <View style={styles.placeOption}>
-                    {normalizePhotoUrl(r.place.photoUrl, 120)
-                      ? <Image source={{ uri: normalizePhotoUrl(r.place.photoUrl, 120) }} style={styles.placeThumb} contentFit="cover" />
-                      : <View style={[styles.placeThumb, styles.placeThumbEmpty]}><Ionicons name="location" size={14} color={COLORS.primaryLight} /></View>}
+                    <View style={styles.placeIcon}>
+                      <Ionicons name={iconFor(r.place)} size={14} color={COLORS.primaryLight} />
+                    </View>
                     <Text style={styles.placeName} numberOfLines={1}>{r.place.placeName}</Text>
                   </View>
                 ) : (
@@ -241,18 +242,14 @@ export default function PollComposer({ trip, sortedDests = [], draft, onClose, o
               <>
                 <Text style={styles.subLabel}>From your saved places</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow} keyboardShouldPersistTaps="handled">
-                  {places.slice(0, 20).map((p) => {
-                    const photo = normalizePhotoUrl(p.photoUrl, 120);
-                    return (
-                      <TouchableOpacity key={p.id} style={styles.placeChip} onPress={() => addPlace(p)} activeOpacity={0.8} accessibilityLabel={`Add ${p.placeName}`}>
-                        {photo
-                          ? <Image source={{ uri: photo }} style={styles.chipThumb} contentFit="cover" />
-                          : <Ionicons name="location-outline" size={14} color={COLORS.primaryLight} />}
-                        <Text style={styles.placeChipText} numberOfLines={1}>{p.placeName}</Text>
-                        <Ionicons name="add" size={14} color={COLORS.accent} />
-                      </TouchableOpacity>
-                    );
-                  })}
+                  {/* Icons, not photos: each photo is a paid Google request. */}
+                  {places.slice(0, 20).map((p) => (
+                    <TouchableOpacity key={p.id} style={styles.placeChip} onPress={() => addPlace(p)} activeOpacity={0.8} accessibilityLabel={`Add ${p.placeName}`}>
+                      <Ionicons name={iconFor(p)} size={14} color={COLORS.primaryLight} />
+                      <Text style={styles.placeChipText} numberOfLines={1}>{p.placeName}</Text>
+                      <Ionicons name="add" size={14} color={COLORS.accent} />
+                    </TouchableOpacity>
+                  ))}
                 </ScrollView>
               </>
             )}
@@ -443,13 +440,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: 8,
   },
-  placeThumb: {
+  placeIcon: {
     width: 30,
     height: 30,
     borderRadius: 8,
     backgroundColor: COLORS.sand,
-  },
-  placeThumbEmpty: {
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -482,19 +477,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     maxWidth: 220,
-    paddingLeft: 6,
-    paddingRight: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     borderRadius: SIZES.radius_full,
     borderWidth: 1,
     borderColor: COLORS.border,
     backgroundColor: COLORS.white,
-  },
-  chipThumb: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: COLORS.sand,
   },
   placeChipText: {
     flexShrink: 1,

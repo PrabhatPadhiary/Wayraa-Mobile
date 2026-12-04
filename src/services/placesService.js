@@ -1,6 +1,8 @@
 import { API_URL } from '../config';
 import { cachedFetch, CacheKeys } from './cache';
 import { reverseGeocode } from './locationService';
+import { mainPhotoUrl } from '../utils/placePhotos';
+import { rememberPhotoCredit } from './placePhotoStore';
 
 /**
  * Search for place predictions via the backend proxy (Google Places Autocomplete).
@@ -158,23 +160,11 @@ export function inPlaceCategory(category, types = []) {
   return true;
 }
 
-/** Build our backend photo-proxy URL for a Google photo_reference. */
-function proxyPhotoUrl(reference, maxWidth = 400) {
-  return `${API_URL}/Destinations/photo?reference=${encodeURIComponent(reference)}&maxWidth=${maxWidth}`;
-}
-
-/**
- * Normalize a place's first photo into a proxy URL we can load directly.
- * Backend returns photos[].url as a full Google URL (with an expiring
- * reference + exposed key); we pull the reference and route it through the
- * proxy so it loads reliably.
- */
-function photoUrlFromPlace(place, maxWidth = 400) {
-  const googleUrl = place?.photos?.[0]?.url;
-  if (!googleUrl || typeof googleUrl !== 'string') return null;
-  const refMatch = googleUrl.match(/photo_reference=([^&]+)/);
-  if (!refMatch) return null;
-  return proxyPhotoUrl(decodeURIComponent(refMatch[1]), maxWidth);
+/** A place from Google with its main photo's link; who took each photo is remembered. */
+function withPhoto(place, placeId = place.placeId) {
+  const photoUrl = mainPhotoUrl(place, placeId);
+  (place.photos || []).forEach((p, i) => rememberPhotoCredit(i === 0 ? photoUrl : p.url, p.creditName, p.creditUrl));
+  return { ...place, photoUrl };
 }
 
 /**
@@ -203,7 +193,7 @@ async function fetchPlaceDetails(placeId) {
     const response = await fetch(url);
     if (!response.ok) return null;
     const data = await response.json();
-    return { ...data, photoUrl: photoUrlFromPlace(data, 800) };
+    return withPhoto(data, placeId);
   } catch (error) {
     console.log('getPlaceDetails error:', error);
     return null;
@@ -224,7 +214,7 @@ export async function getPlacesByCategory(placeId, category) {
     if (!response.ok) return [];
     const data = await response.json();
     if (!Array.isArray(data)) return [];
-    return data.map((place) => ({ ...place, photoUrl: photoUrlFromPlace(place, 400) }));
+    return data.map((place) => withPhoto(place));
   } catch (error) {
     console.log('getPlacesByCategory error:', error);
     return [];
@@ -256,7 +246,7 @@ export async function searchInDestination({ placeId, query, filter, category, pa
   if (!response.ok) throw new Error(`Couldn't load places (${response.status})`);
   const data = await response.json();
   return {
-    places: (data?.places || []).map((place) => ({ ...place, photoUrl: photoUrlFromPlace(place, 400) })),
+    places: (data?.places || []).map((place) => withPhoto(place)),
     hasMore: !!data?.hasMore,
   };
 }
@@ -275,7 +265,7 @@ export async function getPlacesByFilter(placeId, filter) {
     if (!response.ok) return [];
     const data = await response.json();
     if (!Array.isArray(data)) return [];
-    return data.map((place) => ({ ...place, photoUrl: photoUrlFromPlace(place, 400) }));
+    return data.map((place) => withPhoto(place));
   } catch (error) {
     console.log('getPlacesByFilter error:', error);
     return [];
@@ -306,7 +296,7 @@ export async function getPlacesByTheme(theme, coords = null, near = null) {
     if (!response.ok) return [];
     const data = await response.json();
     if (!Array.isArray(data)) return [];
-    return data.map((place) => ({ ...place, photoUrl: photoUrlFromPlace(place, 400) }));
+    return data.map((place) => withPhoto(place));
   } catch (error) {
     console.log('getPlacesByTheme error:', error);
     return [];
@@ -342,11 +332,13 @@ export function cityFromAddress(address) {
  * The city's name comes from the phone's own geocoder (free), else from the
  * address; one city search then finds it on Google, near the place.
  *
- * @param {{ name?: string, vicinity?: string, lat?: number, lng?: number }} place
+ * @param {{ name?: string, query?: string, vicinity?: string, lat?: number, lng?: number }} place
  */
 export async function findCityOf(place) {
   const hasCoords = Number.isFinite(place?.lat) && Number.isFinite(place?.lng);
   const names = [];
+  // A plain place name to look up first ("Kodaikanal, India": a story's destination).
+  if (place?.query) names.push(place.query);
   if (hasCoords) names.push(await reverseGeocode(place.lat, place.lng));
   names.push(...cityFromAddress(place?.vicinity));
   const tried = new Set();

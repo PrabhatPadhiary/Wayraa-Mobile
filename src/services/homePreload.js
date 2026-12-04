@@ -6,15 +6,16 @@ import { getJournalFeed } from './journalsService';
 import { auth } from '../config';
 import { getLocationPermission, getCurrentLocation, getNearbyPlaces, reverseGeocode } from './locationService';
 import { pickActiveTrips } from '../utils/tripDates';
-import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
 import { onClearAllCaches } from './cache';
+import { prefetchPhotos } from './placePhotoStore';
+import { withoutGoogleContent } from './savedCopy';
 import { getDestinationActivities, savedDestinationActivities, restoreDestinationActivities } from './offersService';
 
 /**
  * Home page preload: started while the logo screen is up, so the Explore page
- * opens with its rows already filled (and their photos already cached)
- * instead of showing skeletons.
+ * opens with its rows already filled instead of showing skeletons. Photos at
+ * the top are cached too; Google's further down load when you get there.
  *
  *  - preloadPublic()     journals feed, plus nearby places when location is
  *                        already allowed (never prompts on the logo screen)
@@ -25,7 +26,7 @@ import { getDestinationActivities, savedDestinationActivities, restoreDestinatio
  * The Explore screen reads each result once (peekPreloaded on first render,
  * takePreloaded when its loader runs); later refreshes fetch as usual.
  *
- * Saved copy ("snapshot"): every result is also saved on the phone. When the
+ * Saved copy ("snapshot"): every result but nearby is also saved on the phone. When the
  * app starts again (e.g. Android closed it in the background),
  * restoreHomeSnapshot() puts the saved copy in place at once, so Home opens
  * filled straight away; the fresh results replace it as they arrive. Your
@@ -39,8 +40,12 @@ import { getDestinationActivities, savedDestinationActivities, restoreDestinatio
 
 const SNAPSHOT_KEY = 'wayraa_home_snapshot_v1';
 const SNAPSHOT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // older than this: start fresh
-const PUBLIC_KEYS = ['journals', 'nearby'];
+// Not 'nearby': Google's terms don't allow saving its places.
+const PUBLIC_KEYS = ['journals'];
 const PRIVATE_KEYS = ['trips', 'favourites', 'tours'];
+const savedPart = (key, value) => (value && (key === 'trips' || key === 'favourites')
+  ? JSON.parse(JSON.stringify(value), withoutGoogleContent)
+  : value);
 const MAX_SAVED_TOURS = 4;
 let snapshotOwner = null; // signed-in account the private results belong to
 let saveTimer = null;
@@ -73,7 +78,7 @@ function run(key, load, imagesFor) {
     scheduleSnapshotSave();
     // Warm the image cache; errors (a missing photo) don't matter here.
     const urls = (imagesFor?.(value) || []).filter(Boolean);
-    if (urls.length) await Image.prefetch(urls, 'memory-disk').catch(() => {});
+    if (urls.length) await prefetchPhotos(urls);
     return value;
   })().catch(() => {
     delete results[key];
@@ -153,7 +158,9 @@ function tourSourcesForTrips(trips) {
 export function preloadPublic(staticImages = []) {
   if (staticImages.length) Image.prefetch(staticImages, 'memory-disk').catch(() => {});
   run('journals', loadJournals, (list) => list.map((j) => cloudinarySized(j.photos?.[0]?.url, IMAGE_WIDTH.COVER)));
-  run('nearby', loadNearby, (n) => n.places.slice(0, 6).map((p) => p.photoUrl));
+  // Not their photos: the row is down the page, and each photo is a paid
+  // Google request. They load when you scroll to it.
+  run('nearby', loadNearby);
   tasks.nearby?.then((n) => {
     if (n?.loc) prefetchTours([{ name: n.label || '', lat: n.loc.lat, lng: n.loc.lng }]);
   });
@@ -166,12 +173,12 @@ export function preloadPublic(staticImages = []) {
 export function preloadSignedIn(profilePhoto, userId) {
   snapshotOwner = userId || null;
   // The exact photo Home shows, in memory before the logo goes (the splash
-  // waits for it like the trips' photos).
+  // waits for it).
   if (profilePhoto) tasks.profilePhoto = Image.prefetch(profilePhoto, 'memory-disk').catch(() => {});
-  run('trips', getMyTrips, (trips) => pickActiveTrips(trips).slice(0, 3).map((t) =>
-    placePhotoUrl(t.primaryPlaceId, 800) || normalizePhotoUrl(t.coverPhotoUrl, 800)));
-  run('favourites', getFavourites, (favs) => favs.slice(0, 8).map((f) =>
-    placePhotoUrl(f.placeId, 400) || normalizePhotoUrl(f.photoUrl, 400)));
+  // Not the photos of trips and favourites: they're far down Home, and load
+  // when you get there (each is a paid Google request).
+  run('trips', getMyTrips);
+  run('favourites', getFavourites);
   tasks.trips?.then((trips) => prefetchTours(tourSourcesForTrips(trips)));
 }
 
@@ -212,8 +219,8 @@ function scheduleSnapshotSave() {
       const sameOwner = prev?.owner === snapshotOwner;
       const data = {};
       [...PUBLIC_KEYS, ...PRIVATE_KEYS].forEach((key) => {
-        if (latest[key]) data[key] = latest[key].value;
-        else if (prev?.data?.[key] !== undefined && (PUBLIC_KEYS.includes(key) || sameOwner)) data[key] = prev.data[key];
+        if (latest[key]) data[key] = savedPart(key, latest[key].value);
+        else if (prev?.data?.[key] !== undefined && (PUBLIC_KEYS.includes(key) || sameOwner)) data[key] = savedPart(key, prev.data[key]);
       });
       if (!snapshotOwner) PRIVATE_KEYS.forEach((key) => { delete data[key]; });
       await AsyncStorage.setItem(SNAPSHOT_KEY, JSON.stringify({ savedAt: Date.now(), owner: snapshotOwner, data }));
@@ -236,7 +243,7 @@ export async function restoreHomeSnapshot(userId) {
     if (!snap?.data || Date.now() - (snap.savedAt || 0) > SNAPSHOT_MAX_AGE_MS) return false;
     const keys = userId && snap.owner === userId ? [...PUBLIC_KEYS, ...PRIVATE_KEYS] : PUBLIC_KEYS;
     keys.forEach((key) => {
-      if (!results[key] && snap.data[key] !== undefined) results[key] = { value: snap.data[key] };
+      if (!results[key] && snap.data[key] !== undefined) results[key] = { value: savedPart(key, snap.data[key]) };
     });
     // Last time's things to do: in the cache (as old as they are, so Home
     // still fetches fresh ones and swaps them in).

@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { Image } from 'expo-image';
+import Image from '../components/PlaceImage';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ProfileSceneBack, ProfileSceneFront, SCENE_W, SCENE_H } from '../components/ProfileScene';
@@ -373,6 +373,9 @@ export default function ProfileScreen({ navigation }) {
     }
   };
 
+  // Your stories live in the Community tab (its bar lights up), with
+  // Community underneath so back lands there.
+  const openMyStories = () => navigation.navigate('Community', { screen: 'MyStories', initial: false });
   const openTrip = (trip) => navigation.navigate('MyTrips', {
     screen: 'TripDetail',
     params: { tripId: trip.id, tripName: trip.name },
@@ -409,7 +412,7 @@ export default function ProfileScreen({ navigation }) {
         : 'Dates not set')
     : null;
   const nextCover = nextTrip
-    ? placePhotoUrl(nextTrip.primaryPlaceId, 400) || normalizePhotoUrl(nextTrip.coverPhotoUrl, 400)
+    ? placePhotoUrl(nextTrip.primaryPlaceId) || normalizePhotoUrl(nextTrip.coverPhotoUrl)
     : null;
 
   return (
@@ -653,7 +656,7 @@ export default function ProfileScreen({ navigation }) {
                 {activePlace ? `Stories from ${places.find((p) => p.key === activePlace)?.label || ''}` : 'Stories'}
               </Text>
               <TouchableOpacity
-                onPress={() => (activePlace ? setActivePlace(null) : navigation.navigate('MyStories'))}
+                onPress={() => (activePlace ? setActivePlace(null) : openMyStories())}
                 hitSlop={8}
                 accessibilityRole="button"
               >
@@ -668,30 +671,20 @@ export default function ProfileScreen({ navigation }) {
           </View>
         )}
 
-        {/* Shortcuts */}
+        {/* Shortcuts. My trips and Favourites have their own tabs, so they're
+            not repeated here. Your stories opens in the Community tab. */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Your travels</Text>
           <View style={styles.group}>
-            <Row
-              icon="briefcase"
-              label="My trips"
-              value={stats.upcomingTrips ? `${stats.upcomingTrips} upcoming` : undefined}
-              onPress={() => navigation.navigate('MyTrips', { screen: 'MyTripsHome' })}
-            />
             <Row
               icon="user-plus"
               label="Join a trip with an invite"
               onPress={() => navigation.navigate('MyTrips', { screen: 'JoinTrip', initial: false })}
             />
             <Row
-              icon="heart"
-              label="Favourites"
-              onPress={() => navigation.navigate('Favorites', { screen: 'FavoritesHome' })}
-            />
-            <Row
               icon="book-open"
               label="Your stories"
-              onPress={() => navigation.navigate('MyStories')}
+              onPress={openMyStories}
               last
             />
           </View>

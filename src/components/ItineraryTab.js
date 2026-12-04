@@ -18,7 +18,8 @@ import {
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { Image } from 'expo-image';
+import Image from './PlaceImage';
+import { LazyPhoto, LazyPhotoArea } from './LazyPhotos';
 import { Ionicons } from '@expo/vector-icons';
 import { ratingText } from './RatingRow';
 import { COLORS, SIZES } from '../constants';
@@ -180,6 +181,8 @@ export default function ItineraryTab({
   const SNAP_HALF = Math.round(screenH * 0.46);
   const SNAP_PEEK = screenH - TAB_BAR_SPACE - 110;
   const sheetY = useRef(new Animated.Value(SNAP_HALF)).current;
+  // "Not planned yet" photos load as their rows come on screen.
+  const trayArea = useRef(null);
   const sheetYRef = useRef(SNAP_HALF);
   const [sheetTop, setSheetTop] = useState(SNAP_HALF); // settled position
   const dragStartY = useRef(SNAP_HALF);
@@ -188,7 +191,8 @@ export default function ItineraryTab({
   const snapSheet = useCallback((y) => {
     sheetYRef.current = y;
     setSheetTop(y);
-    Animated.spring(sheetY, { toValue: y, useNativeDriver: true, bounciness: 0, speed: 16 }).start();
+    Animated.spring(sheetY, { toValue: y, useNativeDriver: true, bounciness: 0, speed: 16 })
+      .start(() => trayArea.current?.check());
   }, [sheetY]);
   const sheetPan = usePanGesture({
     runOnJS: true,
@@ -845,7 +849,7 @@ export default function ItineraryTab({
     const item = isStop ? d.item : null;
     const cat = ITINERARY_CATEGORY[isStop ? item?.category : placeToItineraryCategory(place?.category)]
       || ITINERARY_CATEGORY.custom;
-    const photo = place ? (placePhotoUrl(place.placeId, 200) || normalizePhotoUrl(place.photoUrl, 200)) : null;
+    const photo = place ? (placePhotoUrl(place.placeId) || normalizePhotoUrl(place.photoUrl)) : null;
     const prev = isStop && d.n > 1 ? stops[d.n - 2] : null;
     const travel = prev ? travelBetween(prev, d) : null;
     const label = isStop
@@ -996,11 +1000,13 @@ export default function ItineraryTab({
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             scrollEventThrottle={16}
-            onScroll={(e) => { sheetScroll.current.y = e.nativeEvent.contentOffset.y; onSheetScroll?.(e); }}
+            onScroll={(e) => { sheetScroll.current.y = e.nativeEvent.contentOffset.y; onSheetScroll?.(e); trayArea.current?.check(); }}
+            onMomentumScrollEnd={() => trayArea.current?.check()}
             onLayout={(e) => { sheetScroll.current.viewH = e.nativeEvent.layout.height; }}
             onContentSizeChange={(_, h) => {
               const p = sheetScroll.current;
               p.max = Math.max(0, h - p.viewH);
+              trayArea.current?.check();
             }}
             // The part of the sheet below the screen edge stays reachable.
             contentContainerStyle={[styles.sheetContent, { paddingBottom: sheetTop - SNAP_FULL + TAB_BAR_SPACE + SIZES.spacing_base }]}
@@ -1092,7 +1098,7 @@ export default function ItineraryTab({
 
   const thumbFor = (item) => {
     const place = item.tripPlaceId ? placeById.get(item.tripPlaceId) : null;
-    return place ? (placePhotoUrl(place.placeId, 160) || normalizePhotoUrl(place.photoUrl, 160)) : null;
+    return place ? (placePhotoUrl(place.placeId) || normalizePhotoUrl(place.photoUrl)) : null;
   };
 
   // The day in visiting order (Morning → Afternoon → Evening → Anytime).
@@ -1475,7 +1481,11 @@ export default function ItineraryTab({
           <Text style={styles.subText}>
             {multiStop ? 'Saved spots from every stop' : `Saved in ${current.stop?.name || 'this trip'}`}. Tap Plan, or hold a spot and drag it into the day.
           </Text>
+          <LazyPhotoArea ref={trayArea} clip>
           <ScrollView
+            onScroll={() => trayArea.current?.check()}
+            onMomentumScrollEnd={() => trayArea.current?.check()}
+            scrollEventThrottle={32}
             style={unplanned.length > 3 ? { maxHeight: UNPLANNED_HEIGHT } : null}
             nestedScrollEnabled
             scrollEnabled={!drag}
@@ -1494,7 +1504,7 @@ export default function ItineraryTab({
                   <Text style={styles.trayGroupCount}>{places.length}</Text>
                 </View>
                 {places.map((p) => {
-                  const thumb = placePhotoUrl(p.placeId, 160) || normalizePhotoUrl(p.photoUrl, 160);
+                  const thumb = placePhotoUrl(p.placeId) || normalizePhotoUrl(p.photoUrl);
                   const picked = trayPick?.id === p.id;
                   const busy = busyIds.has(p.id);
                   const dragging = drag?.kind === 'place' && drag.place.id === p.id;
@@ -1512,7 +1522,7 @@ export default function ItineraryTab({
                       >
                         <View style={[styles.trayRow, picked && styles.trayRowPicked, dragging && styles.itemDragging]}>
                           {thumb ? (
-                            <Image source={{ uri: thumb }} style={styles.trayPhoto} contentFit="cover" cachePolicy="memory-disk" />
+                            <LazyPhoto uri={thumb} style={[styles.trayPhoto, { backgroundColor: cat.tint }]} />
                           ) : (
                             <View style={[styles.trayPhoto, styles.itemIconTile, { backgroundColor: cat.tint }]}>
                               <Ionicons name={cat.icon} size={20} color={cat.color} />
@@ -1571,6 +1581,7 @@ export default function ItineraryTab({
             );
           })}
           </ScrollView>
+          </LazyPhotoArea>
         </View>
       )}
 

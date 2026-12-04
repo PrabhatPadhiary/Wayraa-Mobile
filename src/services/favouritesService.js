@@ -48,8 +48,8 @@ async function fetchFavourites() {
 
 /**
  * Add a place to the signed-in user's favourites.
- * Backend: POST /api/Favourites with { placeId, placeName, vicinity, rating,
- * userRatingsTotal, photoUrl, category }.
+ * Backend: POST /api/Favourites with { placeId, placeName, category }. Not its
+ * rating, address or photo: Google's terms don't allow saving those.
  *
  * Returns { success: true } on add, { success: true, already: true } if it was
  * already a favourite (HTTP 409), or { success: false, error } otherwise.
@@ -71,10 +71,7 @@ export async function addFavourite(place) {
       body: JSON.stringify({
         placeId: place.placeId,
         placeName: place.placeName ?? place.name ?? '',
-        vicinity: place.vicinity ?? '',
-        rating: place.rating ?? 0,
-        userRatingsTotal: place.userRatingsTotal ?? 0,
-        photoUrl: place.photoUrl ?? null,
+        vicinity: '',
         category: place.category ?? null,
       }),
     });
@@ -95,10 +92,6 @@ export async function addFavourite(place) {
       id: `local-${place.placeId}`,
       placeId: place.placeId,
       placeName: place.placeName ?? place.name ?? '',
-      vicinity: place.vicinity ?? '',
-      rating: place.rating ?? 0,
-      userRatingsTotal: place.userRatingsTotal ?? 0,
-      photoUrl: place.photoUrl ?? null,
       category: place.category ?? null,
       city: saved?.city ?? null,
       createdAt: new Date().toISOString(),

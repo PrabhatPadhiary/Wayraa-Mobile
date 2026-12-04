@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getStoredUser } from './authService';
+import { placePhotoUrl, storablePhotoUrl } from '../utils/placePhotos';
+import { withoutGoogleContent } from './savedCopy';
 
 /**
  * Trips you started creating but didn't finish ("unfinished trips"), kept on
@@ -54,8 +56,14 @@ async function readAll() {
   }
 }
 
+// Google's photo links aren't saved: the photo is found again by place id.
+const forSaving = (d) => (d.dest ? { ...d, dest: { ...d.dest, photoUrl: storablePhotoUrl(d.dest.photoUrl) } } : d);
+const withPhoto = (d) => (d.dest
+  ? { ...d, dest: { ...d.dest, photoUrl: d.dest.photoUrl || placePhotoUrl(d.dest.placeId) || undefined } }
+  : d);
+
 function writeAll(list) {
-  return AsyncStorage.setItem(DRAFTS_KEY, JSON.stringify(list)).catch(() => {});
+  return AsyncStorage.setItem(DRAFTS_KEY, JSON.stringify(list.map(forSaving), withoutGoogleContent)).catch(() => {});
 }
 
 const newestFirst = (a, b) => (b.savedAt || 0) - (a.savedAt || 0);
@@ -65,7 +73,7 @@ export function getTripDrafts() {
   return serial(async () => {
     const uid = await me();
     if (!uid) return [];
-    return (await readAll()).filter((d) => d.ownerId === uid).sort(newestFirst);
+    return (await readAll()).filter((d) => d.ownerId === uid).map(withPhoto).sort(newestFirst);
   });
 }
 

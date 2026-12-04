@@ -5,7 +5,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   StatusBar,
-  Image,
   ScrollView,
   TextInput,
   Keyboard,
@@ -20,6 +19,8 @@ import { COLORS, SIZES } from '../constants';
 import { SignInPrompt, DateRangeSheet, DateRangeField } from '../components';
 import TravellerStepper from '../components/TravellerStepper';
 import PlaceSearchField from '../components/PlaceSearchField';
+import Image from '../components/PlaceImage';
+import PhotoCredit from '../components/PhotoCredit';
 import TravelScene from '../components/TravelScene';
 import useAuth from '../hooks/useAuth';
 import { createTrip, addPlaceToTrip, getPlaceDetails, placeCoords, findCityOf, AuthRequiredError } from '../services';
@@ -466,12 +467,10 @@ export default function CreateTripScreen({ navigation, route }) {
           {/* Where you're going: the place's photo, edge to edge, under the status bar. */}
           <View
             style={[styles.destinationCard, { height: heroHeight, paddingTop: insets.top + 64 }]}
-            accessible
-            accessibilityLabel={`Destination: ${[name, secondary].filter(Boolean).join(', ') || 'not set'}`}
           >
             {photoUrl ? (
               <>
-                <Image source={{ uri: photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                <Image source={{ uri: photoUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
                 <LinearGradient
                   colors={['rgba(0,0,0,0.25)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.7)']}
                   locations={[0, 0.35, 1]}
@@ -490,7 +489,11 @@ export default function CreateTripScreen({ navigation, route }) {
                 />
               </>
             )}
-            <View style={styles.destinationText}>
+            <View
+              style={styles.destinationText}
+              accessible
+              accessibilityLabel={`Destination: ${[name, secondary].filter(Boolean).join(', ') || 'not set'}`}
+            >
               <Text style={styles.destinationKicker}>{name ? 'Plan a trip to' : 'Plan a trip'}</Text>
               <Text style={styles.destinationName} numberOfLines={1}>{name || 'Where to?'}</Text>
               {!!secondary && (
@@ -500,6 +503,7 @@ export default function CreateTripScreen({ navigation, route }) {
                 </View>
               )}
             </View>
+            {!!photoUrl && <View style={styles.photoCredit}><PhotoCredit uri={photoUrl} /></View>}
           </View>
 
           {/* The form, on a white sheet that overlaps the photo. */}
@@ -723,6 +727,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   destinationText: {},
+  // Its height is kept free, so nothing moves when the name arrives.
+  photoCredit: {
+    minHeight: 30,
+  },
   destinationKicker: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',

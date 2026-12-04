@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Modal,
   View,
@@ -14,10 +14,10 @@ import {
   Keyboard,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SIZES } from '../constants';
+import { LazyPhoto, LazyPhotoArea } from './LazyPhotos';
 import useKeyboardHeight from '../hooks/useKeyboardHeight';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import {
@@ -88,6 +88,9 @@ export default function ItinerarySheet({
   onSave,
   onDelete,
 }) {
+  // Saved places' photos load as their rows come on screen.
+  const photoArea = useRef(null);
+  const checkPhotos = () => photoArea.current?.check();
   const insets = useSafeAreaInsets();
   // On both platforms: Android is drawn edge to edge, so its window isn't
   // resized for the keyboard and the sheet has to make room itself.
@@ -263,6 +266,10 @@ export default function ItinerarySheet({
 
           <ScrollView
             style={styles.body}
+            onScroll={checkPhotos}
+            onMomentumScrollEnd={checkPhotos}
+            onContentSizeChange={checkPhotos}
+            scrollEventThrottle={32}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             showsVerticalScrollIndicator={false}
@@ -327,10 +334,10 @@ export default function ItinerarySheet({
                   No saved places in {stop?.name || 'this stop'} yet. Add some from Overview, or use Custom.
                 </Text>
               ) : (
-                <View style={styles.placeList}>
+                <LazyPhotoArea ref={photoArea} style={styles.placeList}>
                   {stopPlaces.map((p) => {
                     const active = p.id === placeId;
-                    const thumb = placePhotoUrl(p.placeId, 120) || normalizePhotoUrl(p.photoUrl, 120);
+                    const thumb = placePhotoUrl(p.placeId) || normalizePhotoUrl(p.photoUrl);
                     return (
                       <TouchableOpacity
                         key={p.id}
@@ -342,7 +349,7 @@ export default function ItinerarySheet({
                         accessibilityLabel={`${p.placeName}${p.planned ? ', already planned' : ''}`}
                       >
                         {thumb ? (
-                          <Image source={{ uri: thumb }} style={styles.placeThumb} contentFit="cover" cachePolicy="memory-disk" />
+                          <LazyPhoto uri={thumb} style={styles.placeThumb} />
                         ) : (
                           <View style={[styles.placeThumb, styles.placeThumbEmpty]}>
                             <Ionicons name="image-outline" size={16} color={COLORS.textMuted} />
@@ -354,7 +361,7 @@ export default function ItinerarySheet({
                       </TouchableOpacity>
                     );
                   })}
-                </View>
+                </LazyPhotoArea>
               )
             )}
 
@@ -647,6 +654,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 14,
+    backgroundColor: COLORS.cardBackground,
   },
   placeThumbEmpty: {
     backgroundColor: COLORS.cardBackground,

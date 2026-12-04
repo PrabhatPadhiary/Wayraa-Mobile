@@ -47,9 +47,10 @@ import {
   useMyPhoto,
   getMyProfile,
 } from '../services';
+import GoogleMapsLogo, { GoogleMapsText } from '../components/GoogleMapsLogo';
 import RankCelebration from '../components/RankCelebration';
 import useRankUp from '../hooks/useRankUp';
-import { NEARBY_CARD_HEIGHT } from '../components/NearbyPlaceCard';
+import { NEARBY_CARD_HEIGHT, NEARBY_CARD_WIDTH } from '../components/NearbyPlaceCard';
 import { peekPreloaded, takePreloaded } from '../services/homePreload';
 import { API_URL } from '../config';
 import useAuth from '../hooks/useAuth';
@@ -81,6 +82,8 @@ import { useTip } from '../components/Tips';
 import UnfinishedTripCard from '../components/UnfinishedTripCard';
 import CommunityHighlights from '../components/CommunityHighlights';
 import BookableActivities from '../components/BookableActivities';
+import RecentPlaceTicket from '../components/RecentPlaceTicket';
+import { PLACE_TILE_WIDTH } from '../components/PlaceTile';
 import LocationSheet from '../components/LocationSheet';
 import { getExploreCity, setExploreCity } from '../services/exploreCity';
 import RefreshSpinner from '../components/RefreshSpinner';
@@ -104,6 +107,14 @@ const CARD_HEIGHT = Math.round(CARD_WIDTH * 0.6);
 const POPULAR_STEP = CARD_WIDTH + CARD_GAP;
 
 const RECENT_SEARCHES_KEY = 'wayraa_recent_searches';
+// Each trip and favourite on Home shows a Google photo (paid per load), so
+// Home has the first few and "See all" has the rest.
+const HOME_TRIPS = 3;
+const HOME_FAVOURITES = 5;
+const TILE_GAP = 12;
+const FAVS_LOAD_AHEAD = 150; // px before the favourites come on screen
+const NEARBY_LOAD_AHEAD = 150; // the same for Near you
+const HOME_NEARBY = 5;
 // Scroll this far in one direction before the tab bar hides / returns.
 const SCROLL_SLOP = 12;
 
@@ -356,6 +367,7 @@ export default function ExploreScreen({ route, navigation }) {
   const { setHidden: setTabBarHidden } = useBottomBar();
   const tabBarHiddenRef = useRef(false);
   const lastScrollY = useRef(0);
+  const scrollYNow = useRef(0);
   const setTabBarHiddenOnce = useCallback((hide) => {
     if (tabBarHiddenRef.current === hide) return;
     tabBarHiddenRef.current = hide;
@@ -374,9 +386,51 @@ export default function ExploreScreen({ route, navigation }) {
     inputRange: [0, 1],
     outputRange: [0, -(headlineHeight + SIZES.spacing_xs)],
   });
+  // Favourites load their photos once you've scrolled down to them.
+  const favsTop = useRef(null);
+  const [favsReached, setFavsReached] = useState(false);
+
+  // So do your trips.
+  const tripsTop = useRef(null);
+  const tripsTimer = useRef(null);
+  const [tripsReached, setTripsReached] = useState(false);
+  useEffect(() => () => clearTimeout(tripsTimer.current), []);
+  const onTripsLayout = (e) => {
+    tripsTop.current = e.nativeEvent.layout.y;
+    clearTimeout(tripsTimer.current);
+    if (tripsReached) return;
+    // In view without scrolling (a tall screen): checked once the page settles.
+    tripsTimer.current = setTimeout(() => {
+      if (tripsTop.current < scrollYNow.current + Dimensions.get('window').height) setTripsReached(true);
+    }, 1000);
+  };
+
+  // So do the Near you places (each photo is a paid Google request).
+  const nearbyTop = useRef(null);
+  const nearbyTimer = useRef(null);
+  const [nearbyReached, setNearbyReached] = useState(false);
+  useEffect(() => () => clearTimeout(nearbyTimer.current), []);
+  const onNearbyLayout = (e) => {
+    nearbyTop.current = e.nativeEvent.layout.y;
+    // On a tall screen the row can be in view without any scrolling. Checked
+    // once the page has settled: the rows above it are still filling in.
+    clearTimeout(nearbyTimer.current);
+    if (nearbyReached) return;
+    nearbyTimer.current = setTimeout(() => {
+      if (nearbyTop.current < scrollYNow.current + Dimensions.get('window').height) setNearbyReached(true);
+    }, 1000);
+  };
+
   const handleContentScroll = (e) => {
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
     const y = contentOffset.y;
+    scrollYNow.current = y;
+    if (!nearbyReached && nearbyTop.current != null
+      && y + layoutMeasurement.height + NEARBY_LOAD_AHEAD > nearbyTop.current) setNearbyReached(true);
+    if (!tripsReached && tripsTop.current != null
+      && y + layoutMeasurement.height + FAVS_LOAD_AHEAD > tripsTop.current) setTripsReached(true);
+    if (!favsReached && favsTop.current != null
+      && y + layoutMeasurement.height + FAVS_LOAD_AHEAD > favsTop.current) setFavsReached(true);
     // Header turns solid the moment content can slide under it.
     if ((y > 2) !== headerSolid) setHeaderSolid(y > 2);
     // The content keeps room for the full header at its top, and collapsing
@@ -629,7 +683,7 @@ export default function ExploreScreen({ route, navigation }) {
   };
 
 
-  const [favourites, setFavourites] = useState(() => (peekPreloaded('favourites') || []).slice(0, 8));
+  const [favourites, setFavourites] = useState(() => (peekPreloaded('favourites') || []).slice(0, HOME_FAVOURITES));
   // True once each request has finished (success or failure) at least once,
   // so skeletons show only on the first load, not on every refocus refresh.
   const [tripsLoaded, setTripsLoaded] = useState(() => !!peekPreloaded('trips'));
@@ -666,7 +720,7 @@ export default function ExploreScreen({ route, navigation }) {
         try {
           const favs = (await takePreloaded('favourites')) || await getFavourites();
           if (cancelled) return;
-          const latest = favs.slice(0, 8);
+          const latest = favs.slice(0, HOME_FAVOURITES);
           setFavourites(latest);
           setFavsLoaded(true);
         } catch (e) {
@@ -694,7 +748,7 @@ export default function ExploreScreen({ route, navigation }) {
       placeId: fav.placeId,
       name: fav.placeName,
       vicinity: fav.vicinity,
-      photoUrl: placePhotoUrl(fav.placeId, 800) || normalizePhotoUrl(fav.photoUrl, 800),
+      photoUrl: placePhotoUrl(fav.placeId) || normalizePhotoUrl(fav.photoUrl),
       rating: fav.rating,
       category: fav.category,
     });
@@ -859,7 +913,7 @@ export default function ExploreScreen({ route, navigation }) {
     ];
     if (isAuthenticated) {
       jobs.push(getMyTrips().then((trips) => setActiveTrips(pickActiveTrips(trips))).catch(() => {}));
-      jobs.push(getFavourites().then((favs) => setFavourites(favs.slice(0, 8))).catch(() => {}));
+      jobs.push(getFavourites().then((favs) => setFavourites(favs.slice(0, HOME_FAVOURITES))).catch(() => {}));
     }
     // Near you: around the city you're exploring, else where you are now.
     if (exploring) {
@@ -1266,6 +1320,7 @@ export default function ExploreScreen({ route, navigation }) {
                       </View>
                     </TouchableOpacity>
                   ))}
+                  <GoogleMapsText />
                 </>
               )}
 
@@ -1413,24 +1468,44 @@ export default function ExploreScreen({ route, navigation }) {
         {!tourStop && toursRow}
 
         {/* Near You */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle} numberOfLines={1}>
-            {exploring ? `Around ${exploring.name}` : 'Near you'}
-            {!exploring && nearbyLabel ? <Text style={styles.sectionTitleSub}>{`  ·  ${nearbyLabel}`}</Text> : null}
-          </Text>
-          {nearbyPlaces.length > 0 ? (
+        <View style={styles.section} onLayout={onNearbyLayout}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionHeaderTitle, styles.nearbyTitle]} numberOfLines={1}>
+              {exploring ? `Around ${exploring.name}` : 'Near you'}
+              {!exploring && nearbyLabel ? <Text style={styles.sectionTitleSub}>{`  ·  ${nearbyLabel}`}</Text> : null}
+            </Text>
+            {nearbyPlaces.length > 0 && (
+              <TouchableOpacity
+                onPress={openNearbyAll}
+                accessibilityRole="button"
+                accessibilityLabel="See all places near you"
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={styles.seeAllText}>See all</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          {nearbyPlaces.length > 0 && !nearbyReached ? (
+            <NearbyRowSkeleton />
+          ) : nearbyPlaces.length > 0 ? (
             <FlatList
-              data={[...nearbyPlaces.slice(0, 5), { id: 'show-all', isShowAll: true }]}
+              data={[...nearbyPlaces.slice(0, HOME_NEARBY), { id: 'show-all', isShowAll: true }]}
               keyExtractor={(item) => item.placeId || item.id}
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.cardsContainer}
+              // Only the cards on screen are drawn: the others' photos load as
+              // you swipe to them.
+              initialNumToRender={2}
+              maxToRenderPerBatch={1}
+              windowSize={1.2}
+              getItemLayout={(_, index) => ({
+                length: NEARBY_CARD_WIDTH,
+                offset: SIZES.spacing_lg + index * (NEARBY_CARD_WIDTH + CARD_GAP),
+                index,
+              })}
               renderItem={({ item }) => {
                 if (item.isShowAll) {
-                  // A 2x2 mosaic of the places not shown in the row hints at
-                  // what's behind it (falls back to the first ones).
-                  const extra = nearbyPlaces.slice(5).map((p) => p.photoUrl).filter(Boolean);
-                  const mosaic = (extra.length >= 4 ? extra : nearbyPlaces.map((p) => p.photoUrl).filter(Boolean)).slice(0, 4);
                   return (
                     <TouchableOpacity
                       style={styles.showAllCard}
@@ -1439,13 +1514,10 @@ export default function ExploreScreen({ route, navigation }) {
                       accessibilityRole="button"
                       accessibilityLabel="See all places near you"
                     >
-                      <View style={styles.showAllMosaic}>
-                        {mosaic.map((uri, i) => (
-                          <Image key={i} source={{ uri }} style={styles.showAllTile} contentFit="cover" transition={150} />
-                        ))}
-                      </View>
                       <LinearGradient
-                        colors={['rgba(43, 63, 81, 0.55)', 'rgba(43, 63, 81, 0.85)']}
+                        colors={[COLORS.accentDeep, COLORS.primary]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
                         style={StyleSheet.absoluteFill}
                       />
                       <View style={styles.showAllBody}>
@@ -1492,6 +1564,7 @@ export default function ExploreScreen({ route, navigation }) {
               <Ionicons name="chevron-forward" size={20} color={COLORS.textMuted} />
             </TouchableOpacity>
           )}
+          {nearbyPlaces.length > 0 && <GoogleMapsLogo style={styles.googleLogo} />}
         </View>
 
         {/* Explore by Category */}
@@ -1532,15 +1605,28 @@ export default function ExploreScreen({ route, navigation }) {
           </View>
         )}
         {activeTrips.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Your trips</Text>
+          <View style={styles.section} onLayout={onTripsLayout}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionHeaderTitle}>Your trips</Text>
+              {activeTrips.length > HOME_TRIPS && (
+                <TouchableOpacity
+                  onPress={() => navigation.getParent()?.navigate('MyTrips', { screen: 'MyTripsHome' })}
+                  accessibilityRole="button"
+                  accessibilityLabel="See all your trips"
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Text style={styles.seeAllText}>See all</Text>
+                </TouchableOpacity>
+              )}
+            </View>
             <NextTripCarousel
-              trips={activeTrips}
+              trips={activeTrips.slice(0, HOME_TRIPS)}
               getImageUri={(trip) =>
-                placePhotoUrl(trip.primaryPlaceId, 800)
-                || normalizePhotoUrl(trip.coverPhotoUrl, 800)
+                placePhotoUrl(trip.primaryPlaceId)
+                || normalizePhotoUrl(trip.coverPhotoUrl)
               }
               onPressTrip={openTrip}
+              loadPhotos={tripsReached}
             />
           </View>
         )}
@@ -1567,11 +1653,11 @@ export default function ExploreScreen({ route, navigation }) {
               {recentSearches.slice(0, 8).map((item, index) => {
                 const entry = typeof item === 'string' ? { name: item } : item;
                 return (
-                  <PlaceTile
+                  <RecentPlaceTicket
+                    index={index}
                     key={entry.placeId || `${entry.name}-${index}`}
                     title={entry.name}
                     subtitle={entry.secondary}
-                    imageUri={placePhotoUrl(entry.placeId, 400) || normalizePhotoUrl(entry.imageUrl, 400)}
                     onPress={() => {
                       if (entry.placeId) {
                         openDestination(entry);
@@ -1597,7 +1683,7 @@ export default function ExploreScreen({ route, navigation }) {
           </View>
         )}
         {favourites.length > 0 && (
-          <View style={styles.section}>
+          <View style={styles.section} onLayout={(e) => { favsTop.current = e.nativeEvent.layout.y; }}>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionHeaderTitle}>From your favourites</Text>
               <TouchableOpacity
@@ -1609,22 +1695,36 @@ export default function ExploreScreen({ route, navigation }) {
                 <Text style={styles.seeAllText}>See all</Text>
               </TouchableOpacity>
             </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.tileRow}
-            >
-              {favourites.map((fav) => (
-                <PlaceTile
-                  key={fav.placeId}
-                  title={fav.placeName}
-                  subtitle={fav.vicinity}
-                  imageUri={placePhotoUrl(fav.placeId, 400) || normalizePhotoUrl(fav.photoUrl, 400)}
-                  rating={fav.rating}
-                  onPress={() => openFavourite(fav)}
-                />
-              ))}
-            </ScrollView>
+            {/* Only the tiles on screen are drawn, so the others' photos load
+                as you swipe to them. */}
+            {favsReached ? (
+              <FlatList
+                horizontal
+                data={favourites}
+                keyExtractor={(fav) => fav.placeId}
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.tileRow}
+                getItemLayout={(_, index) => ({
+                  length: PLACE_TILE_WIDTH,
+                  offset: SIZES.spacing_lg + index * (PLACE_TILE_WIDTH + TILE_GAP),
+                  index,
+                })}
+                initialNumToRender={3}
+                maxToRenderPerBatch={1}
+                windowSize={1.2}
+                renderItem={({ item: fav }) => (
+                  <PlaceTile
+                    title={fav.placeName}
+                    subtitle={fav.vicinity}
+                    imageUri={placePhotoUrl(fav.placeId) || normalizePhotoUrl(fav.photoUrl)}
+                    rating={fav.rating}
+                    onPress={() => openFavourite(fav)}
+                  />
+                )}
+              />
+            ) : (
+              <TileRowSkeleton label="Loading your favourites" />
+            )}
           </View>
         )}
 
@@ -2334,6 +2434,11 @@ const styles = StyleSheet.create({
     marginBottom: SIZES.spacing_base,
     includeFontPadding: false,
   },
+  // A long city name shortens, so "See all" always fits.
+  nearbyTitle: {
+    flex: 1,
+    marginRight: SIZES.spacing_md,
+  },
   seeAllText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
@@ -2347,10 +2452,13 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
 
-  // Horizontal rows of PlaceTile cards (Recently Explored, favourites)
+  // Horizontal rows: recently explored, favourites
+  googleLogo: {
+    marginLeft: SIZES.spacing_lg,
+  },
   tileRow: {
     paddingHorizontal: SIZES.spacing_lg,
-    gap: 12,
+    gap: TILE_GAP,
   },
 
   // Cards
@@ -2504,15 +2612,6 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_lg,
     overflow: 'hidden',
     backgroundColor: COLORS.primary,
-  },
-  showAllMosaic: {
-    ...StyleSheet.absoluteFill,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
-  showAllTile: {
-    width: '50%',
-    height: '50%',
   },
   showAllBody: {
     flex: 1,

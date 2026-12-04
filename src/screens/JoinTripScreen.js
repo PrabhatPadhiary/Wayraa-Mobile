@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { Image } from 'expo-image';
+import Image from '../components/PlaceImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
@@ -73,7 +73,7 @@ function goingLabel(going, count) {
 
 function Avatar({ name, photoUrl, size = 30, style }) {
   const [failed, setFailed] = useState(false);
-  const uri = !failed ? normalizePhotoUrl(photoUrl, size * 3) : null;
+  const uri = !failed ? normalizePhotoUrl(photoUrl) : null;
   return (
     <View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: avatarColorFor(name) }, styles.avatar, style]}>
       {uri ? (
@@ -238,7 +238,7 @@ export default function JoinTripScreen({ navigation, route }) {
 
   const trip = preview?.trip;
   const role = ROLE_INFO[(preview?.role || '').toLowerCase()] || ROLE_INFO.member;
-  const cover = !photoFailed ? normalizePhotoUrl(trip?.coverPhotoUrl, 800) : null;
+  const cover = !photoFailed ? normalizePhotoUrl(trip?.coverPhotoUrl) : null;
   const place = trip?.primaryDestination || trip?.name || '';
   const found = !!trip && !loading;
   // Scan / paste: until a trip is found (not when opened from a link).

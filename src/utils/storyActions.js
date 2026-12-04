@@ -33,7 +33,8 @@ export function isMyStory(journal, myUserId) {
   return !!myUserId && !!journal?.author?.id && journal.author.id === myUserId;
 }
 
-async function shareStory(journal) {
+/** The system share sheet with the story's link. */
+export async function shareStory(journal) {
   const url = journalShareUrl(journal.id);
   const places = destinationsOf(journal);
   const where = places.length ? ` from ${places.join(', ')}` : '';

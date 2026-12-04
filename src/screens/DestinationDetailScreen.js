@@ -31,6 +31,8 @@ import {
   AuthRequiredError,
   peekFavourites,
 } from '../services';
+import GoogleMapsLogo from '../components/GoogleMapsLogo';
+import { LazyPhotoArea } from '../components/LazyPhotos';
 import { buildTripPlaceDto, toTripCategory } from '../utils/tripPlaces';
 import useTripPicks, { pickCtaLabel } from '../hooks/useTripPicks';
 import { showAlert } from '../components/AppDialog';
@@ -87,6 +89,10 @@ export default function DestinationDetailScreen({ navigation, route }) {
   const [headerHeight, setHeaderHeight] = useState(0);
   // A little breathing room between the header's bottom edge and the first cards.
   const contentTop = headerHeight + SIZES.spacing_base;
+
+  // Cards' photos load as they come on screen.
+  const photoArea = useRef(null);
+  const checkPhotos = () => photoArea.current?.check();
 
   const [details, setDetails] = useState(null);
   // Opens on the tab asked for (e.g. Activities when adding activities to a
@@ -560,6 +566,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
       {/* BACK LAYER: results scroll the full height of the screen. Top padding
           leaves room for the framed hero + pill overlays; as you scroll, cards
           pass up behind the frosted pill bar and the hero's glass frame edges. */}
+      <LazyPhotoArea ref={photoArea} style={styles.photoArea}>
       <FlatList
         data={activeResults}
         extraData={{ pickedMap, favedIds }}
@@ -577,22 +584,28 @@ export default function DestinationDetailScreen({ navigation, route }) {
         // "See all" also while adding to a trip stop: that list has the same
         // add / added toggles and returns here with the picks in sync.
         ListFooterComponent={activeResults.length === 0 ? null : (
-          <TouchableOpacity
-            style={styles.seeAll}
-            onPress={openSeeAll}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-          >
-            <Text style={styles.seeAllText} numberOfLines={1}>
-              See all {(activeChip === 'All' ? categoryMeta.label : activeChip).toLowerCase()} in {destinationName}
-            </Text>
-            <Ionicons name="chevron-forward" size={16} color={COLORS.accentDeep} />
-          </TouchableOpacity>
+          <>
+            <TouchableOpacity
+              style={styles.seeAll}
+              onPress={openSeeAll}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+            >
+              <Text style={styles.seeAllText} numberOfLines={1}>
+                See all {(activeChip === 'All' ? categoryMeta.label : activeChip).toLowerCase()} in {destinationName}
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color={COLORS.accentDeep} />
+            </TouchableOpacity>
+            <GoogleMapsLogo style={styles.logo} />
+          </>
         )}
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
-        onScroll={(e) => { onListScroll(e); onBarScroll(e); }}
+        onScroll={(e) => { onListScroll(e); onBarScroll(e); checkPhotos(); }}
+        onMomentumScrollEnd={checkPhotos}
+        onContentSizeChange={checkPhotos}
       />
+      </LazyPhotoArea>
 
       {/* FRONT LAYER: solid white header panel — title + location + centered
           filter pills. No image. */}
@@ -743,6 +756,9 @@ export default function DestinationDetailScreen({ navigation, route }) {
 }
 
 const styles = StyleSheet.create({
+  photoArea: {
+    flex: 1,
+  },
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm, // alpine frost (60%)
@@ -865,6 +881,10 @@ const styles = StyleSheet.create({
 
   // Results list (back layer, full screen). Top padding (applied inline) clears
   // the hero + pill overlays.
+  logo: {
+    alignSelf: 'center',
+    marginTop: SIZES.spacing_base,
+  },
   listContent: {
     paddingHorizontal: SIZES.spacing_base,
     // Clear the CTA button + the floating tab bar at the bottom.

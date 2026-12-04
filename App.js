@@ -17,6 +17,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './src/config';
 import { getStoredUser, setupNotificationHandler, onNotificationOpened, likesAccountChanged, seedMyPhoto } from './src/services';
 import { hydrateCache } from './src/services/cache';
+import { clearSavedPlacePhotos } from './src/services/placePhotoStore';
 import OfflineBanner from './src/components/OfflineBanner';
 import './src/config/offlineFetch';
 import { AppDialogHost } from './src/components/AppDialog';
@@ -144,6 +145,8 @@ const SPLASH_MIN_MS = 1200;
 const SPLASH_MAX_MS = 4000;
 const SPLASH_QUICK_MS = 450;
 const launchedAt = Date.now();
+
+clearSavedPlacePhotos();
 
 // Start loading the public parts of the home page right away.
 preloadPublic(HOME_STATIC_IMAGES);

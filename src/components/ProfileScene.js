@@ -102,10 +102,15 @@ const SUN_RINGS = [
   { r: 55, color: '#FFEAAD' },
 ];
 
+// Android redraws a moving view's drawing (here, SVG paths) every frame
+// unless it's kept as a ready-made picture: these layers only move, fade
+// and turn, so keep them that way. (iPhone does this by itself.)
+const CACHED = { renderToHardwareTextureAndroid: true };
+
 /** A layer the size of the scene, drawn on the same grid. */
 function Layer({ box, style, children }) {
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, style]} pointerEvents="none">
+    <Animated.View style={[StyleSheet.absoluteFill, style]} pointerEvents="none" {...CACHED}>
       <Svg width={box.width} height={box.height} viewBox={`0 0 ${SCENE_W} ${SCENE_H}`}>
         {children}
       </Svg>
@@ -155,6 +160,7 @@ function Bird({ k, x, y, size, flap, phase }) {
   const wing = (t) => 0.55 + 0.45 * Math.cos((t + phase) * Math.PI * 2); // 1 up … 0.1 down
   return (
     <Animated.View
+      {...CACHED}
       style={{
         position: 'absolute',
         left: x * k - w / 2,
@@ -189,6 +195,7 @@ function Flock({ k, width, flock, flap, moving }) {
   const restX = width * 0.55;
   return (
     <Animated.View
+      {...CACHED}
       pointerEvents="none"
       style={[StyleSheet.absoluteFill, {
         transform: moving
@@ -300,6 +307,7 @@ export function ProfileSceneBack({ width }) {
 
       {/* Halo, breathing around the sun */}
       <Animated.View
+        {...CACHED}
         pointerEvents="none"
         style={{
           position: 'absolute',
@@ -371,14 +379,15 @@ export function ProfileSceneFront({ width }) {
   const spin = useRef(new Animated.Value(0)).current;
   // Blades turn, unless motion is reduced (then they rest where they are).
   const reduceMotion = useReducedMotion();
+  const moving = !reduceMotion;
   useEffect(() => {
-    if (reduceMotion) return undefined;
+    if (!moving) return undefined;
     const loop = Animated.loop(
       Animated.timing(spin, { toValue: 1, duration: 16000, easing: Easing.linear, useNativeDriver: true }),
     );
     loop.start();
     return () => loop.stop();
-  }, [spin, reduceMotion]);
+  }, [spin, moving]);
 
   const scale = width / SCENE_W;
   const bladeBox = BLADE_SHOWN * 2 * scale;
@@ -433,6 +442,7 @@ export function ProfileSceneFront({ width }) {
 
       {/* Windmill blades, turning slowly around the hub */}
       <Animated.View
+        {...CACHED}
         style={{
           position: 'absolute',
           width: bladeBox,

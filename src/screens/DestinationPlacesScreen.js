@@ -19,6 +19,8 @@ import PlaceGridCard, { CardCornerButton } from '../components/PlaceGridCard';
 import { placeIconFor } from '../components/PlaceSearchField';
 import PickToggle from '../components/PickToggle';
 import { useBottomBar } from '../context/BottomBarContext';
+import GoogleMapsLogo, { GoogleMapsText } from '../components/GoogleMapsLogo';
+import { LazyPhotoArea } from '../components/LazyPhotos';
 import { buildTripPlaceDto, toTripCategory } from '../utils/tripPlaces';
 import useTripPicks, { pickCtaLabel } from '../hooks/useTripPicks';
 import {
@@ -185,6 +187,10 @@ export default function DestinationPlacesScreen({ navigation, route }) {
       return buildTripPlaceDto(source, category);
     });
   };
+
+  // Cards' photos load as they come on screen.
+  const photoArea = useRef(null);
+  const checkPhotos = () => photoArea.current?.check();
 
   const [filter, setFilter] = useState(startFilter);
   const [input, setInput] = useState(startQuery);
@@ -507,7 +513,10 @@ export default function DestinationPlacesScreen({ navigation, route }) {
           ) : (
             <View style={styles.titleText}>
               <Text style={styles.title} numberOfLines={1}>{categoryLabel}</Text>
-              <Text style={styles.subtitle} numberOfLines={1}>in {destinationName}</Text>
+              <View style={styles.subtitleRow}>
+                <Text style={[styles.subtitle, styles.subtitlePlace]} numberOfLines={1}>in {destinationName}</Text>
+                <GoogleMapsText style={styles.subtitleGoogle} />
+              </View>
             </View>
           )}
         </View>
@@ -574,6 +583,7 @@ export default function DestinationPlacesScreen({ navigation, route }) {
         <View style={styles.suggestPanel}>
           <FlatList
             data={suggestions}
+            ListFooterComponent={suggestions.length > 0 ? <GoogleMapsText /> : null}
             keyExtractor={(sg) => sg.placeId}
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={(
@@ -637,8 +647,11 @@ export default function DestinationPlacesScreen({ navigation, route }) {
         </View>
       )}
 
+      <LazyPhotoArea ref={photoArea} style={styles.photoArea}>
       <FlatList
-        onScroll={onBarScroll}
+        onScroll={(e) => { onBarScroll(e); checkPhotos(); }}
+        onMomentumScrollEnd={checkPhotos}
+        onContentSizeChange={checkPhotos}
         scrollEventThrottle={16}
         data={places}
         keyExtractor={(item) => item.placeId}
@@ -650,17 +663,27 @@ export default function DestinationPlacesScreen({ navigation, route }) {
         onEndReached={loadMore}
         onEndReachedThreshold={0.6}
         ListEmptyComponent={renderEmpty}
-        ListFooterComponent={renderFooter}
+        // "See all" says Google Maps under its title; search has no title.
+        ListFooterComponent={(
+          <>
+            {isSearch && !loading && places.length > 0 && <GoogleMapsLogo style={styles.logo} />}
+            {renderFooter()}
+          </>
+        )}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       />
+      </LazyPhotoArea>
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  photoArea: {
+    flex: 1,
+  },
   // Two-column grid cell (the card itself is PlaceGridCard).
   cardCell: {
     maxWidth: '48.5%',
@@ -698,6 +721,19 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
     includeFontPadding: false,
+  },
+  subtitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+  },
+  subtitlePlace: {
+    flexShrink: 1,
+  },
+  subtitleGoogle: {
+    marginLeft: 'auto',
+    paddingHorizontal: 0,
+    paddingVertical: 0,
   },
   subtitle: {
     fontSize: SIZES.sm,
@@ -840,6 +876,9 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     includeFontPadding: false,
+  },
+  logo: {
+    alignSelf: 'center',
   },
   list: {
     padding: SIZES.spacing_base,

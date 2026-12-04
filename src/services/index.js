@@ -123,6 +123,8 @@ export {
   deleteJournalPhoto,
   reorderJournalPhotos,
   getMyJournals,
+  getLikedJournals,
+  getJournalLikes,
   journalShareUrl,
   REPORT_REASONS,
   reportJournal,

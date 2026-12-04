@@ -37,7 +37,7 @@ const NUDGE_DELAY = 700;
  * like a pass pulled out of a wallet; thrown far or fast enough, it's tucked
  * behind the others (`onSendBack`) and slides back in from the side.
  */
-function StackCard({ depth, isFront, width, reduced, nudge, onBringFront, onSendBack, onHeight, children, label }) {
+function StackCard({ depth, isFront, width, reduced, nudge, onBringFront, onSendBack, onHeight, children, label, radius }) {
   const d = useSharedValue(depth);
   const x = useSharedValue(0);
   // Nudged: slide partway out to the left, as if pulled, then spring back.
@@ -115,7 +115,7 @@ function StackCard({ depth, isFront, width, reduced, nudge, onBringFront, onSend
       <GestureDetector gesture={pan}>
         <View>{children}</View>
       </GestureDetector>
-      <Animated.View style={[styles.shade, shade]} pointerEvents="none" />
+      <Animated.View style={[styles.shade, radius != null && { borderRadius: radius }, shade]} pointerEvents="none" />
       {/* Behind: the visible strip brings this card to the front. */}
       {!isFront && (
         <Pressable
@@ -137,14 +137,18 @@ function StackCard({ depth, isFront, width, reduced, nudge, onBringFront, onSend
  *
  * @param {Array<{ key: string, label: string }>} items
  * @param {(item, { isFront: boolean }) => React.ReactNode} renderItem
+ * @param {object} [style]        on the whole stack
+ * @param {number} [cardHeight]   the cards' height when it's known (no measuring first)
+ * @param {number} [cardRadius]   the cards' corner radius, for their shade
+ * @param {boolean} [intro]       the "trips on right now" line and the one-time nudge
  */
-export default function TripWalletStack({ items, renderItem }) {
+export default function TripWalletStack({ items, renderItem, style, cardHeight = 0, cardRadius, intro = true }) {
   const { width: screenW } = useWindowDimensions();
   const reduced = useReducedMotion();
   const n = items.length;
   // Front first: the order the cards are stacked in.
   const [order, setOrder] = useState(() => items.map((i) => i.key));
-  const [cardH, setCardH] = useState(0);
+  const [cardH, setCardH] = useState(cardHeight);
   // Bumped once to nudge the front card (see NUDGE_TIP).
   const [nudge, setNudge] = useState(0);
 
@@ -153,7 +157,7 @@ export default function TripWalletStack({ items, renderItem }) {
   // out; leaving before then doesn't use it up. Skipped with Reduce Motion
   // (and not used up: the hint text above still says it).
   useFocusEffect(React.useCallback(() => {
-    if (reduced || n < 2 || !cardH) return undefined;
+    if (!intro || reduced || n < 2 || !cardH) return undefined;
     let cancelled = false;
     const t = setTimeout(() => {
       claimOnce(NUDGE_TIP).then((first) => {
@@ -161,7 +165,7 @@ export default function TripWalletStack({ items, renderItem }) {
       });
     }, NUDGE_DELAY);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [reduced, n, cardH]));
+  }, [intro, reduced, n, cardH]));
 
   // Keep the order in step with the trips (new ones go to the back).
   useEffect(() => {
@@ -186,11 +190,13 @@ export default function TripWalletStack({ items, renderItem }) {
   const byKey = new Map(items.map((i) => [i.key, i]));
 
   return (
-    <View style={styles.wrap}>
-      <View style={styles.hintRow}>
-        <Text style={styles.hint}>{n} trips on right now</Text>
-        <Text style={styles.hintSub}>Swipe to switch</Text>
-      </View>
+    <View style={[styles.wrap, style]}>
+      {intro && (
+        <View style={styles.hintRow}>
+          <Text style={styles.hint}>{n} trips on right now</Text>
+          <Text style={styles.hintSub}>Swipe to switch</Text>
+        </View>
+      )}
       <View
         style={[
           styles.stack,
@@ -211,6 +217,7 @@ export default function TripWalletStack({ items, renderItem }) {
               reduced={reduced}
               nudge={nudge}
               label={item.label}
+              radius={cardRadius}
               onBringFront={() => bringFront(key)}
               onSendBack={sendFrontBack}
               onHeight={(h) => { if (isFront && h && Math.abs(h - cardH) > 1) setCardH(h); }}

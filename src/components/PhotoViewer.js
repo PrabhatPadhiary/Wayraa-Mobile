@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Modal,
   View,
@@ -12,7 +12,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
+import Image from './PlaceImage';
+import PhotoCredit from './PhotoCredit';
 import { Feather } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 
@@ -24,9 +25,11 @@ import { COLORS, SIZES } from '../constants';
  * @param {boolean} visible
  * @param {string[]} photos       image URLs
  * @param {number} [initialIndex] photo to open on
+ * @param {boolean} [lazy]        load each photo only when you swipe to it, not
+ *   the next one ahead (Google's photos: each is a paid request)
  * @param {() => void} onClose
  */
-export default function PhotoViewer({ visible, photos = [], initialIndex = 0, onClose }) {
+export default function PhotoViewer({ visible, photos = [], initialIndex = 0, lazy = false, onClose }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(initialIndex);
@@ -35,7 +38,22 @@ export default function PhotoViewer({ visible, photos = [], initialIndex = 0, on
     if (visible) setIndex(initialIndex);
   }, [visible, initialIndex]);
 
-  const renderPhoto = ({ item }) => (
+  // `lazy`: the photos swiped to since it opened.
+  const [seen, setSeen] = useState(() => new Set());
+  const swiped = useRef(false);
+  useEffect(() => {
+    swiped.current = false;
+    setSeen(new Set());
+  }, [visible]);
+  const onScroll = (e) => {
+    const page = e.nativeEvent.contentOffset.x / width;
+    setIndex(Math.round(page));
+    if (!lazy || !swiped.current) return;
+    const now = [Math.floor(page + 0.02), Math.ceil(page - 0.02)];
+    if (now.some((i) => !seen.has(i))) setSeen((prev) => new Set([...prev, ...now]));
+  };
+
+  const renderPhoto = ({ item, index: i }) => (
     // iOS ScrollView zooms natively; on Android it's a plain container.
     <ScrollView
       style={{ width, height }}
@@ -47,7 +65,9 @@ export default function PhotoViewer({ visible, photos = [], initialIndex = 0, on
       centerContent
       bouncesZoom
     >
-      <Image source={{ uri: item }} style={{ width, height }} contentFit="contain" transition={150} />
+      {!lazy || i === initialIndex || seen.has(i) ? (
+        <Image source={{ uri: item }} style={{ width, height }} contentFit="contain" transition={150} />
+      ) : null}
     </ScrollView>
   );
 
@@ -65,6 +85,7 @@ export default function PhotoViewer({ visible, photos = [], initialIndex = 0, on
           data={photos}
           keyExtractor={(uri, i) => `${i}-${uri}`}
           renderItem={renderPhoto}
+          extraData={seen}
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
@@ -77,7 +98,8 @@ export default function PhotoViewer({ visible, photos = [], initialIndex = 0, on
           windowSize={3}
           // The dot follows each photo as it passes, even mid-swipe.
           scrollEventThrottle={16}
-          onScroll={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
+          onScrollBeginDrag={() => { swiped.current = true; }}
+          onScroll={onScroll}
           onMomentumScrollEnd={(e) => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
         />
 
@@ -97,6 +119,9 @@ export default function PhotoViewer({ visible, photos = [], initialIndex = 0, on
             <Feather name="x" size={22} color={COLORS.white} />
           </TouchableOpacity>
         </View>
+        <View style={[styles.credit, { bottom: insets.bottom + SIZES.spacing_base }]} pointerEvents="box-none">
+          <PhotoCredit uri={photos[index]} />
+        </View>
       </View>
     </Modal>
   );
@@ -110,6 +135,12 @@ const styles = StyleSheet.create({
   center: {
     flexGrow: 1,
     justifyContent: 'center',
+    alignItems: 'center',
+  },
+  credit: {
+    position: 'absolute',
+    left: SIZES.spacing_lg,
+    right: SIZES.spacing_lg,
     alignItems: 'center',
   },
   topBar: {

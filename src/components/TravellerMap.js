@@ -1,10 +1,13 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
+import { useNavigation } from '@react-navigation/native';
 import { COLORS } from '../constants';
 
 const MAP_HEIGHT = 140;
 const EDGE_PADDING = { top: 30, right: 30, bottom: 30, left: 30 };
+// The map waits for the screen to finish sliding in (or this long at most).
+const SETTLE_MS = 600;
 
 // Android (Google Maps): soft greys and pale water, so the app's colours
 // lead. iPhone uses Apple's own muted style instead.
@@ -34,6 +37,21 @@ export default function TravellerMap({ places, activeKey, onPressPlace }) {
   const [ready, setReady] = useState(false);
   // Explicit pixel size: a percentage can leave the native map at 0x0 on iOS.
   const [width, setWidth] = useState(0);
+  // Starting a map is heavy (Google Maps on Android especially): doing it
+  // while the profile slides in made the slide stutter. So the map comes in
+  // once the screen has settled; until then its grey box holds the space.
+  const navigation = useNavigation();
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), SETTLE_MS);
+    const unsubscribe = navigation.addListener?.('transitionEnd', (e) => {
+      if (!e?.data?.closing) setSettled(true);
+    });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe?.();
+    };
+  }, [navigation]);
 
   const located = useMemo(
     () => places.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)),
@@ -63,7 +81,7 @@ export default function TravellerMap({ places, activeKey, onPressPlace }) {
         if (w && w !== width) setWidth(w);
       }}
     >
-      {width > 0 && (
+      {width > 0 && settled && (
         <MapView
           ref={mapRef}
           provider={PROVIDER_DEFAULT}

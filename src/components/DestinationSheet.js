@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GoogleMapsText } from './GoogleMapsLogo';
 import { COLORS, SIZES } from '../constants';
 import { searchPlaces, getPlaceDetails } from '../services';
 import DateRangeCalendar, { PLANNED_COLORS } from './DateRangeCalendar';
@@ -211,6 +212,7 @@ export default function DestinationSheet({
           </TouchableOpacity>
         );
       })}
+      {results.length > 0 && <GoogleMapsText />}
     </>
   );
 

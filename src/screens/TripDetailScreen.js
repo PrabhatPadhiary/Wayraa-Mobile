@@ -19,6 +19,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useReducedMotion } from 'react-native-reanimated';
+import GoogleMapsLogo from '../components/GoogleMapsLogo';
 import RatingRow from '../components/RatingRow';
 import { COLORS, SIZES, TRIP_HERO_HEIGHT } from '../constants';
 import { SignInPrompt, TripDetailSkeleton, TripMap, DestinationSheet, ChecklistTab, BudgetTab, ItineraryTab, ScreenHeader, EditTripSheet, TravellersSheet, DateRangeSheet } from '../components';
@@ -63,6 +64,7 @@ import { summarizePlan, nightsLabel } from '../utils/planSummary';
 import { tripDays, isoToDay as itinDay, todayDay as itinToday, dayLabel as itinDayLabel, compareByTime, distanceKm } from '../utils/itinerary';
 import { showAlert } from '../components/AppDialog';
 import { registerPassTarget, onPassLanded } from '../components/PassPrintOverlay';
+import { LazyPhoto, LazyPhotoArea } from '../components/LazyPhotos';
 import TripTicket, { TICKET_TEAR_FROM_RIGHT } from '../components/TripTicket';
 import InviteQrSheet from '../components/InviteQrSheet';
 import FloatingAddButton from '../components/FloatingAddButton';
@@ -229,6 +231,8 @@ export default function TripDetailScreen({ navigation, route }) {
   }, [trip, tripId]);
   // Vertical scroll offset, drives the frosted header bar's fade-in.
   const scrollY = useRef(new Animated.Value(0)).current;
+  // Saved spots' photos load as their rows come on screen.
+  const spotsArea = useRef(null);
   // Dark status bar text once the frosted (light) header covers the photo.
   const [darkStatusBar, setDarkStatusBar] = useState(false);
   const darkStatusBarRef = useRef(false);
@@ -768,17 +772,17 @@ export default function TripDetailScreen({ navigation, route }) {
     ? heroStops.map((d, i) => ({
       key: String(d.id),
       name: d.name,
-      uri: placePhotoUrl(d.googlePlaceId, 1200)
-        || normalizePhotoUrl(i === 0 ? (trip?.coverPhotoUrl || d.photoUrl) : d.photoUrl, 1200),
+      uri: placePhotoUrl(d.googlePlaceId)
+        || normalizePhotoUrl(i === 0 ? (trip?.coverPhotoUrl || d.photoUrl) : d.photoUrl),
     }))
     : [{
       key: 'cover',
       name: trip?.primaryDestination || trip?.name || '',
-      uri: normalizePhotoUrl(trip?.coverPhotoUrl, 1200),
+      uri: normalizePhotoUrl(trip?.coverPhotoUrl),
     }];
   const placeThumbFor = (place) => (brokenPlaceImages[place.id]
     ? null
-    : placePhotoUrl(place.placeId, 300) || normalizePhotoUrl(place.photoUrl, 300));
+    : placePhotoUrl(place.placeId) || normalizePhotoUrl(place.photoUrl));
 
   // Every saved place (all tabs, respecting the destination filter) for the map.
   const mapPlaces = shownPlaces.map((p) => ({
@@ -1087,7 +1091,7 @@ export default function TripDetailScreen({ navigation, route }) {
       placeId: place.placeId,
       name: place.placeName,
       vicinity: place.vicinity,
-      photoUrl: placePhotoUrl(place.placeId, 800) || normalizePhotoUrl(place.photoUrl, 800),
+      photoUrl: placePhotoUrl(place.placeId) || normalizePhotoUrl(place.photoUrl),
       rating: place.rating,
       category: place.category,
       city: cityCentre(dest?.name, dest?.latitude, dest?.longitude),
@@ -1319,12 +1323,9 @@ export default function TripDetailScreen({ navigation, route }) {
           accessibilityLabel={spotLabel(place, locationLine)}
         >
           {thumb ? (
-            <Image
-              source={{ uri: thumb }}
-              style={styles.placeThumb}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              transition={200}
+            <LazyPhoto
+              uri={thumb}
+              style={[styles.placeThumb, styles.placeThumbWaiting]}
               onError={() => setBrokenPlaceImages((prev) => ({ ...prev, [place.id]: true }))}
             />
           ) : (
@@ -1506,10 +1507,12 @@ export default function TripDetailScreen({ navigation, route }) {
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
           useNativeDriver: true,
-          listener: onOverviewScroll,
+          listener: (e) => { onOverviewScroll(e); spotsArea.current?.check(); },
         })}
         // Back on Overview: return to where you were once the page is tall enough.
+        onMomentumScrollEnd={() => spotsArea.current?.check()}
         onContentSizeChange={(w, h) => {
+          spotsArea.current?.check();
           const y = restoreOverviewYRef.current;
           if (y == null || h < y) return;
           restoreOverviewYRef.current = null;
@@ -1971,7 +1974,11 @@ export default function TripDetailScreen({ navigation, route }) {
                 </View>
               ) : (
                 // Past 5 spots the list scrolls inside the card (about 5 rows show).
+                <LazyPhotoArea ref={spotsArea} clip>
                 <ScrollView
+                  onScroll={() => spotsArea.current?.check()}
+                  onMomentumScrollEnd={() => spotsArea.current?.check()}
+                  scrollEventThrottle={32}
                   style={tabPlaces.length > SPOTS_LIST_PREVIEW ? { maxHeight: SPOTS_LIST_MAX_HEIGHT } : null}
                   contentContainerStyle={styles.placeRows}
                   nestedScrollEnabled
@@ -1994,8 +2001,10 @@ export default function TripDetailScreen({ navigation, route }) {
                     })()
                     : tabPlaces.map((place, index) => renderSpotRow(place, index))}
                 </ScrollView>
+                </LazyPhotoArea>
               )}
             </View>
+            {tabPlaces.length > 0 && <GoogleMapsLogo style={styles.googleLogo} />}
           </View>
 
           {/* Budget + Itinerary: compact side-by-side tiles; tap to open the tab. */}
@@ -2689,6 +2698,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.cardBackground,
   },
   // ── Saved spots: list layout ──
+  googleLogo: {
+    marginLeft: 0,
+  },
   placeRows: {
     gap: SIZES.spacing_sm,
   },
@@ -2732,6 +2744,9 @@ const styles = StyleSheet.create({
     width: 62,
     height: 62,
     borderRadius: 20,
+  },
+  placeThumbWaiting: {
+    backgroundColor: COLORS.cardBackground,
   },
   placeRowBody: {
     flex: 1,

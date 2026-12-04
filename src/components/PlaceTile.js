@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Image } from 'expo-image';
+import Image from './PlaceImage';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, SIZES } from '../constants';
@@ -24,9 +24,11 @@ export function fallbackGradientFor(name) {
   return FALLBACK_GRADIENTS[hash % FALLBACK_GRADIENTS.length];
 }
 
+export const PLACE_TILE_WIDTH = 150;
+
 /**
  * Portrait photo tile with the title over a bottom gradient. Used in the
- * horizontal rows on Explore (Recently Explored, favourites).
+ * horizontal rows on Explore (favourites, category lists).
  *
  * @param {string} title
  * @param {string} [subtitle]
@@ -92,7 +94,7 @@ export default function PlaceTile({ title, subtitle, imageUri, rating, reviews, 
 
 const styles = StyleSheet.create({
   tile: {
-    width: 150,
+    width: PLACE_TILE_WIDTH,
     height: 190,
     borderRadius: SIZES.radius_lg,
     overflow: 'hidden',

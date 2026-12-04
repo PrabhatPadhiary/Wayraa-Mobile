@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../config';
+import { proxyPhotoUrl } from '../utils/placePhotos';
 
 // One location lookup at a time: callers that ask while one is running share
 // it, so the system permission prompt can never appear twice.
@@ -59,11 +60,12 @@ export function getCurrentLocation() {
 
 /**
  * Fetch nearby tourist attractions from the backend.
+ * `all`: everything found in the one search (up to 20), whatever the limit.
  * Returns array of { placeId, name, vicinity, rating, photoUrl }
  */
-export async function getNearbyPlaces(lat, lng, radius = 30000, { type, limit } = {}) {
+export async function getNearbyPlaces(lat, lng, radius = 30000, { type, limit, all } = {}) {
   try {
-    const extra = `${type ? `&type=${encodeURIComponent(type)}` : ''}${limit ? `&limit=${limit}` : ''}`;
+    const extra = `${type ? `&type=${encodeURIComponent(type)}` : ''}${limit ? `&limit=${limit}` : ''}${all ? '&all=true' : ''}`;
     const url = `${API_URL}/Destinations/nearby?lat=${lat}&lng=${lng}&radius=${radius}${extra}`;
     const response = await fetch(url);
 
@@ -74,9 +76,7 @@ export async function getNearbyPlaces(lat, lng, radius = 30000, { type, limit } 
     // Build photo URLs through our backend proxy
     return data.map((place) => ({
       ...place,
-      photoUrl: place.photoReference
-        ? `${API_URL}/Destinations/photo?reference=${place.photoReference}&maxWidth=600`
-        : null,
+      photoUrl: place.photoReference ? proxyPhotoUrl(place.photoReference, place.placeId) : null,
     }));
   } catch (error) {
     console.log('Nearby places error:', error);

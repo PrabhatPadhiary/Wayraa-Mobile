@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TextInput, Animated } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Animated, Platform } from 'react-native';
 import { COLORS, SIZES } from '../constants';
 import { formatAmountInput } from '../utils/money';
 
@@ -22,7 +22,7 @@ const amountFontSize = (text) => {
   const n = (text || '').length;
   return n <= AMOUNT_FULL_CHARS ? AMOUNT_SIZE : Math.max(AMOUNT_MIN_SIZE, Math.floor((AMOUNT_SIZE * AMOUNT_FULL_CHARS) / n));
 };
-const AmountField = forwardRef(function AmountField({ value, currency, onChange, inputAccessoryViewID, onSubmitEditing, style }, ref) {
+const AmountField = forwardRef(function AmountField({ value, currency, onChange, inputAccessoryViewID, onSubmitEditing, style, decimals = true, autoFocus = false, accessibilityLabel = 'Amount' }, ref) {
   const [focused, setFocused] = useState(false);
   const blink = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -56,18 +56,22 @@ const AmountField = forwardRef(function AmountField({ value, currency, onChange,
         ref={ref}
         style={styles.amountInputHidden}
         value={raw}
-        onChangeText={(t) => onChange(formatAmountInput(t, currency, true))}
+        onChangeText={(t) => onChange(formatAmountInput(t, currency, decimals))}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        keyboardType="decimal-pad"
+        keyboardType={decimals ? 'decimal-pad' : 'number-pad'}
+        autoFocus={autoFocus}
         maxLength={12}
         caretHidden
         contextMenuHidden
         inputAccessoryViewID={inputAccessoryViewID}
-        returnKeyType={onSubmitEditing ? 'next' : undefined}
+        // iPhone: no return key. The number pad has none, so iOS 26 floats a
+        // "Next" button above it that counts as keyboard, and a sheet sitting
+        // on the keyboard (Add expense) ended up a big gap above the keys.
+        returnKeyType={onSubmitEditing && Platform.OS === 'android' ? 'next' : undefined}
         onSubmitEditing={onSubmitEditing}
         blurOnSubmit={false}
-        accessibilityLabel={`Amount${value ? `, ${currency}${value}` : ''}`}
+        accessibilityLabel={`${accessibilityLabel}${value ? `, ${currency}${value}` : ''}`}
       />
     </View>
   );

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Pressable, ActivityIndicator } from 'react-native';
-import { Image } from 'expo-image';
+import Image from './PlaceImage';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import Animated, {
@@ -386,7 +386,7 @@ function OptionRow({ option, share, fill, mine, leading, won, closed, disabled, 
   }, [fill]); // eslint-disable-line react-hooks/exhaustive-deps
   const barStyle = useAnimatedStyle(() => ({ width: `${Math.max(0, width.value) * 100}%` }));
 
-  const photo = normalizePhotoUrl(option.photoUrl, 120);
+  const photo = normalizePhotoUrl(option.photoUrl);
   const pct = Math.round(share * 100);
   const highlighted = closed ? won : mine;
 

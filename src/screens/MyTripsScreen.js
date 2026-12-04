@@ -23,6 +23,7 @@ import TripBoardingPass, { TEAR_FROM_RIGHT, PASS_TIP_SHAPE, placeName, placeCode
 import TripSortSheet, { SORT_OPTIONS } from '../components/TripSortSheet';
 import FeaturedTripPass, { FEATURED_TIP_SHAPE } from '../components/FeaturedTripPass';
 import TripWalletStack from '../components/TripWalletStack';
+import { LazyPhotoArea } from '../components/LazyPhotos';
 import { useTip } from '../components/Tips';
 import { showPassPrint } from '../components/PassPrintOverlay';
 import { ripTicket, RIP_FALL_AT } from '../components/TicketRipOverlay';
@@ -36,6 +37,10 @@ import { showAlert } from '../components/AppDialog';
 import UnfinishedTripCard from '../components/UnfinishedTripCard';
 import RefreshSpinner from '../components/RefreshSpinner';
 import { useOnReconnect, useRetryHint } from '../hooks/useNetwork';
+import useRollingHints from '../hooks/useRollingHints';
+import * as Haptics from 'expo-haptics';
+
+const SEARCH_LABEL = 'Search trips, places or people';
 
 // Group-by and sort choices are remembered between visits.
 const ARRANGE_KEY = 'myTrips.arrange.v1';
@@ -288,6 +293,35 @@ export default function MyTripsScreen({ navigation }) {
 
   // Finding and arranging.
   const [query, setQuery] = useState('');
+  // Search pill, as on Home: the hint rolls through example searches (places
+  // from your own trips) and the magnifier tilts as each lands. While you're
+  // typing, or it's focused, it holds still.
+  const [searchFocused, setSearchFocused] = useState(false);
+  const placeKey = trips.map((t) => placeName(t) || '').join('|');
+  const searchHints = useMemo(() => {
+    const seen = new Set();
+    const places = [];
+    for (const t of trips) {
+      const city = (placeName(t) || '').split(',')[0].trim();
+      if (city && !seen.has(city.toLowerCase())) {
+        seen.add(city.toLowerCase());
+        places.push(city);
+      }
+      if (places.length === 3) break;
+    }
+    return [SEARCH_LABEL, ...places.map((p) => `Try "${p}"`)];
+  }, [placeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { hintStyle, iconStyle } = useRollingHints(searchHints, { paused: searchFocused || !!query });
+  // Pressing the pill sinks it a touch, with a light tick.
+  const searchPress = useRef(new Animated.Value(1)).current;
+  const pressSearch = (down) => {
+    Animated.spring(searchPress, {
+      toValue: down ? 0.97 : 1,
+      speed: down ? 40 : 18,
+      bounciness: down ? 0 : 8,
+      useNativeDriver: true,
+    }).start();
+  };
   const [segment, setSegment] = useState('all'); // all | mine | joined
   const [group, setGroup] = useState('year'); // year | place
   const [sort, setSort] = useState('upcoming');
@@ -309,6 +343,41 @@ export default function MyTripsScreen({ navigation }) {
   // "Finish planning" card under the header: its height pushes the list down.
   const [draftHeight, setDraftHeight] = useState(0);
   const topInset = headerHeight + (draftHeight ? draftHeight + SIZES.spacing_md : 0);
+
+  // Header collapses on scroll down: the title row (Join, title, New) and the
+  // "Finish planning" card fold away, leaving search, sort and the
+  // All / Mine / Joined chips pinned. It opens again near the top.
+  const [headerCollapsed, setHeaderCollapsed] = useState(false);
+  const collapseAnim = useRef(new Animated.Value(0)).current; // 0 open, 1 collapsed
+  useEffect(() => {
+    Animated.timing(collapseAnim, {
+      toValue: headerCollapsed ? 1 : 0,
+      duration: 320,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true, // opacity and transforms only (smooth while scrolling)
+    }).start();
+  }, [headerCollapsed, collapseAnim]);
+  // How far the header's bottom edge moves up when it collapses (from ScreenHeader).
+  const [collapseDistance, setCollapseDistance] = useState(0);
+  // Covers load as their trips come on screen.
+  const photoArea = useRef(null);
+  const checkPhotos = () => photoArea.current?.check();
+  const onListScroll = (e) => {
+    checkPhotos();
+    onBarScroll(e); // the tab bar hides on scroll down, returns on scroll up
+    const y = e.nativeEvent.contentOffset.y;
+    // Collapse once the room above the first trip (header and any "Finish
+    // planning" card) has scrolled away, so no gap shows under the header.
+    // Open again a little before it comes back.
+    const room = collapseDistance + (draftHeight ? draftHeight + SIZES.spacing_md : 0);
+    if (y > room + 40 && !headerCollapsed) setHeaderCollapsed(true);
+    else if (y < room + 20 && headerCollapsed) setHeaderCollapsed(false);
+  };
+  // What folds away: fades fast, lifts a touch.
+  const foldAway = {
+    opacity: collapseAnim.interpolate({ inputRange: [0, 0.25], outputRange: [1, 0], extrapolate: 'clamp' }),
+    transform: [{ translateY: collapseAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) }],
+  };
   const listOpacity = useRef(new Animated.Value(1)).current;
   const listRef = useRef(null);
 
@@ -471,7 +540,7 @@ export default function MyTripsScreen({ navigation }) {
         content: (
           <TripBoardingPass
             trip={item}
-            imageUri={coverFor(item, 300)}
+            imageUri={coverFor(item)}
             isOwner={entry?.isOwner ?? true}
             hostName={entry?.host}
             showYear={group !== 'year'}
@@ -495,9 +564,9 @@ export default function MyTripsScreen({ navigation }) {
 
   // Cover comes straight from the destination's place id (the backend keeps
   // it fresh). Falls back to the first saved place, then the stored cover.
-  const coverFor = (trip, width) => {
+  const coverFor = (trip) => {
     const coverPlaceId = trip.primaryPlaceId || (Array.isArray(trip.placeIds) ? trip.placeIds[0] : null);
-    return placePhotoUrl(coverPlaceId, width) || normalizePhotoUrl(trip.coverPhotoUrl, width);
+    return placePhotoUrl(coverPlaceId) || normalizePhotoUrl(trip.coverPhotoUrl);
   };
   const openTrip = (trip, initialTab) => navigation.navigate('TripDetail', {
     tripId: trip.id,
@@ -516,7 +585,7 @@ export default function MyTripsScreen({ navigation }) {
   ], { sheet: true });
 
   const renderPass = ({ trip, isOwner, host }) => {
-    const coverUri = coverFor(trip, 300);
+    const coverUri = coverFor(trip);
     return (
       // Edit, delete and copy live in the long-press menu (no swipe).
         <TripBoardingPass
@@ -651,9 +720,12 @@ export default function MyTripsScreen({ navigation }) {
 
       {/* A trip you started creating but didn't finish. */}
       {headerHeight > 0 && (
-        <View style={[styles.unfinishedWrap, { top: headerHeight + SIZES.spacing_sm }]} pointerEvents="box-none">
+        <Animated.View
+          style={[styles.unfinishedWrap, { top: headerHeight + SIZES.spacing_sm }, foldAway]}
+          pointerEvents={headerCollapsed ? 'none' : 'box-none'}
+        >
           <UnfinishedTripCard navigation={navigation} onHeight={setDraftHeight} />
-        </View>
+        </Animated.View>
       )}
 
       {loading ? (
@@ -662,8 +734,11 @@ export default function MyTripsScreen({ navigation }) {
         </View>
       ) : (
         <Animated.View style={[styles.listWrap, { opacity: listOpacity }]}>
+          <LazyPhotoArea ref={photoArea} style={styles.listWrap}>
           <FlatList
             ref={listRef}
+            onContentSizeChange={checkPhotos}
+            onMomentumScrollEnd={checkPhotos}
             data={rows}
             keyExtractor={(r) => r.id}
             renderItem={({ item }) => {
@@ -673,7 +748,7 @@ export default function MyTripsScreen({ navigation }) {
                   <FeaturedTripPass
                     cardRef={tipRef}
                     trip={item.entry.trip}
-                    imageUri={coverFor(item.entry.trip, 800)}
+                    imageUri={coverFor(item.entry.trip)}
                     onOpen={(tab) => openTrip(item.entry.trip, tab)}
                     onLongPress={() => showPassMenu(item.entry.trip, item.entry.isOwner)}
                   />
@@ -688,7 +763,7 @@ export default function MyTripsScreen({ navigation }) {
                         cardRef={isFront ? tipRef : undefined}
                         style={styles.walletCard}
                         trip={entry.trip}
-                        imageUri={coverFor(entry.trip, 800)}
+                        imageUri={coverFor(entry.trip)}
                         onOpen={(tab) => openTrip(entry.trip, tab)}
                         onLongPress={() => showPassMenu(entry.trip, entry.isOwner)}
                       />
@@ -724,10 +799,11 @@ export default function MyTripsScreen({ navigation }) {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
-            onScroll={onBarScroll}
+            onScroll={onListScroll}
             scrollEventThrottle={16}
             refreshControl={<RefreshControl {...refreshControlProps} />}
           />
+          </LazyPhotoArea>
         </Animated.View>
       )}
 
@@ -735,62 +811,92 @@ export default function MyTripsScreen({ navigation }) {
       <RefreshSpinner refreshing={refreshing} top={topInset} />
       <ScreenHeader
         title="My trips"
-        collapsed={false}
+        collapsed={headerCollapsed}
+        onCollapseDistance={setCollapseDistance}
+        // Join and New fold away with the title.
         left={loading ? null : (
-          <TouchableOpacity
-            style={styles.joinButton}
-            activeOpacity={0.8}
-            onPress={goJoin}
-            accessibilityRole="button"
-            accessibilityLabel="Join a trip with an invite link or code"
-            hitSlop={4}
-          >
-            <Text style={styles.joinText}>Join</Text>
-          </TouchableOpacity>
+          <Animated.View style={foldAway} pointerEvents={headerCollapsed ? 'none' : 'auto'}>
+            <TouchableOpacity
+              style={styles.joinButton}
+              activeOpacity={0.8}
+              onPress={goJoin}
+              accessibilityRole="button"
+              accessibilityLabel="Join a trip with an invite link or code"
+              hitSlop={4}
+            >
+              <Text style={styles.joinText}>Join</Text>
+            </TouchableOpacity>
+          </Animated.View>
         )}
         right={loading ? null : (
-          <TouchableOpacity
-            style={styles.newButton}
-            activeOpacity={0.85}
-            onPress={goCreate}
-            accessibilityRole="button"
-            accessibilityLabel="Plan a new trip"
-            hitSlop={4}
-          >
-            <Ionicons name="add" size={19} color={COLORS.white} />
-            <Text style={styles.newText}>New</Text>
-          </TouchableOpacity>
+          <Animated.View style={foldAway} pointerEvents={headerCollapsed ? 'none' : 'auto'}>
+            <TouchableOpacity
+              style={styles.newButton}
+              activeOpacity={0.85}
+              onPress={goCreate}
+              accessibilityRole="button"
+              accessibilityLabel="Plan a new trip"
+              hitSlop={4}
+            >
+              <Ionicons name="add" size={19} color={COLORS.white} />
+              <Text style={styles.newText}>New</Text>
+            </TouchableOpacity>
+          </Animated.View>
         )}
         onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
       >
         {!loading && trips.length > 0 && (
           <View style={styles.controls}>
             <View style={styles.searchRow}>
-              <View style={styles.search}>
-                <Ionicons name="search" size={17} color={COLORS.textMuted} />
-                <TextInput
-                  style={styles.searchInput}
-                  value={query}
-                  onChangeText={setQuery}
-                  placeholder="Search trips, places or people"
-                  placeholderTextColor={COLORS.textLight}
-                  returnKeyType="search"
-                  autoCorrect={false}
-                  autoCapitalize="none"
-                  clearButtonMode="never"
-                  accessibilityLabel="Search your trips"
-                />
-                {!!query && (
-                  <TouchableOpacity
-                    onPress={() => { setQuery(''); Keyboard.dismiss(); }}
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityLabel="Clear search"
-                  >
-                    <Ionicons name="close-circle" size={18} color={COLORS.textLight} />
-                  </TouchableOpacity>
-                )}
-              </View>
+              <Animated.View style={[styles.searchWrap, { transform: [{ scale: searchPress }] }]}>
+                <View style={styles.search}>
+                  <Animated.View style={iconStyle}>
+                    <Ionicons name="search" size={19} color={COLORS.primaryLight} />
+                  </Animated.View>
+                  <View style={styles.searchField}>
+                    {/* The rolling hint, behind the empty field (as on Home). */}
+                    {!query && !searchFocused && (
+                      <View style={styles.searchHintClip} pointerEvents="none">
+                        {searchHints.map((hint, i) => (
+                          <Animated.View key={hint} style={[styles.searchHintSlot, hintStyle(i)]}>
+                            <Text style={styles.searchHint} numberOfLines={1}>{hint}</Text>
+                          </Animated.View>
+                        ))}
+                      </View>
+                    )}
+                    <TextInput
+                      style={styles.searchInput}
+                      value={query}
+                      onChangeText={setQuery}
+                      placeholder={searchFocused ? SEARCH_LABEL : ''}
+                      placeholderTextColor={COLORS.textLight}
+                      onPressIn={() => pressSearch(true)}
+                      onPressOut={() => pressSearch(false)}
+                      onFocus={() => {
+                        setSearchFocused(true);
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                      }}
+                      onBlur={() => setSearchFocused(false)}
+                      returnKeyType="search"
+                      autoCorrect={false}
+                      autoCapitalize="none"
+                      clearButtonMode="never"
+                      accessibilityRole="search"
+                      accessibilityLabel="Search your trips"
+                    />
+                  </View>
+                  {!!query && (
+                    <TouchableOpacity
+                      onPress={() => { setQuery(''); Keyboard.dismiss(); }}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear search"
+                    >
+                      <Ionicons name="close-circle" size={18} color={COLORS.textLight} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </Animated.View>
               <TouchableOpacity
                 style={styles.arrangeButton}
                 activeOpacity={0.8}
@@ -798,9 +904,10 @@ export default function MyTripsScreen({ navigation }) {
                 accessibilityRole="button"
                 accessibilityLabel={`Group and sort. Grouped by ${group}, ${sortLabel}`}
               >
-                <Ionicons name="swap-vertical" size={18} color={COLORS.primary} />
+                <Ionicons name="options-outline" size={20} color={COLORS.primary} />
               </TouchableOpacity>
             </View>
+            {/* All / Mine / Joined: stays pinned with search. */}
             <FilterChips
               filters={segments}
               activeKey={segment}
@@ -929,19 +1036,57 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: SIZES.spacing_sm,
   },
-  search: {
+  searchWrap: {
     flex: 1,
+  },
+  // The search pill, as on Home: white, a light outline and a soft lift.
+  search: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SIZES.spacing_sm,
-    height: 44,
-    paddingHorizontal: 14,
-    borderRadius: 22,
-    backgroundColor: COLORS.backgroundWarm,
+    height: 48,
+    paddingHorizontal: SIZES.spacing_base,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.07,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  // The field, with the rolling hint stacked behind it.
+  searchField: {
+    flex: 1,
+    alignSelf: 'stretch',
+    justifyContent: 'center',
+  },
+  searchHintClip: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    overflow: 'hidden',
+  },
+  searchHintSlot: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    justifyContent: 'center',
+  },
+  searchHint: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   searchInput: {
     flex: 1,
-    height: 44,
+    height: 46,
     paddingVertical: 0,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
@@ -949,9 +1094,9 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   arrangeButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: COLORS.backgroundWarm,
     alignItems: 'center',
     justifyContent: 'center',

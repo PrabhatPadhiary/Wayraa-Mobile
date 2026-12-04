@@ -1,3 +1,4 @@
+import { storablePhotoUrl } from '../utils/placePhotos';
 import { API_URL } from '../config';
 import { getAuthToken } from './authService';
 import { AuthRequiredError, ForbiddenError } from './errors';
@@ -84,7 +85,7 @@ export async function createTrip(trip) {
       description: trip.description || null,
       startDate: trip.startDate || null,
       endDate: trip.endDate || null,
-      coverPhotoUrl: trip.coverPhotoUrl || null,
+      coverPhotoUrl: storablePhotoUrl(trip.coverPhotoUrl),
       travelersCount: trip.travelersCount ?? 1,
       primaryDestination: trip.primaryDestination || null,
       destination: {
@@ -92,7 +93,7 @@ export async function createTrip(trip) {
         name: trip.destination?.name,
         latitude: trip.destination?.latitude ?? null,
         longitude: trip.destination?.longitude ?? null,
-        photoUrl: trip.destination?.photoUrl || null,
+        photoUrl: storablePhotoUrl(trip.destination?.photoUrl),
         order: 0,
         // The first stop gets the trip's dates, so it doesn't read
         // "Dates not set" under a dated trip.
@@ -313,7 +314,7 @@ export async function addTripDestination(tripId, destination) {
       name: destination.name,
       latitude: destination.latitude ?? null,
       longitude: destination.longitude ?? null,
-      photoUrl: destination.photoUrl || null,
+      photoUrl: storablePhotoUrl(destination.photoUrl),
       order: destination.order ?? 0,
       startDate: destination.startDate || null,
       endDate: destination.endDate || null,

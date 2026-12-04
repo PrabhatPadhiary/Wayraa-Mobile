@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  TextInput,
   ActivityIndicator,
   Modal,
   Pressable,
@@ -35,6 +34,7 @@ import {
 import { showAlert, AppDialogHost } from './AppDialog';
 import { setCache, CacheKeys } from '../services/cache';
 import { formatDay, dayCount } from '../utils/tripDates';
+import AmountField from './AmountField';
 import ExpenseAddSheet from './ExpenseAddSheet';
 import { EXPENSE_CATEGORIES } from '../utils/expenseCategories';
 import { isoToDay, todayDay } from './DateRangeCalendar';
@@ -103,20 +103,15 @@ function BudgetSheet({ visible, totalBudget, currency, onClose, onSave }) {
         <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
           <View style={styles.grabber} />
           <Text style={styles.sheetTitle}>Trip budget</Text>
-          <View style={styles.amountRow}>
-            <Text style={styles.amountCurrency}>{cur}</Text>
-            <TextInput
-              style={styles.amountInput}
-              value={amount}
-              onChangeText={(t) => setAmount(formatAmountInput(t, cur))}
-              placeholder="0"
-              placeholderTextColor={COLORS.border}
-              keyboardType="number-pad"
-              autoFocus
-              maxLength={16}
-              accessibilityLabel="Total budget"
-            />
-          </View>
+          <AmountField
+            style={styles.amountRow}
+            value={amount}
+            currency={cur}
+            onChange={setAmount}
+            decimals={false}
+            autoFocus
+            accessibilityLabel="Total budget"
+          />
           <View style={styles.currencyRow}>
             {CURRENCIES.map((c) => {
               const active = c === cur;
@@ -384,7 +379,7 @@ export default function BudgetTab({
   // Saving is instant: the list shows the change at once ("Saving…" on the
   // row), while the server catches up (it can take a few seconds, more when
   // it's been asleep). If it fails, the change is undone and you're told.
-  // An edit closes the sheet; a new one leaves it open for the next.
+  // The sheet closes straight away, for a new one or an edit.
   const saveExpense = (draft) => {
     const editing = sheet?.expense;
     if (editing) {
@@ -403,6 +398,7 @@ export default function BudgetTab({
         });
       return;
     }
+    setSheet(null);
     const tempId = `pending-${Date.now()}`;
     const now = new Date().toISOString();
     markJustAdded(tempId);
@@ -1555,25 +1551,10 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   amountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
     paddingVertical: SIZES.spacing_md,
-  },
-  amountCurrency: {
-    fontSize: 30,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textMuted,
-    includeFontPadding: false,
-  },
-  amountInput: {
-    minWidth: 80,
-    fontSize: 40,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.primary,
-    textAlign: 'center',
-    includeFontPadding: false,
+    // Full-size text's height, so the sheet stays put when a long amount shrinks.
+    minHeight: 60 + SIZES.spacing_md * 2,
   },
   currencyRow: {
     flexDirection: 'row',

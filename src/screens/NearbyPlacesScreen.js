@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,26 +7,25 @@ import {
   TouchableOpacity,
   StatusBar,
   RefreshControl,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
-import { FilterChips, ScreenHeader, GridSkeleton } from '../components';
+import { ScreenHeader, GridSkeleton, BookableActivities, useActivityOffers } from '../components';
+import GoogleMapsLogo from '../components/GoogleMapsLogo';
 import PlaceGridCard from '../components/PlaceGridCard';
-import { getNearbyPlaces, getCurrentLocation } from '../services';
+import { getNearbyPlaces, getCurrentLocation, findCityOf } from '../services';
+import { cachedFetch, peekCache, CacheKeys } from '../services/cache';
+import { showAlert } from '../components/AppDialog';
 import { distanceKm } from '../utils/itinerary';
 import RefreshSpinner from '../components/RefreshSpinner';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 
-// What the list can show: `type` is the Google place type the backend asks
-// for, `radius` (metres) how far to look — food and coffee close by, sights
-// across the city.
-const KINDS = [
-  { key: 'sights', type: 'tourist_attraction', radius: 30000, label: 'Sights', icon: 'camera-outline' },
-  { key: 'food', type: 'restaurant', radius: 4000, label: 'Food', icon: 'restaurant-outline' },
-  { key: 'cafes', type: 'cafe', radius: 4000, label: 'Cafés', icon: 'cafe-outline' },
-];
-const LIMIT = 20;     // Google's maximum for one nearby search
+// Tourist spots across the city.
+const TYPE = 'tourist_attraction';
+const RADIUS = 30000; // metres
+const FIRST = 10; // shown at first, the rest on "Show more": each photo is a paid Google request
 
 function distanceLabel(km) {
   if (km == null) return null;
@@ -46,33 +45,51 @@ function withDistance(places, from) {
 }
 
 /**
- * "Near you" → See all: places around your current location, nearest first,
- * with a chip row to switch between sights, food and cafés.
+ * The first places and the ones behind "Show more" (only those with a photo),
+ * each nearest first, so showing more never moves the ones already there.
+ */
+function inOrder(list, from) {
+  return [
+    ...withDistance(list.slice(0, FIRST), from),
+    ...withDistance(list.slice(FIRST).filter((p) => p.photoUrl), from),
+  ];
+}
+
+/** The list already loaded around here since the app was opened, if any. */
+function loadedList(here) {
+  const list = here && peekCache(CacheKeys.nearby(TYPE, here.lat, here.lng));
+  return list?.length ? inOrder(list, here) : null;
+}
+
+/**
+ * "Near you" → See all: tours to book in the area (Viator; hidden when there
+ * are none), then the tourist spots around you: ten, ten more on "Show more
+ * places", then a way on to the city's own page.
+ *
+ * The list is kept in memory while the app is open, so coming back here shows
+ * the same places without a new search. Pulling down, or being in another
+ * area, loads a new one.
  *
  * Route params (all optional — the screen finds your location itself):
  *  - coords ({ lat, lng }) where Home looked them up
  *  - label (city name for the subtitle)
- *  - places (Home's "Near you" list, shown at once for Things to do)
+ *  - places (Home's "Near you" list, shown at once)
  */
 export default function NearbyPlacesScreen({ navigation, route }) {
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
   const { coords: startCoords = null, label = null, places: startPlaces = [] } = route?.params || {};
 
-  const [kind, setKind] = useState('sights');
   const [coords, setCoords] = useState(startCoords);
-  const [byKind, setByKind] = useState(() => (
-    startPlaces.length ? { sights: withDistance(startPlaces, startCoords) } : {}
-  ));
-  const [loading, setLoading] = useState(false);
+  const [places, setPlaces] = useState(() => loadedList(startCoords) || inOrder(startPlaces, startCoords));
+  const [showAll, setShowAll] = useState(false);
+  const [openingCity, setOpeningCity] = useState(false);
+  const [loading, setLoading] = useState(true); // until the full list is in (Home's few may show meanwhile)
   const [refreshing, setRefreshing] = useState(false);
   const [locationOff, setLocationOff] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(0);
-  const loadedRef = useRef(new Set()); // kinds fetched in full this session
 
-  const load = useCallback(async (key, { force = false } = {}) => {
-    if (!force && loadedRef.current.has(key)) return;
-    const meta = KINDS.find((k) => k.key === key);
+  const load = useCallback(async ({ force = false } = {}) => {
     let here = coords;
     if (!here) {
       const loc = await getCurrentLocation();
@@ -81,30 +98,107 @@ export default function NearbyPlacesScreen({ navigation, route }) {
         return;
       }
       here = { lat: loc.lat, lng: loc.lng };
+      setLocationOff(false);
       setCoords(here);
     }
-    const list = await getNearbyPlaces(here.lat, here.lng, meta.radius, { type: meta.type, limit: LIMIT });
-    loadedRef.current.add(key);
-    setByKind((prev) => ({ ...prev, [key]: withDistance(list, here) }));
+    const list = await cachedFetch(
+      CacheKeys.nearby(TYPE, here.lat, here.lng),
+      () => getNearbyPlaces(here.lat, here.lng, RADIUS, { type: TYPE, limit: FIRST, all: true }),
+      // An empty list can be a failed request: not kept, so it's tried again.
+      { maxAge: force ? 0 : Infinity, keepIf: (found) => found.length > 0 },
+    );
+    if (!list.length) return; // keep what's on screen
+    setPlaces(inOrder(list, here));
   }, [coords]);
 
-  // Fetch the chosen kind (the full 20) when it's first shown.
   useEffect(() => {
     let active = true;
-    const hasSome = (byKind[kind] || []).length > 0;
-    if (!hasSome) setLoading(true);
-    load(kind).finally(() => { if (active) setLoading(false); });
+    load().finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind]);
+  }, []);
 
   const onRefresh = async () => {
     setRefreshing(true);
     try {
-      await load(kind, { force: true });
+      await load({ force: true });
     } finally {
       setRefreshing(false);
     }
+  };
+
+  // Tours to book around here, above the places. Same source as Home's row, so
+  // they're usually loaded already.
+  const toursSource = coords
+    ? { kind: 'destination', name: label || '', lat: coords.lat, lng: coords.lng }
+    : null;
+  const { result: tours, loading: toursLoading } = useActivityOffers(toursSource);
+  const hasTours = toursLoading || tours?.items?.length > 0;
+  const listHeader = hasTours || places.length > 0 ? (
+    <View>
+      {hasTours && (
+      <BookableActivities
+        variant="plain"
+        inset={SIZES.spacing_base}
+        style={styles.tours}
+        source={toursSource}
+        title={(r) => {
+          const area = r.areaName || label;
+          return area ? `Things to book in ${area}` : 'Things to book near you';
+        }}
+      />
+      )}
+      <View style={styles.titleRow}>
+        <Text style={styles.sectionTitle}>Top places to visit</Text>
+        <GoogleMapsLogo style={styles.logo} />
+      </View>
+    </View>
+  ) : null;
+
+  // The city's own page (more things to do, food and stays). Its place id is
+  // only looked up on the tap.
+  const openCity = async () => {
+    if (openingCity) return;
+    setOpeningCity(true);
+    const city = await findCityOf({ query: label, lat: coords?.lat, lng: coords?.lng }).catch(() => null);
+    setOpeningCity(false);
+    if (!city) {
+      showAlert(`Couldn't open ${label}`, 'Please try again.');
+      return;
+    }
+    navigation.navigate('DestinationDetail', { placeId: city.placeId, name: city.name, secondary: city.secondary || '' });
+  };
+
+  const shown = showAll ? places : places.slice(0, FIRST);
+  const renderFooter = () => {
+    if (loading || places.length === 0) return null;
+    if (shown.length < places.length) {
+      return (
+        <TouchableOpacity style={styles.showMore} onPress={() => setShowAll(true)} activeOpacity={0.85} accessibilityRole="button">
+          <Text style={styles.showMoreText}>Show more places</Text>
+          <Ionicons name="chevron-down" size={18} color={COLORS.accentDeep} />
+        </TouchableOpacity>
+      );
+    }
+    if (!label) return null;
+    return (
+      <TouchableOpacity
+        style={styles.cityCard}
+        onPress={openCity}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel={`Looking for more? Explore ${label}`}
+        accessibilityState={{ busy: openingCity }}
+      >
+        <View style={styles.cityText}>
+          <Text style={styles.cityTitle} numberOfLines={1}>{`Explore ${label}`}</Text>
+          <Text style={styles.citySub}>Looking for more? See things to do, food and stays.</Text>
+        </View>
+        {openingCity
+          ? <ActivityIndicator color={COLORS.accentDeep} />
+          : <Ionicons name="arrow-forward" size={20} color={COLORS.accentDeep} />}
+      </TouchableOpacity>
+    );
   };
 
   const openPlace = (p) => navigation.navigate('PlaceDetail', {
@@ -114,9 +208,6 @@ export default function NearbyPlacesScreen({ navigation, route }) {
     photoUrl: p.photoUrl,
     rating: p.rating,
   });
-
-  const places = byKind[kind] || [];
-  const kindMeta = KINDS.find((k) => k.key === kind);
 
   const renderCard = ({ item }) => (
     <PlaceGridCard
@@ -145,9 +236,9 @@ export default function NearbyPlacesScreen({ navigation, route }) {
     }
     return (
       <View style={styles.state}>
-        <Ionicons name={kindMeta.icon} size={44} color={COLORS.textMuted} />
+        <Ionicons name="camera-outline" size={44} color={COLORS.textMuted} />
         <Text style={styles.stateTitle}>Nothing found nearby</Text>
-        <Text style={styles.stateText}>Try another kind of place, or pull down to refresh.</Text>
+        <Text style={styles.stateText}>Pull down to try again.</Text>
       </View>
     );
   };
@@ -156,15 +247,22 @@ export default function NearbyPlacesScreen({ navigation, route }) {
     <SafeAreaView style={styles.container} edges={['bottom']}>
       <StatusBar barStyle="dark-content" />
 
+      {/* Only the rows on screen are drawn, so only their photos load (each is
+          a paid Google request). A row here is two cards. */}
       <FlatList
+        initialNumToRender={2}
+        maxToRenderPerBatch={1}
+        windowSize={1.2}
         onScroll={onBarScroll}
         scrollEventThrottle={16}
-        data={places}
+        data={shown}
         keyExtractor={(item) => item.placeId}
         renderItem={renderCard}
         numColumns={2}
-        columnWrapperStyle={places.length > 0 ? styles.column : undefined}
+        columnWrapperStyle={shown.length > 0 ? styles.column : undefined}
+        ListHeaderComponent={listHeader}
         ListEmptyComponent={renderEmpty}
+        ListFooterComponent={renderFooter()}
         contentContainerStyle={[styles.list, { paddingTop: headerHeight + SIZES.spacing_base }]}
         showsVerticalScrollIndicator={false}
         refreshControl={(
@@ -194,20 +292,7 @@ export default function NearbyPlacesScreen({ navigation, route }) {
             <Ionicons name="chevron-back" size={24} color={COLORS.textPrimary} />
           </TouchableOpacity>
         )}
-      >
-        {/* The header's children area runs edge to edge; re-apply its side
-            inset so the full-width track sits inside the panel. */}
-        <View style={styles.filterRow}>
-          <FilterChips
-            filters={KINDS}
-            activeKey={kind}
-            onChange={setKind}
-            variant="pills"
-            fullWidth
-            tinted={false}
-          />
-        </View>
-      </ScreenHeader>
+      />
     </SafeAreaView>
   );
 }
@@ -229,14 +314,76 @@ const styles = StyleSheet.create({
   cardCell: {
     maxWidth: '48.5%',
   },
+  showMore: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SIZES.spacing_sm,
+    minHeight: 50,
+    marginTop: SIZES.spacing_sm,
+    borderRadius: SIZES.radius_xl,
+    borderWidth: 1,
+    borderColor: '#E9EDF1',
+    backgroundColor: COLORS.white,
+  },
+  showMoreText: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentDeep,
+    includeFontPadding: false,
+  },
+  cityCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    marginTop: SIZES.spacing_sm,
+    padding: SIZES.spacing_base,
+    borderRadius: SIZES.radius_xl,
+    borderWidth: 1,
+    borderColor: '#E9EDF1',
+    backgroundColor: COLORS.white,
+  },
+  cityText: {
+    flex: 1,
+  },
+  cityTitle: {
+    fontSize: SIZES.lg,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  citySub: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
+  },
   backButton: {
     width: 40,
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterRow: {
-    paddingHorizontal: SIZES.spacing_lg,
+  // Runs edge to edge: the list's own side padding is undone here.
+  tours: {
+    marginHorizontal: -SIZES.spacing_base,
+    marginBottom: SIZES.spacing_lg,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: SIZES.spacing_md,
+  },
+  logo: {
+    marginRight: 0,
+  },
+  sectionTitle: {
+    flexShrink: 1,
+    fontSize: SIZES.lg + 1,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.primary,
+    includeFontPadding: false,
   },
   state: {
     alignItems: 'center',

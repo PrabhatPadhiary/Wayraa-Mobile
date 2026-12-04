@@ -18,6 +18,7 @@ export { default as WriteJournalScreen } from './WriteJournalScreen';
 export { default as DestinationPlacesScreen } from './DestinationPlacesScreen';
 export { default as NearbyPlacesScreen } from './NearbyPlacesScreen';
 export { default as MyStoriesScreen } from './MyStoriesScreen';
+export { default as LikedStoriesScreen } from './LikedStoriesScreen';
 export { default as BlockedPeopleScreen } from './BlockedPeopleScreen';
 export { default as ReportsScreen } from './ReportsScreen';
 export { default as SettingsScreen } from './SettingsScreen';

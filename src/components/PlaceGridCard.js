@@ -5,15 +5,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import * as Haptics from 'expo-haptics';
 import RatingRow from './RatingRow';
+import { LazyPhoto } from './LazyPhotos';
 import { PopOnTrue } from './Motion';
 
 /**
  * The place card used in every two-column grid (a destination's places, "See
  * all", a category's "Around the world", "Near you"): photo on top, then the
- * name, the address / country, distance and the rating pill on white.
+ * name, the address / country, distance and the rating pill on white. Inside a
+ * LazyPhotoArea the photo loads once the card is on screen.
  *
  * @param {string} name
- * @param {string|null} [photoUrl]
+ * @param {string|number|null} [photoUrl]  a link, or a picture shipped with the app
  * @param {number} [rating]
  * @param {number} [reviews]
  * @param {string} [subtitle]   address / country, up to two lines
@@ -50,9 +52,16 @@ export default function PlaceGridCard({
       accessibilityLabel={accessibilityLabel || name}
     >
       <View>
-        {photoUrl && !failed ? (
+        {photoUrl && !failed && typeof photoUrl === 'string' ? (
+          <LazyPhoto
+            uri={photoUrl}
+            style={[styles.image, styles.imagePlaceholder]}
+            transition={150}
+            onError={() => setFailed(true)}
+          />
+        ) : photoUrl && !failed ? (
           <Image
-            source={{ uri: photoUrl }}
+            source={photoUrl}
             style={styles.image}
             contentFit="cover"
             cachePolicy="memory-disk"

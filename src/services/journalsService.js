@@ -334,6 +334,34 @@ export async function getMyJournals() {
   return list;
 }
 
+/**
+ * Everyone who liked a story, most recent first: [{ id, name, photoUrl, likedAt }].
+ * Backend: GET /api/Journals/{id}/likes
+ */
+export async function getJournalLikes(id) {
+  const response = await fetch(`${API_URL}/Journals/${encodeURIComponent(id)}/likes`, { headers: await headers() });
+  if (response.status === 404) throw new Error('The likes list needs the latest Wayraa server. Try again later.');
+  if (!response.ok) throw new Error(`Couldn't load the likes (${response.status})`);
+  const data = await response.json();
+  return Array.isArray(data) ? data : [];
+}
+
+/**
+ * Stories you liked, most recently liked first, in the feed's shape.
+ * Backend: GET /api/Journals/liked
+ */
+export async function getLikedJournals() {
+  const token = await requireToken();
+  const response = await fetch(`${API_URL}/Journals/liked`, { headers: { Authorization: `Bearer ${token}` } });
+  if (response.status === 401) throw new AuthRequiredError();
+  if (response.status === 404) throw new Error('Liked stories need the latest Wayraa server. Try again later.');
+  if (!response.ok) throw new Error(`Couldn't load your liked stories (${response.status})`);
+  const data = await response.json();
+  const list = (Array.isArray(data) ? data : []).map((j) => ({ ...j, vibes: vibesOf(j.vibes) }));
+  seedLikes(list, true);
+  return list;
+}
+
 // ── Community safety ─────────────────────────────────────────────────────
 
 /** Reasons someone can report a story for (key -> label). */

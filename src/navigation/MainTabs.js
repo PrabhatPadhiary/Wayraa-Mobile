@@ -20,6 +20,7 @@ import {
   NearbyPlacesScreen,
   UserProfileScreen,
   MyStoriesScreen,
+  LikedStoriesScreen,
   BlockedPeopleScreen,
   ReportsScreen,
   SettingsScreen,
@@ -60,8 +61,6 @@ function ExploreStack({ route }) {
       <Stack.Screen name="UserProfile" component={UserProfileScreen} />
       {/* Opened from the avatar on Home. */}
       <Stack.Screen name="Profile" component={ProfileScreen} />
-      {/* Your stories (from Profile): everything you've shared, hidden ones too. */}
-      <Stack.Screen name="MyStories" component={MyStoriesScreen} />
       {/* Settings (menu icon on Home, or Profile → Settings). */}
       <Stack.Screen name="Settings" component={SettingsScreen} />
       {/* The bell on Home: your notifications. */}
@@ -115,6 +114,11 @@ function CommunityStack() {
   return (
     <Stack.Navigator screenOptions={commonStackOptions}>
       <Stack.Screen name="CommunityHome" component={CommunityScreen} />
+      {/* The Community menu (and Profile → Your stories): your stories and
+          drafts, liked, blocked. */}
+      <Stack.Screen name="MyStories" component={MyStoriesScreen} />
+      <Stack.Screen name="LikedStories" component={LikedStoriesScreen} />
+      <Stack.Screen name="BlockedPeople" component={BlockedPeopleScreen} />
       <Stack.Screen name="JournalDetail" component={JournalDetailScreen} />
       {/* A story's author: their public profile. */}
       <Stack.Screen name="UserProfile" component={UserProfileScreen} />

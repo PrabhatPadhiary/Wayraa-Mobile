@@ -28,30 +28,19 @@ export function toTripCategory(category) {
 }
 
 /**
- * The photo URL the backend returned for a place, as-is (the same value the
- * website stores), or null. Used only as a stored fallback: the app itself
- * shows trip photos from the place id.
- */
-export function rawPhotoUrl(place) {
-  return place?.photos?.[0]?.url || null;
-}
-
-/**
  * Build the request body for POST .../places from a place object as returned by
  * the places endpoints (search results, details, category lists).
  *
- * @param {object} place  { placeId, name | placeName, vicinity, rating,
- *   userRatingsTotal, photos[], geometry: { latitude, longitude } }
+ * Not its rating, address or photo: Google's terms don't allow saving those.
+ *
+ * @param {object} place  { placeId, name | placeName,
+ *   geometry: { latitude, longitude } }
  * @param {string} category  'stay' | 'food' | 'activity'
  */
 export function buildTripPlaceDto(place, category) {
   return {
     placeId: place.placeId,
     placeName: place.placeName ?? place.name ?? '',
-    vicinity: place.vicinity ?? place.formattedAddress ?? null,
-    rating: place.rating ?? null,
-    userRatingsTotal: place.userRatingsTotal ?? null,
-    photoUrl: place.rawPhotoUrl ?? rawPhotoUrl(place),
     category,
     notes: null,
     latitude: place.geometry?.latitude ?? place.latitude ?? null,

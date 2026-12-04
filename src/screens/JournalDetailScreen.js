@@ -13,6 +13,8 @@ import {
   useWindowDimensions,
   RefreshControl,
   Keyboard,
+  Animated,
+  Easing,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
@@ -39,7 +41,8 @@ import {
 } from '../services';
 import { showAlert } from '../components/AppDialog';
 import { useFocusEffect } from '@react-navigation/native';
-import { openStoryMenu, isMyStory, confirmBlock, openTraveller } from '../utils/storyActions';
+import { openStoryMenu, isMyStory, confirmBlock, openTraveller, shareStory } from '../utils/storyActions';
+import LikesSheet from '../components/LikesSheet';
 import { JournalDetailSkeleton } from '../components/skeletons';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
 import RefreshSpinner from '../components/RefreshSpinner';
@@ -47,8 +50,13 @@ import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { useOnReconnect, loadFailureKind } from '../hooks/useNetwork';
 import { formatMoney } from '../utils/money';
 
-const PHOTO_HEIGHT = 340;
+// The cover is tall (travel stories sell themselves through their photos),
+// but leaves the title in view on small phones.
+const photoHeightFor = (width) => Math.round(Math.min(width * 1.1, 480));
+// The top bar under back and ⋯ (below the status bar).
+const TOP_BAR = 56;
 const PLACE_ICONS = { food: 'coffee', stay: 'home', attraction: 'camera', other: 'map-pin' };
+const PLACE_KINDS = { food: 'Food', stay: 'Stay', attraction: 'Sight', other: 'Place' };
 const MAX_COMMENT = 1000;
 /** A thread with more replies than this starts folded ("View 5 replies"). */
 const REPLIES_SHOWN = 2;
@@ -86,6 +94,21 @@ export default function JournalDetailScreen({ navigation, route }) {
   const [error, setError] = useState('');
   const [page, setPage] = useState(0);
   const [myUserId, setMyUserId] = useState(null);
+  const [me, setMe] = useState(null); // { id, name, photoUrl }: "You" in the likes list
+  const [likesOpen, setLikesOpen] = useState(false);
+  // Scrolled past the photo: a white top bar (with the title) fades in behind
+  // back and ⋯, so they don't float over the text.
+  const [pastPhoto, setPastPhoto] = useState(false);
+  const pastPhotoRef = useRef(false);
+  const barAnim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(barAnim, {
+      toValue: pastPhoto ? 1 : 0,
+      duration: 200,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: true,
+    }).start();
+  }, [pastPhoto, barAnim]);
   const [comment, setComment] = useState('');
   const [posting, setPosting] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -143,7 +166,10 @@ export default function JournalDetailScreen({ navigation, route }) {
 
   useEffect(() => {
     load();
-    getStoredUser().then((u) => setMyUserId(u?.id || null)).catch(() => {});
+    getStoredUser().then((u) => {
+      setMyUserId(u?.id || null);
+      setMe(u?.id ? { id: u.id, name: u.name, photoUrl: u.photoUrl } : null);
+    }).catch(() => {});
   }, [load]);
 
   // Opened from a notification: once it's on screen, go to the comments.
@@ -477,6 +503,7 @@ export default function JournalDetailScreen({ navigation, route }) {
   }
 
   const photos = journal.photos || [];
+  const photoHeight = photoHeightFor(width);
   const author = journal.author?.name || 'Traveller';
   const when = tripWhen(journal);
   const facts = [
@@ -484,6 +511,38 @@ export default function JournalDetailScreen({ navigation, route }) {
     journal.travelersCount && { icon: 'users', text: `${journal.travelersCount} ${journal.travelersCount === 1 ? 'traveller' : 'travellers'}` },
     journal.budget && { icon: 'credit-card', text: formatMoney(journal.budget, journal.currency) },
   ].filter(Boolean);
+  // "Liked by You, Avipsa and 6 others". `likedBy` (from the server) leaves
+  // you out, so your own like (shown at once) comes first here.
+  const likeCount = likes.likesCount || 0;
+  const likedBy = (journal.likedBy || []).filter((p) => p.id !== myUserId);
+  const likerNames = [
+    ...(likes.isLiked ? ['You'] : []),
+    ...likedBy.map((p) => firstNameOf(p.name)).filter(Boolean),
+  ].slice(0, 1);
+  const otherLikes = Math.max(0, likeCount - likerNames.length);
+  // Their faces, overlapping, before the text (you first when you liked it).
+  const likerFaces = [
+    ...(likes.isLiked && me ? [me] : []),
+    ...likedBy,
+  ].slice(0, 3);
+  // Older servers don't send likedBy: just the count then.
+  // "Liked by Jayanti and 7 others" (names in bold). Older servers don't
+  // send likedBy: "8 likes" then.
+  const likedByLabel = likerNames.length
+    ? `Liked by ${likerNames[0]}${otherLikes ? ` and ${otherLikes} ${otherLikes === 1 ? 'other' : 'others'}` : ''}`
+    : `${likeCount} ${likeCount === 1 ? 'like' : 'likes'}`;
+  // "Plan a trip to Kodaikanal": the story's first destination, its city part.
+  const planPlace = (journal.destinations?.[0] || journal.destination || '').trim();
+  const planCity = planPlace.split(',')[0].trim();
+  const otherStops = Math.max(0, (journal.destinations?.length || 0) - 1);
+  const planTrip = () => navigation.navigate('CreateTrip', { cityOf: { query: planPlace } });
+  const focusComment = () => {
+    if (!myUserId) {
+      askToSignIn('comment');
+      return;
+    }
+    inputRef.current?.focus();
+  };
   const paragraphs = (journal.body || '').split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
 
   // Threads: top-level comments, oldest first, each with its replies. A reply
@@ -567,7 +626,7 @@ export default function JournalDetailScreen({ navigation, route }) {
 
   return (
     <View style={[styles.container, styles.storyContainer]}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle={pastPhoto ? 'dark-content' : 'light-content'} />
       {/* Keyboard: on iPhone the scroll view makes room itself and scrolls the
           comment box into view (the wrapper would only shrink the screen and
           leave the box under the keyboard); Android keeps the wrapper. */}
@@ -578,7 +637,17 @@ export default function JournalDetailScreen({ navigation, route }) {
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
           keyboardDismissMode="interactive"
-          onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; onBarScroll(e); }}
+          onScroll={(e) => {
+            const y = e.nativeEvent.contentOffset.y;
+            scrollY.current = y;
+            onBarScroll(e);
+            // The bar comes in as the photo's bottom passes under the buttons.
+            const past = y > photoHeightFor(width) - insets.top - TOP_BAR;
+            if (past !== pastPhotoRef.current) {
+              pastPhotoRef.current = past;
+              setPastPhoto(past);
+            }
+          }}
           scrollEventThrottle={16}
           contentContainerStyle={styles.scrollContent}
           refreshControl={(
@@ -592,7 +661,7 @@ export default function JournalDetailScreen({ navigation, route }) {
           )}
         >
           {/* Photos */}
-          <View style={{ height: PHOTO_HEIGHT }}>
+          <View style={{ height: photoHeight }}>
             {photos.length > 0 ? (
               <ScrollView
                 horizontal
@@ -613,7 +682,7 @@ export default function JournalDetailScreen({ navigation, route }) {
                   >
                     <Image
                       source={{ uri: cloudinarySized(p.url, IMAGE_WIDTH.PHOTO) }}
-                      style={{ width, height: PHOTO_HEIGHT }}
+                      style={{ width, height: photoHeight }}
                       contentFit="cover"
                       transition={200}
                     />
@@ -629,7 +698,7 @@ export default function JournalDetailScreen({ navigation, route }) {
               />
             )}
             <LinearGradient
-              colors={['rgba(0,0,0,0.4)', 'rgba(0,0,0,0)']}
+              colors={['rgba(0,0,0,0.5)', 'rgba(0,0,0,0)']}
               style={styles.topShade}
               pointerEvents="none"
             />
@@ -702,10 +771,16 @@ export default function JournalDetailScreen({ navigation, route }) {
               </View>
             )}
 
+            {/* Places mentioned: one row you swipe sideways (never taller than a card). */}
             {journal.places?.length > 0 && (
               <>
-                <Text style={styles.sectionTitle}>Places mentioned</Text>
-                <View style={styles.places}>
+                <Text style={styles.sectionTitle}>Places mentioned · {journal.places.length}</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={styles.placesScroll}
+                  contentContainerStyle={styles.places}
+                >
                   {journal.places.map((p) => {
                     const tappable = !!p.googlePlaceId;
                     const Wrapper = tappable ? TouchableOpacity : View;
@@ -717,41 +792,119 @@ export default function JournalDetailScreen({ navigation, route }) {
                           onPress: () => navigation.navigate('PlaceDetail', { placeId: p.googlePlaceId, name: p.placeName }),
                           activeOpacity: 0.8,
                           accessibilityRole: 'button',
+                          accessibilityLabel: `${p.placeName}, ${PLACE_KINDS[p.category] || 'Place'}`,
                         } : {})}
                       >
-                        <Feather name={PLACE_ICONS[p.category] || 'map-pin'} size={14} color={COLORS.accentDeep} />
-                        <Text style={styles.placeText} numberOfLines={1}>{p.placeName}</Text>
-                        {tappable && <Feather name="chevron-right" size={14} color={COLORS.textMuted} />}
+                        <View style={styles.placeIcon}>
+                          <Feather name={PLACE_ICONS[p.category] || 'map-pin'} size={15} color={COLORS.accentDeep} />
+                        </View>
+                        <View style={styles.placeBody}>
+                          <Text style={styles.placeText} numberOfLines={1}>{p.placeName}</Text>
+                          <Text style={styles.placeKind} numberOfLines={1}>{PLACE_KINDS[p.category] || 'Place'}</Text>
+                        </View>
                       </Wrapper>
                     );
                   })}
-                </View>
+                </ScrollView>
               </>
             )}
 
-            {/* Like / comment bar */}
-            <View style={styles.actions}>
-              {/* Just a heart: outline, red when liked, with the count beside it. */}
+            {/* Plan a trip like this: the story's place, straight into Create trip. */}
+            {!!planCity && (
               <TouchableOpacity
-                style={styles.likeButton}
-                onPress={handleLike}
-                activeOpacity={0.7}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={styles.planCard}
+                onPress={planTrip}
+                activeOpacity={0.85}
                 accessibilityRole="button"
-                accessibilityState={{ selected: !!likes.isLiked }}
-                accessibilityLabel={`${likes.isLiked ? 'Unlike' : 'Like'}, ${likes.likesCount || 0} likes`}
+                accessibilityLabel={`Plan a trip to ${planCity}`}
               >
-                <Ionicons
-                  name={likes.isLiked ? 'heart' : 'heart-outline'}
-                  size={24}
-                  color={likes.isLiked ? '#E05024' : COLORS.textPrimary}
-                />
-                <Text style={styles.likeText}>{likes.likesCount || 0}</Text>
+                <View style={styles.planIcon}>
+                  <Ionicons name="airplane" size={20} color={COLORS.white} />
+                </View>
+                <View style={styles.flex}>
+                  <Text style={styles.planTitle} numberOfLines={1}>Plan a trip to {planCity}</Text>
+                  <Text style={styles.planText} numberOfLines={1}>
+                    {otherStops
+                      ? `Plus ${otherStops} more ${otherStops === 1 ? 'stop' : 'stops'} from this story`
+                      : 'Dates, places and who\'s coming'}
+                  </Text>
+                </View>
+                <Feather name="chevron-right" size={20} color={COLORS.accentDeep} />
               </TouchableOpacity>
-              <View style={styles.commentCount}>
-                <Feather name="message-circle" size={22} color={COLORS.textPrimary} />
-                <Text style={styles.commentCountText}>{journal.commentsCount || 0}</Text>
+            )}
+
+            {/* Instagram-style: like, comment and share on one row, then who
+                liked it underneath (tap for everyone). */}
+            <View style={styles.actions}>
+              <View style={styles.actionRow}>
+                <TouchableOpacity
+                  style={styles.action}
+                  onPress={handleLike}
+                  activeOpacity={0.7}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 6 }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: !!likes.isLiked }}
+                  accessibilityLabel={`${likes.isLiked ? 'Unlike' : 'Like'}, ${likeCount} likes`}
+                >
+                  <Ionicons
+                    name={likes.isLiked ? 'heart' : 'heart-outline'}
+                    size={25}
+                    color={likes.isLiked ? '#E05024' : COLORS.textPrimary}
+                  />
+                  {likeCount > 0 && <Text style={styles.actionText}>{likeCount}</Text>}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.action}
+                  onPress={focusComment}
+                  activeOpacity={0.7}
+                  hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Comment, ${journal.commentsCount || 0} comments`}
+                >
+                  <Ionicons name="chatbubble-outline" size={23} color={COLORS.textPrimary} />
+                  {!!journal.commentsCount && <Text style={styles.actionText}>{journal.commentsCount}</Text>}
+                </TouchableOpacity>
+                <View style={styles.flex} />
+                <TouchableOpacity
+                  style={styles.action}
+                  onPress={() => shareStory(journal)}
+                  activeOpacity={0.7}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Share this story"
+                >
+                  <Ionicons name="paper-plane-outline" size={23} color={COLORS.textPrimary} />
+                </TouchableOpacity>
               </View>
+              {likeCount > 0 && (
+                <TouchableOpacity
+                  style={styles.likedBy}
+                  onPress={() => setLikesOpen(true)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${likedByLabel}. See everyone who liked this`}
+                >
+                  {likerFaces.length > 0 && (
+                    <View style={styles.faces}>
+                      {likerFaces.map((p, i) => (
+                        <View key={p.id || i} style={[styles.face, i > 0 && styles.faceOverlap, { zIndex: likerFaces.length - i }]}>
+                          <Avatar name={p.name} photoUrl={p.photoUrl} size={22} />
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                  <Text style={styles.likedByText} numberOfLines={1}>
+                    {likerNames.length ? (
+                      <>
+                        Liked by <Text style={styles.likedByName}>{likerNames[0]}</Text>
+                        {otherLikes > 0 && (
+                          <> and <Text style={styles.likedByName}>{otherLikes} {otherLikes === 1 ? 'other' : 'others'}</Text></>
+                        )}
+                      </>
+                    ) : likedByLabel}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             {/* Comments, each with its replies underneath (one level). */}
@@ -838,9 +991,23 @@ export default function JournalDetailScreen({ navigation, route }) {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-      {backButton}
+      {/* The top bar, once past the photo: white, the title in the middle. */}
+      <Animated.View
+        style={[styles.topBar, { height: insets.top + TOP_BAR, paddingTop: insets.top, opacity: barAnim }]}
+        pointerEvents="none"
+      >
+        <Text style={styles.topBarTitle} numberOfLines={1}>{journal.title || routeTitle}</Text>
+      </Animated.View>
       <TouchableOpacity
-        style={[styles.roundButton, { top: insets.top + SIZES.spacing_sm, right: SIZES.spacing_base }]}
+        style={[styles.roundButton, pastPhoto && styles.roundButtonPlain, { top: insets.top + SIZES.spacing_sm, left: SIZES.spacing_base }]}
+        onPress={() => navigation.goBack()}
+        accessibilityLabel="Go back"
+        hitSlop={8}
+      >
+        <Feather name="chevron-left" size={22} color={pastPhoto ? COLORS.textPrimary : COLORS.white} />
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.roundButton, pastPhoto && styles.roundButtonPlain, { top: insets.top + SIZES.spacing_sm, right: SIZES.spacing_base }]}
         onPress={() => openStoryMenu({
           journal,
           isMine: isMyStory(journal, myUserId),
@@ -855,8 +1022,15 @@ export default function JournalDetailScreen({ navigation, route }) {
         accessibilityLabel="More options for this story"
         hitSlop={8}
       >
-        <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.white} />
+        <Ionicons name="ellipsis-horizontal" size={20} color={pastPhoto ? COLORS.textPrimary : COLORS.white} />
       </TouchableOpacity>
+      <LikesSheet
+        journalId={likesOpen ? journal.id : null}
+        likedByMe={!!likes.isLiked}
+        me={me}
+        onOpenPerson={(p) => openTraveller(navigation, p)}
+        onClose={() => setLikesOpen(false)}
+      />
       <PhotoViewer
         visible={viewerIndex !== null}
         photos={photos.map((p) => cloudinarySized(p.url, IMAGE_WIDTH.FULL))}
@@ -882,14 +1056,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: SIZES.spacing_xl,
   },
+  // Back and ⋯ over the photo: a dark circle so they read on any photo.
   roundButton: {
     position: 'absolute',
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.35)',
+    backgroundColor: 'rgba(0,0,0,0.45)',
   },
   hiddenNote: {
     flexDirection: 'row',
@@ -906,6 +1081,31 @@ const styles = StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textSecondary,
+    includeFontPadding: false,
+  },
+  // On the white top bar: just the icon.
+  roundButtonPlain: {
+    backgroundColor: 'transparent',
+  },
+  topBar: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    justifyContent: 'center',
+    paddingHorizontal: 64, // clear of back and ⋯
+    backgroundColor: COLORS.white,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  topBarTitle: {
+    textAlign: 'center',
+    fontSize: SIZES.base,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
     includeFontPadding: false,
   },
   roundButtonDark: {
@@ -1060,8 +1260,6 @@ const styles = StyleSheet.create({
     padding: SIZES.spacing_base,
     borderRadius: SIZES.radius_lg,
     backgroundColor: '#FCEDE8',
-    borderLeftWidth: 3,
-    borderLeftColor: '#E85C31',
   },
   tipsHead: {
     flexDirection: 'row',
@@ -1092,63 +1290,135 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     includeFontPadding: false,
   },
+  // Bleeds to the screen edges, so cards scroll out of view at the sides.
+  placesScroll: {
+    marginHorizontal: -SIZES.spacing_lg,
+  },
   places: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: SIZES.spacing_sm,
+    paddingHorizontal: SIZES.spacing_lg,
   },
   place: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    maxWidth: '100%',
-    paddingHorizontal: SIZES.spacing_md,
-    paddingVertical: 7,
+    gap: SIZES.spacing_sm,
+    width: 168,
+    paddingHorizontal: SIZES.spacing_sm,
+    paddingVertical: SIZES.spacing_sm,
     borderRadius: SIZES.radius_md,
     backgroundColor: COLORS.cardBackground,
     borderWidth: 1,
     borderColor: '#E9EDF1',
   },
+  placeIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FDEFEA',
+  },
+  placeBody: {
+    flex: 1,
+  },
   placeText: {
-    flexShrink: 1,
     fontSize: SIZES.sm,
-    fontFamily: 'Poppins_500Medium',
+    fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
+  placeKind: {
+    marginTop: 1,
+    fontSize: SIZES.xs,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+  // Like / comment / share, and "Liked by …" under them, between two lines.
   actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SIZES.spacing_lg,
     marginTop: SIZES.spacing_xl,
     paddingVertical: SIZES.spacing_md,
+    gap: SIZES.spacing_md,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
   },
-  likeButton: {
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_lg,
+  },
+  action: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  // Like and comment counts share one plain style.
-  likeText: {
-    fontSize: SIZES.base,
+  actionText: {
+    fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
-  commentCountText: {
-    fontSize: SIZES.base,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-  commentCount: {
+  likedBy: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: SIZES.spacing_sm,
+  },
+  faces: {
+    flexDirection: 'row',
+  },
+  // A white ring, so overlapping faces stay apart.
+  face: {
+    borderRadius: 13,
+    borderWidth: 2,
+    borderColor: COLORS.white,
+  },
+  faceOverlap: {
+    marginLeft: -8,
+  },
+  likedByText: {
+    flex: 1,
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
+  },
+  likedByName: {
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+  },
+  // Plan a trip like this: a warm card above the actions.
+  planCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    marginTop: SIZES.spacing_xl,
+    padding: SIZES.spacing_base,
+    borderRadius: SIZES.radius_lg,
+    backgroundColor: '#FDF1EE',
+    borderWidth: 1,
+    borderColor: '#F9D6CC',
+  },
+  planIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.accentDeep,
+  },
+  planTitle: {
+    fontSize: SIZES.base,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  planText: {
+    marginTop: 2,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   noComments: {
     fontSize: SIZES.md,

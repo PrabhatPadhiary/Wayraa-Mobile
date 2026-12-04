@@ -4,6 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import { ticketPath } from '../utils/ticketShape';
 import useHoldPress, { HOLD_MS } from '../hooks/useHoldPress';
 import { Image } from 'expo-image';
+import { LazyPhoto } from './LazyPhotos';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, SIZES } from '../constants';
@@ -339,12 +340,9 @@ export default function TripBoardingPass({
         {/* Stub: the destination photo with the countdown on top. */}
         <View style={styles.stub}>
           {showImage ? (
-            <Image
-              source={{ uri: imageUri }}
+            <LazyPhoto
+              uri={imageUri}
               style={styles.fill}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              transition={200}
               onError={() => setFailed(true)}
             />
           ) : (

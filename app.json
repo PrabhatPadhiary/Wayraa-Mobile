@@ -93,7 +93,6 @@
         "expo-image-picker",
         {
           "photosPermission": "Wayraa uses your photos so you can add them to the trip stories you share.",
-          "cameraPermission": false,
           "microphonePermission": false
         }
       ],

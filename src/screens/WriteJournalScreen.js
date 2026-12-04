@@ -16,7 +16,7 @@ import {
   Pressable,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
+import Image from '../components/PlaceImage';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Feather } from '@expo/vector-icons';
@@ -712,7 +712,7 @@ export default function WriteJournalScreen({ navigation, route }) {
   }, []);
   const tripCover = (t) => {
     const placeId = t.primaryPlaceId || (Array.isArray(t.placeIds) ? t.placeIds[0] : null);
-    return placePhotoUrl(placeId, 200) || normalizePhotoUrl(t.coverPhotoUrl, 200);
+    return placePhotoUrl(placeId) || normalizePhotoUrl(t.coverPhotoUrl);
   };
 
   // Step 2: the photo shown in the big preview, and its size.

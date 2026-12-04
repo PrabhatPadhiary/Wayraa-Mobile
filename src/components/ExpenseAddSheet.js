@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { COLORS, SIZES } from '../constants';
 import KeyboardSheet from './KeyboardSheet';
 import AmountField from './AmountField';
@@ -46,8 +45,8 @@ function dayText(day, startDate, endDate) {
  * Main page: the amount, what it was for (its category guessed from that),
  * and chips for the category, who paid, the split and the day, with a line
  * saying what that comes to ("You paid ₹1,200 · ₹300 each"). Who paid, the
- * split and the day each have their own page. Adding keeps the sheet open
- * for the next one (who paid and the day stay); editing saves and closes.
+ * split and the day each have their own page. Adding or
+ * editing saves and closes.
  *
  * @param {boolean} visible
  * @param {object|null} expense   the one being edited, or null to add
@@ -57,7 +56,7 @@ function dayText(day, startDate, endDate) {
  * @param {string|null} defaultPayerId
  * @param {string|null} tripStartDate, tripEndDate
  * @param {boolean} [canDelete]
- * @param {(draft) => void} onAdd     a new one (the sheet stays open)
+ * @param {(draft) => void} onAdd     a new one (then it closes)
  * @param {(draft) => void} onSave    the edited one (then it closes)
  * @param {() => void} [onDelete]
  * @param {() => void} onClose
@@ -79,11 +78,9 @@ export default function ExpenseAddSheet({
   const [notes, setNotes] = useState('');
   const [noteOpen, setNoteOpen] = useState(false);
   const [error, setError] = useState('');
-  const [lastAdded, setLastAdded] = useState(null);
   const [pickingDate, setPickingDate] = useState(false);
   const amountRef = useRef(null);
   const titleRef = useRef(null);
-  const addedTimer = useRef(null);
 
   const everyone = () => members.map((m) => m.userId);
 
@@ -92,7 +89,6 @@ export default function ExpenseAddSheet({
     setView('main');
     setError('');
     setCatOpen(false);
-    setLastAdded(null);
     setPickingDate(false);
     if (expense) {
       setAmount(expense.amount != null ? groupDigits(String(expense.amount), currency) : '');
@@ -123,7 +119,6 @@ export default function ExpenseAddSheet({
     // The keyboard opens with the sheet (it rises to meet it).
     setTimeout(() => amountRef.current?.focus(), 0);
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => clearTimeout(addedTimer.current), []);
 
   const group = members.length > 1;
   const value = parseAmount(amount);
@@ -159,6 +154,7 @@ export default function ExpenseAddSheet({
   };
 
   const save = () => {
+    if (!visible) return; // already saved, sliding away: a second tap mustn't add it twice
     const errors = [];
     if (!value) errors.push('Enter an amount.');
     if (!title.trim()) errors.push('Add what it was for.');
@@ -196,20 +192,6 @@ export default function ExpenseAddSheet({
     }
     onAdd(draft);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    setLastAdded(`${formatMoney(value, currency)} · ${title.trim()}`);
-    clearTimeout(addedTimer.current);
-    addedTimer.current = setTimeout(() => setLastAdded(null), 2600);
-    // Ready for the next: who paid and the day stay.
-    setAmount('');
-    setTitle('');
-    setCategory('');
-    setCategoryAuto(true);
-    setCatOpen(false);
-    setSplit({ mode: 'equal', splitWith: ids, values: {} });
-    setNotes('');
-    setNoteOpen(false);
-    setError('');
-    amountRef.current?.focus();
   };
 
   const confirmDelete = () => {
@@ -240,18 +222,13 @@ export default function ExpenseAddSheet({
     <View>
       <View style={styles.header}>
         <Text style={styles.title}>{isEdit ? 'Edit expense' : 'New expense'}</Text>
-        {lastAdded ? (
-          <Animated.View key={lastAdded} entering={FadeIn.duration(160)} exiting={FadeOut.duration(160)} style={styles.added}>
-            <Ionicons name="checkmark" size={14} color={COLORS.success} />
-            <Text style={styles.addedText} numberOfLines={1}>Added {lastAdded}</Text>
-          </Animated.View>
-        ) : isEdit && canDelete ? (
+        {isEdit && canDelete ? (
           <TouchableOpacity onPress={confirmDelete} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityRole="button" accessibilityLabel="Delete expense">
             <Ionicons name="trash-outline" size={20} color={COLORS.error} />
           </TouchableOpacity>
         ) : (
           <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityRole="button">
-            <Text style={styles.done}>Done</Text>
+            <Text style={styles.done}>Cancel</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -543,19 +520,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
-  added: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    flexShrink: 1,
-  },
-  addedText: {
-    flexShrink: 1,
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.success,
     includeFontPadding: false,
   },
   inputBox: {

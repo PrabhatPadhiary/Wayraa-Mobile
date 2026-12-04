@@ -14,7 +14,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { Image } from 'expo-image';
+import GoogleMapsLogo from '../components/GoogleMapsLogo';
+import { LazyPhoto, LazyPhotoArea } from '../components/LazyPhotos';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ratingText } from '../components/RatingRow';
 import { COLORS, SIZES } from '../constants';
@@ -64,8 +65,8 @@ const COLUMN_WIDTH = (SCREEN_WIDTH - PAD * 2 - GAP) / 2;
 const TILE_HEIGHTS = [230, 180, 205, 250, 170, 220];
 const UNDO_MS = 5000;
 
-function photoFor(item, width) {
-  return placePhotoUrl(item.placeId, width) || normalizePhotoUrl(item.photoUrl || item.photoReference, width);
+function photoFor(item) {
+  return placePhotoUrl(item.placeId) || normalizePhotoUrl(item.photoUrl || item.photoReference);
 }
 
 /** Split items into two columns, always adding to the shorter one. */
@@ -92,6 +93,9 @@ function toMasonry(items) {
 export default function FavoritesScreen({ navigation }) {
   // The tab bar hides while you scroll down and comes back when you scroll up (like Home).
   const onBarScroll = useHideTabBarOnScroll();
+  // Photos load as they come on screen, down the page or along Collections.
+  const photoArea = useRef(null);
+  const checkPhotos = useCallback(() => photoArea.current?.check(), []);
   const retryHint = useRetryHint();
   const { isAuthenticated, isAuthReady } = useAuth();
   // Your favourites as last loaded, at once; fresh ones load behind them.
@@ -231,10 +235,6 @@ export default function FavoritesScreen({ navigation }) {
       const res = await addFavourite({
         placeId: item.placeId,
         placeName: item.placeName,
-        vicinity: item.vicinity,
-        rating: item.rating,
-        userRatingsTotal: item.userRatingsTotal,
-        photoUrl: item.photoUrl,
         category: item.category,
       });
       if (!res.success) throw new Error(res.error);
@@ -253,9 +253,8 @@ export default function FavoritesScreen({ navigation }) {
       rating: item.rating,
       userRatingsTotal: item.userRatingsTotal,
       category: item.category,
-      rawPhotoUrl: item.photoUrl || null,
       previewUrl: photoFor(item, 200),
-      heroUrl: photoFor(item, 800), // for Create trip's photo
+      heroUrl: photoFor(item), // for Create trip's photo
     });
   };
 
@@ -273,7 +272,7 @@ export default function FavoritesScreen({ navigation }) {
       placeId: item.placeId,
       name: item.placeName,
       vicinity: item.vicinity,
-      photoUrl: photoFor(item, 800),
+      photoUrl: photoFor(item),
       rating: item.rating,
       category: item.category,
     });
@@ -281,7 +280,7 @@ export default function FavoritesScreen({ navigation }) {
 
   // ── Rendering ───────────────────────────────────────────────────────────
   const renderCollection = (c) => {
-    const photos = c.items.map((i) => photoFor(i, 400)).filter(Boolean).slice(0, 3);
+    const photos = c.items.map((i) => photoFor(i)).filter(Boolean).slice(0, 3);
     const active = c.key === activeCity;
     return (
       <TouchableOpacity
@@ -296,7 +295,7 @@ export default function FavoritesScreen({ navigation }) {
         {/* Collage: one big photo, two small stacked beside it. */}
         <View style={styles.collage}>
           {photos[0] ? (
-            <Image source={{ uri: photos[0] }} style={styles.collageMain} contentFit="cover" cachePolicy="memory-disk" />
+            <LazyPhoto uri={photos[0]} style={styles.collageMain} />
           ) : (
             <View style={[styles.collageMain, styles.photoEmpty]}>
               <Ionicons name="images-outline" size={22} color={COLORS.textMuted} />
@@ -304,9 +303,9 @@ export default function FavoritesScreen({ navigation }) {
           )}
           {photos.length > 1 && (
             <View style={styles.collageSide}>
-              <Image source={{ uri: photos[1] }} style={styles.collageSmall} contentFit="cover" cachePolicy="memory-disk" />
+              <LazyPhoto uri={photos[1]} style={styles.collageSmall} />
               {photos[2] ? (
-                <Image source={{ uri: photos[2] }} style={styles.collageSmall} contentFit="cover" cachePolicy="memory-disk" />
+                <LazyPhoto uri={photos[2]} style={styles.collageSmall} />
               ) : (
                 <View style={[styles.collageSmall, styles.photoEmpty]} />
               )}
@@ -328,7 +327,7 @@ export default function FavoritesScreen({ navigation }) {
   };
 
   const renderTile = ({ item, height }) => {
-    const uri = photoFor(item, 500);
+    const uri = photoFor(item);
     const showImage = uri && !brokenImages[item.id];
     const city = favouriteCity(item);
     return (
@@ -346,12 +345,9 @@ export default function FavoritesScreen({ navigation }) {
           }}
         >
           {showImage ? (
-            <Image
-              source={{ uri }}
+            <LazyPhoto
+              uri={uri}
               style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              cachePolicy="memory-disk"
-              transition={200}
               onError={() => setBrokenImages((prev) => ({ ...prev, [item.id]: true }))}
             />
           ) : (
@@ -443,10 +439,13 @@ export default function FavoritesScreen({ navigation }) {
   // The scrolling content is memoised so unrelated state changes (e.g. the
   // undo toast) don't re-render every tile and image.
   const scrollContent = useMemo(() => (
+          <LazyPhotoArea ref={photoArea} style={styles.photoArea}>
           <ScrollView
+            onContentSizeChange={checkPhotos}
+            onMomentumScrollEnd={checkPhotos}
             contentContainerStyle={[styles.scrollContent, { paddingTop: headerHeight + SIZES.spacing_md }]}
             showsVerticalScrollIndicator={false}
-            onScroll={onBarScroll}
+            onScroll={(e) => { onBarScroll(e); checkPhotos(); }}
             scrollEventThrottle={16}
             refreshControl={
               <RefreshControl
@@ -467,6 +466,9 @@ export default function FavoritesScreen({ navigation }) {
                   horizontal
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.collectionsRow}
+                  onScroll={checkPhotos}
+                  onMomentumScrollEnd={checkPhotos}
+                  scrollEventThrottle={32}
                 >
                   {collections.map(renderCollection)}
                 </ScrollView>
@@ -504,14 +506,16 @@ export default function FavoritesScreen({ navigation }) {
                   ))}
                 </View>
               )}
+              {visibleFavourites.length > 0 && <GoogleMapsLogo style={styles.googleLogo} />}
             </Animated.View>
           </ScrollView>
+          </LazyPhotoArea>
   // Everything the content reads (render helpers close over these values).
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ), [
     headerHeight, refreshing, favourites, error, showCollections, collections, activeCity,
     activeCollection, listOpacity, visibleFavourites, columns, brokenImages,
-    activeFilter, onBarScroll,
+    activeFilter, onBarScroll, checkPhotos,
   ]);
 
   // Guest: show the sign-in gate instead of an empty list + header.
@@ -754,6 +758,12 @@ const styles = StyleSheet.create({
   },
 
   // Masonry
+  photoArea: {
+    flex: 1,
+  },
+  googleLogo: {
+    alignSelf: 'center',
+  },
   masonry: {
     flexDirection: 'row',
     gap: GAP,

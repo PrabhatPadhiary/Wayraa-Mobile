@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { Feather } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import useAuth from '../hooks/useAuth';
 import StoryUploadCard from '../components/StoryUploadCard';
 import JournalPreviewSheet from '../components/JournalPreviewSheet';
@@ -25,31 +25,26 @@ import {
 } from '../services/storyUpload';
 import { COLORS, SIZES } from '../constants';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
-import { ScreenHeader, FilterChips, Skeleton, JournalCard, EmptyState } from '../components';
+import { ScreenHeader, Skeleton, JournalCard, EmptyState } from '../components';
 import { getJournalFeed, peekJournalFeed, toggleLike, setLiked, getStoredUser, destinationsOf } from '../services';
 import { openStoryMenu, isMyStory, openTraveller } from '../utils/storyActions';
 import { showAlert } from '../components/AppDialog';
 import RefreshSpinner from '../components/RefreshSpinner';
 import { useTip } from '../components/Tips';
 import { useOnReconnect, useRetryHint } from '../hooks/useNetwork';
+import { listStoryDrafts, subscribeStoryDrafts } from '../services/storyDraft';
+import { openCommunityGuidelines } from '../utils/legal';
+import useRollingHints from '../hooks/useRollingHints';
+import * as Haptics from 'expo-haptics';
 
-const SORTS = [
-  { key: 'recent', label: 'Recent' },
-  { key: 'popular', label: 'Popular' },
-];
-
-/** Most liked first, then most discussed, then newest. */
-function byPopularity(a, b) {
-  return (b.likesCount || 0) - (a.likesCount || 0)
-    || (b.commentsCount || 0) - (a.commentsCount || 0)
-    || new Date(b.publishedAt || 0) - new Date(a.publishedAt || 0);
-}
+const SEARCH_LABEL = 'Search places, stories, travellers';
+// Example searches when the feed hasn't loaded (or has few places yet).
+const FALLBACK_TRIES = ['Goa', 'Ladakh', 'Kerala'];
 
 /**
  * CommunityScreen — trip journals shared by travellers (public + published).
  *
- * Sort by Recent / Popular
- * and search by destination, title or author. Hearts toggle likes right on
+ * Newest first; search by destination, title or author. Hearts toggle likes right on
  * the card; tapping a card opens the full story.
  */
 export default function CommunityScreen({ navigation }) {
@@ -58,11 +53,43 @@ export default function CommunityScreen({ navigation }) {
   const [loading, setLoading] = useState(() => !peekJournalFeed());
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
-  const [sort, setSort] = useState('recent');
   const [query, setQuery] = useState('');
+  // Search pill, as on Home: the hint rolls through example searches (places
+  // that really have stories here) and the magnifier tilts as each lands.
+  // While you're typing, or it's focused, it holds still.
+  const [searchFocused, setSearchFocused] = useState(false);
+  const placeKey = journals.map((j) => destinationsOf(j)[0] || '').join('|');
+  const searchHints = useMemo(() => {
+    const seen = new Set();
+    const places = [];
+    for (const j of journals) {
+      const city = (destinationsOf(j)[0] || '').split(',')[0].trim();
+      if (city && !seen.has(city.toLowerCase())) {
+        seen.add(city.toLowerCase());
+        places.push(city);
+      }
+      if (places.length === 3) break;
+    }
+    for (const f of FALLBACK_TRIES) {
+      if (places.length === 3) break;
+      if (!seen.has(f.toLowerCase())) places.push(f);
+    }
+    return [SEARCH_LABEL, ...places.map((p) => `Try "${p}"`)];
+  }, [placeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { hintStyle, iconStyle } = useRollingHints(searchHints, { paused: searchFocused || !!query });
+  // Pressing the pill sinks it a touch, with a light tick.
+  const searchPress = useRef(new Animated.Value(1)).current;
+  const pressSearch = (down) => {
+    Animated.spring(searchPress, {
+      toValue: down ? 0.97 : 1,
+      speed: down ? 40 : 18,
+      bounciness: down ? 0 : 8,
+      useNativeDriver: true,
+    }).start();
+  };
   const [headerHeight, setHeaderHeight] = useState(0);
-  // Header collapses on scroll down (title + share row fold away, leaving the
-  // sort switch and the "+" button); expands again near the top.
+  // Header collapses on scroll down (the title and ⋯ fold away, leaving the
+  // search and the "+" button); expands again near the top.
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const collapseAnim = useRef(new Animated.Value(0)).current; // 0 open, 1 collapsed
   useEffect(() => {
@@ -73,8 +100,6 @@ export default function CommunityScreen({ navigation }) {
       useNativeDriver: true, // opacity and transforms only (smooth while scrolling)
     }).start();
   }, [headerCollapsed, collapseAnim]);
-  // The "Share a trip story" row's height: the header panel ends above it once collapsed.
-  const [shareRowHeight, setShareRowHeight] = useState(0);
   const onBarScroll = useHideTabBarOnScroll();
   const retryHint = useRetryHint();
   // How far the header's bottom edge moves up when it collapses. The list
@@ -121,6 +146,36 @@ export default function CommunityScreen({ navigation }) {
     text: 'Back from somewhere? Write a story with photos and the places you loved, so other travellers can find them.',
   });
 
+
+  // Unshared drafts (kept on the phone), for "Drafts (2)" in the ⋯ menu.
+  const [draftCount, setDraftCount] = useState(0);
+  useEffect(() => {
+    const load = () => listStoryDrafts().then((d) => setDraftCount(d.length)).catch(() => {});
+    load();
+    return subscribeStoryDrafts(load);
+  }, []);
+
+  // The ⋯ menu: your own stuff in Community, then safety and the rules.
+  const openCommunityMenu = () => {
+    const guidelines = { text: 'Community guidelines', icon: 'document-text-outline', onPress: openCommunityGuidelines };
+    const cancel = { text: 'Cancel', style: 'cancel' };
+    if (!isAuthenticated) {
+      showAlert('Community', undefined, [
+        { text: 'Sign in for your stories and likes', icon: 'log-in-outline', onPress: () => navigation.navigate('Welcome') },
+        guidelines,
+        cancel,
+      ], { sheet: true });
+      return;
+    }
+    showAlert('Community', undefined, [
+      { text: 'Your stories', icon: 'book-outline', onPress: () => navigation.navigate('MyStories') },
+      ...(draftCount ? [{ text: `Drafts (${draftCount})`, icon: 'create-outline', onPress: () => navigation.navigate('MyStories') }] : []),
+      { text: 'Liked stories', icon: 'heart-outline', onPress: () => navigation.navigate('LikedStories') },
+      { text: 'Blocked people', icon: 'ban-outline', onPress: () => navigation.navigate('BlockedPeople') },
+      guidelines,
+      cancel,
+    ], { sheet: true });
+  };
 
   // Open the story composer (signed-in only).
   const startStory = () => {
@@ -177,8 +232,9 @@ export default function CommunityScreen({ navigation }) {
       || destinationsOf(j).some((d) => d.toLowerCase().includes(q))
       || (j.title || '').toLowerCase().includes(q)
       || (j.author?.name || '').toLowerCase().includes(q));
-  // The feed already comes newest first.
-  const shown = sort === 'popular' ? [...matching].sort(byPopularity) : matching;
+  // One feed, newest first (as it comes). Recent / Popular went: with few
+  // stories and likes, Popular was the same handful in a random-ish order.
+  const shown = matching;
 
   // Likes show at once on every screen (likesStore); the server follows.
   const askToSignInToLike = () => showAlert('Sign in to like stories', 'Create an account or sign in to like and comment.', [
@@ -202,26 +258,6 @@ export default function CommunityScreen({ navigation }) {
           }}
         />
       )}
-
-      <View style={styles.search}>
-        <Feather name="search" size={17} color={COLORS.textMuted} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search destinations, stories, travellers"
-          placeholderTextColor={COLORS.textMuted}
-          value={query}
-          onChangeText={setQuery}
-          returnKeyType="search"
-          autoCorrect={false}
-          accessibilityLabel="Search journals"
-        />
-        {!!query && (
-          <TouchableOpacity onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear search">
-            <Feather name="x-circle" size={17} color={COLORS.textMuted} />
-          </TouchableOpacity>
-        )}
-      </View>
-
     </View>
   );
 
@@ -317,7 +353,25 @@ export default function CommunityScreen({ navigation }) {
         title="Community"
         subtitle="Trip stories from fellow travellers"
         collapsed={headerCollapsed}
-        collapseExtra={shareRowHeight}
+        right={(
+          // Menu: your stories, drafts, liked, blocked, guidelines. Fades with the
+          // title when the header collapses (the search row takes its place).
+          <Animated.View
+            style={{ opacity: collapseAnim.interpolate({ inputRange: [0, 0.25], outputRange: [1, 0], extrapolate: 'clamp' }) }}
+            pointerEvents={headerCollapsed ? 'none' : 'auto'}
+          >
+            <TouchableOpacity
+              style={styles.moreButton}
+              onPress={openCommunityMenu}
+              activeOpacity={0.85}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel={draftCount ? `Menu: your stories, ${draftCount} drafts, liked stories` : 'Menu: your stories, liked stories'}
+            >
+              <Ionicons name="menu-outline" size={24} color={COLORS.textSecondary} />
+            </TouchableOpacity>
+          </Animated.View>
+        )}
         onCollapseDistance={setCollapseDistance}
         // Keep the expanded height: the list's top padding stays put while the
         // header shrinks over it.
@@ -326,17 +380,50 @@ export default function CommunityScreen({ navigation }) {
           setHeaderHeight((prev) => (h > prev ? h : prev));
         }}
       >
-        <View style={styles.sortRow}>
-          <View style={styles.sortSwitch}>
-            <FilterChips
-              filters={SORTS}
-              activeKey={sort}
-              onChange={setSort}
-              variant="pills"
-              fullWidth
-              tinted={false}
-            />
-          </View>
+        {/* Search (pinned: it stays when the header collapses) and "+". */}
+        <View style={styles.searchRow}>
+          <Animated.View style={[styles.searchWrap, { transform: [{ scale: searchPress }] }]}>
+            <View style={styles.search}>
+              <Animated.View style={iconStyle}>
+                <Ionicons name="search" size={19} color={COLORS.primaryLight} />
+              </Animated.View>
+              <View style={styles.searchField}>
+                {/* The rolling hint, behind the empty field (as on Home). */}
+                {!query && !searchFocused && (
+                  <View style={styles.searchHintClip} pointerEvents="none">
+                    {searchHints.map((hint, i) => (
+                      <Animated.View key={hint} style={[styles.searchHintSlot, hintStyle(i)]}>
+                        <Text style={styles.searchHint} numberOfLines={1}>{hint}</Text>
+                      </Animated.View>
+                    ))}
+                  </View>
+                )}
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder={searchFocused ? SEARCH_LABEL : ''}
+                  placeholderTextColor={COLORS.textMuted}
+                  value={query}
+                  onChangeText={setQuery}
+                  onPressIn={() => pressSearch(true)}
+                  onPressOut={() => pressSearch(false)}
+                  onFocus={() => {
+                    setSearchFocused(true);
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  }}
+                  onBlur={() => setSearchFocused(false)}
+                  returnKeyType="search"
+                  autoCorrect={false}
+                  accessibilityRole="search"
+                  accessibilityLabel={SEARCH_LABEL}
+                />
+              </View>
+              {!!query && (
+                <TouchableOpacity onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear search">
+                  <Feather name="x-circle" size={17} color={COLORS.textMuted} />
+                </TouchableOpacity>
+              )}
+            </View>
+          </Animated.View>
           {/* Always-visible "+" (stays when the header collapses). */}
           <TouchableOpacity
             ref={shareTipRef}
@@ -349,27 +436,6 @@ export default function CommunityScreen({ navigation }) {
             <Feather name="plus" size={22} color={COLORS.white} />
           </TouchableOpacity>
         </View>
-        {/* Share a trip story: shown at the top, folds away on scroll. */}
-        <Animated.View
-          onLayout={(e) => setShareRowHeight(e.nativeEvent.layout.height)}
-          style={{
-            opacity: collapseAnim.interpolate({ inputRange: [0, 0.5], outputRange: [1, 0], extrapolate: 'clamp' }),
-            transform: [{ translateY: collapseAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -8] }) }],
-          }}
-          pointerEvents={headerCollapsed ? 'none' : 'auto'}
-        >
-          <TouchableOpacity
-            style={[styles.shareRow, styles.shareRowInHeader]}
-            onPress={startStory}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel="Share a trip story"
-          >
-            <Feather name="plus-circle" size={20} color={COLORS.accentDeep} />
-            <Text style={styles.shareRowText}>Share a trip story</Text>
-            <Feather name="chevron-right" size={18} color={COLORS.textMuted} />
-          </TouchableOpacity>
-        </Animated.View>
       </ScreenHeader>
 
       {/* Long-press preview (reads the live item so likes stay in sync). */}
@@ -403,64 +469,79 @@ const styles = StyleSheet.create({
   gap: {
     height: SIZES.spacing_base,
   },
-  sortRow: {
+  searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SIZES.spacing_sm,
     paddingHorizontal: SIZES.spacing_lg,
   },
-  sortSwitch: {
-    flex: 1,
-  },
   plusButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: COLORS.accentDeep,
   },
+  // The menu icon, as on Home (no circle); 40px so it's easy to tap.
+  moreButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
 
-  shareRow: {
+  searchWrap: {
+    flex: 1,
+  },
+  // The search pill, as on Home: white, a light outline and a soft lift.
+  search: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SIZES.spacing_sm,
     height: 48,
     paddingHorizontal: SIZES.spacing_base,
-    marginBottom: SIZES.spacing_md,
-    // Fully rounded pill with a soft warm tint.
-    borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDF1EE',
-    borderWidth: 1,
-    borderColor: '#F9D6CC',
-  },
-  // In the header: inset like the sort switch, a little gap above.
-  shareRowInHeader: {
-    marginTop: SIZES.spacing_md,
-    marginBottom: 0,
-    marginHorizontal: SIZES.spacing_lg,
-  },
-  shareRowText: {
-    flex: 1,
-    fontSize: SIZES.base,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SIZES.spacing_sm,
-    height: 46,
-    paddingHorizontal: SIZES.spacing_base,
     borderRadius: SIZES.radius_full,
     backgroundColor: COLORS.white,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
-    marginBottom: SIZES.spacing_base, // space before the first story
+    borderColor: COLORS.border,
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.07,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  // The field, with the rolling hint stacked behind it.
+  searchField: {
+    flex: 1,
+    alignSelf: 'stretch',
+    justifyContent: 'center',
+  },
+  searchHintClip: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    overflow: 'hidden',
+  },
+  searchHintSlot: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    justifyContent: 'center',
+  },
+  searchHint: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
   searchInput: {
     flex: 1,
+    paddingVertical: 0, // Android's default padding would push the text off-centre
     fontSize: SIZES.md,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,

@@ -139,9 +139,9 @@ export function draftSummary(d) {
   const trip = d?.trip;
   const tripPlaceId = trip?.primaryPlaceId || (Array.isArray(trip?.placeIds) ? trip.placeIds[0] : null);
   const coverUri = first?.thumbUri || first?.uri
-    || placePhotoUrl(d?.where?.placeId, 300)
-    || placePhotoUrl(tripPlaceId, 300)
-    || normalizePhotoUrl(trip?.coverPhotoUrl, 300)
+    || placePhotoUrl(d?.where?.placeId)
+    || placePhotoUrl(tripPlaceId)
+    || normalizePhotoUrl(trip?.coverPhotoUrl)
     || null;
   // How far along it is: where, photos, title, your experience.
   const parts = [!!d?.destination, !!d?.photos?.length, !!d?.title?.trim(), !!d?.story?.trim()];

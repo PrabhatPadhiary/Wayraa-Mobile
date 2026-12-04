@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  Pressable,
   StatusBar,
   ScrollView,
   Animated,
@@ -15,7 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useBottomBar } from '../context/BottomBarContext';
-import { Image } from 'expo-image';
+import Image from '../components/PlaceImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import { Ionicons, Feather } from '@expo/vector-icons';
@@ -34,6 +35,8 @@ import {
   AuthRequiredError,
   peekFavourites,
 } from '../services';
+import GoogleMapsLogo from '../components/GoogleMapsLogo';
+import PhotoCredit from '../components/PhotoCredit';
 import { buildTripPlaceDto, toTripCategory, createTripParamsForPlace } from '../utils/tripPlaces';
 import useTripPicks from '../hooks/useTripPicks';
 import { areaFromAddress as areaOf, formatCentreDistance } from '../utils/address';
@@ -47,9 +50,7 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const HERO_HEIGHT = Math.round(SCREEN_HEIGHT * 0.5);
 // Same canvas as the trip page, so the two read as one app.
 const SHEET_BG = COLORS.backgroundWarm; // alpine frost (60%)
-const GRID_PHOTOS = 6;
-// The swipeable photos at the top show the first few; the Photos grid and
-// the full-screen viewer have the rest (Google gives up to 10).
+// The swipeable photos at the top; tap one for full screen.
 const HERO_PHOTOS = 5;
 
 /** Readable category from the page it was opened from ("food" -> "Food"). */
@@ -111,7 +112,7 @@ function SectionTitle({ icon, tint, color, title, right }) {
  *    small pills under it.
  *  - Stories from Wayraa travellers (our own), then Good to know (address,
  *    today's hours with the week on tap, phone, website, a small map),
- *    a photo grid (tap for full screen) and Google reviews.
+ *    and Google reviews. Tap the photo at the top for full screen.
  */
 export default function PlaceDetailScreen({ navigation, route }) {
   // The bottom bar slides away while scrolling down, back on scroll up.
@@ -152,9 +153,11 @@ export default function PlaceDetailScreen({ navigation, route }) {
     ? { lat: details.geometry.latitude, lng: details.geometry.longitude }
     : null;
   const displayPhotos = (() => {
-    const apiPhotos = (details?.photos || []).map((p) => p.url).filter(Boolean);
-    if (apiPhotos.length > 0) return apiPhotos;
-    return routePhotoUrl ? [routePhotoUrl] : [];
+    const more = (details?.photos || []).slice(1).map((p) => p.url).filter(Boolean);
+    // The photo on the card you opened is this place's first one: both links
+    // share its download, so it isn't paid for again.
+    const first = details?.photoUrl || routePhotoUrl;
+    return first ? [first, ...more] : more;
   })();
   const heroPhoto = displayPhotos[0] || null;
   // With the city known, the shared helper also handles "A - B - Dubai" addresses.
@@ -195,10 +198,6 @@ export default function PlaceDetailScreen({ navigation, route }) {
         const res = await addFavourite({
           placeId,
           placeName: displayName,
-          vicinity: displayAddress,
-          rating: displayRating,
-          userRatingsTotal: displayReviewCount,
-          photoUrl: heroPhoto,
           category: category ?? null,
         });
         if (!res.success) setIsFaved(wasFaved);
@@ -209,7 +208,7 @@ export default function PlaceDetailScreen({ navigation, route }) {
     } finally {
       setFavPending(false);
     }
-  }, [favPending, isFaved, placeId, displayName, displayAddress, displayRating, displayReviewCount, heroPhoto, category, navigation]);
+  }, [favPending, isFaved, placeId, displayName, category, navigation]);
 
   // ── Add to trip ──────────────────────────────────────────────────────────
   const [tripSheetOpen, setTripSheetOpen] = useState(false);
@@ -258,10 +257,6 @@ export default function PlaceDetailScreen({ navigation, route }) {
       return buildTripPlaceDto({
         placeId,
         name: displayName,
-        vicinity: displayAddress,
-        rating: displayRating,
-        userRatingsTotal: displayReviewCount,
-        photos: details?.photos,
         geometry: details?.geometry,
       }, cat);
     });
@@ -306,6 +301,16 @@ export default function PlaceDetailScreen({ navigation, route }) {
   // Reviews pager: its width (one review per page) and the page shown.
   const [reviewWidth, setReviewWidth] = useState(0);
   const [reviewPage, setReviewPage] = useState(0);
+  // Reviews opened in full ("Read more"), by index.
+  const [openReviews, setOpenReviews] = useState(() => new Set());
+  const toggleReview = (i) => setOpenReviews((prev) => {
+    const next = new Set(prev);
+    if (next.has(i)) next.delete(i); else next.add(i);
+    return next;
+  });
+  // Roughly how many characters fit in a closed review (6 lines at its
+  // width): longer ones get "Read more".
+  const reviewFits = Math.floor(((reviewWidth || REVIEW_WIDTH) - SIZES.spacing_md * 2) / 6.8) * REVIEW_LINES;
 
   // Hero photos loop: swiping past the last comes back to the first (and back
   // from the first to the last). The pager holds [last, ...photos, first];
@@ -319,11 +324,18 @@ export default function PlaceDetailScreen({ navigation, route }) {
   const heroSlides = heroLoops
     ? [[heroPhotos[heroCount - 1], heroCount - 1], ...heroPhotos.map((u, i) => [u, i]), [heroPhotos[0], 0]]
     : heroPhotos.map((u, i) => [u, i]);
-  // Only the photo on screen and its neighbours are loaded (each is a paid
-  // Google request); the others load as you swipe to them.
-  const heroNear = (i) => {
-    const d = Math.abs(i - heroPage);
-    return d <= 1 || d === heroCount - 1;
+  // Each photo is a paid Google request, so only the first loads with the
+  // page. Another loads the moment a swipe starts to bring it in.
+  const [seenPhotos, setSeenPhotos] = useState(() => new Set());
+  const heroSwiped = useRef(false);
+  const heroShown = (url, real) => real === 0 || seenPhotos.has(url);
+  const showSlidesAt = (x) => {
+    // Until you swipe, the pager is only being put on its first photo.
+    if (!heroSwiped.current) return;
+    const page = x / SCREEN_WIDTH;
+    // A hair of movement isn't a swipe.
+    const urls = [Math.floor(page + 0.02), Math.ceil(page - 0.02)].map((i) => heroSlides[i]?.[0]).filter(Boolean);
+    if (urls.some((u) => !seenPhotos.has(u))) setSeenPhotos((prev) => new Set([...prev, ...urls]));
   };
   const onHeroScrollEnd = (e) => {
     const page = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
@@ -344,6 +356,7 @@ export default function PlaceDetailScreen({ navigation, route }) {
   // While swiping: the dot follows each photo as it passes (the loop's extra
   // copies at either end count as the photo they show).
   const onHeroScroll = (e) => {
+    showSlidesAt(e.nativeEvent.contentOffset.x);
     const page = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
     if (!heroLoops) { setHeroPage(page); return; }
     setHeroPage((((page - 1) % heroCount) + heroCount) % heroCount);
@@ -405,13 +418,33 @@ export default function PlaceDetailScreen({ navigation, route }) {
     if (displayWebsite) openOffer(displayWebsite);
     else handleCall();
   };
+  const mapsLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(displayName)}&query_place_id=${encodeURIComponent(placeId)}`;
+  const openOnGoogleMaps = () => Linking.openURL(details?.googleMapsUrl || mapsLink).catch(() => {});
   const handleShare = () => {
-    const link = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(displayName)}&query_place_id=${encodeURIComponent(placeId)}`;
+    const link = mapsLink;
     Share.share(
       { message: `${displayName}${displayAddress ? `, ${displayAddress}` : ''}\n${link}`, url: link },
       { subject: displayName }
     ).catch(() => {});
   };
+
+  // Google's logo under its information, with the way to the place on Google Maps.
+  const googleRow = (label) => (
+    <View style={styles.googleRow}>
+      <GoogleMapsLogo style={styles.googleLogo} />
+      <TouchableOpacity
+        style={styles.googleLink}
+        onPress={openOnGoogleMaps}
+        activeOpacity={0.7}
+        hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+        accessibilityRole="link"
+        accessibilityLabel={`${label} on Google Maps`}
+      >
+        <Text style={styles.googleLinkText}>{label}</Text>
+        <Feather name="external-link" size={14} color={COLORS.accentDeep} />
+      </TouchableOpacity>
+    </View>
+  );
 
   const roundButton = (icon, onPress, label, active = false, ref = undefined) => (
     <TouchableOpacity
@@ -484,15 +517,24 @@ export default function PlaceDetailScreen({ navigation, route }) {
                   heroRef.current?.scrollTo({ x: SCREEN_WIDTH, animated: false });
                 }
               }}
+              onScrollBeginDrag={() => { heroSwiped.current = true; }}
               onMomentumScrollEnd={onHeroScrollEnd}
               scrollEventThrottle={16}
               onScroll={onHeroScroll}
               accessibilityLabel={`Photos of ${displayName}, ${heroPage + 1} of ${heroCount}`}
             >
               {heroSlides.map(([url, real], i) => (
-                heroNear(real)
-                  ? <Image key={i} source={{ uri: url }} style={styles.heroImage} contentFit="cover" transition={200} />
-                  : <View key={i} style={[styles.heroImage, styles.heroImagePending]} />
+                <Pressable
+                  key={i}
+                  style={[styles.heroImage, styles.heroImagePending]}
+                  onPress={() => setViewerIndex(real)}
+                  accessibilityRole="imagebutton"
+                  accessibilityLabel={`Photo ${real + 1} of ${heroCount}, open full screen`}
+                >
+                  {heroShown(url, real) && (
+                    <Image source={{ uri: url }} style={styles.heroImage} contentFit="cover" transition={200} />
+                  )}
+                </Pressable>
               ))}
             </ScrollView>
           ) : (
@@ -546,13 +588,16 @@ export default function PlaceDetailScreen({ navigation, route }) {
                 </View>
               )}
             </View>
-            {heroCount > 1 && (
-              <View style={styles.heroDots} pointerEvents="none">
-                {heroPhotos.map((_, i) => (
-                  <View key={i} style={[styles.heroDot, i === heroPage && styles.heroDotOn]} />
-                ))}
-              </View>
-            )}
+            <View style={styles.heroBottomRow} pointerEvents="box-none">
+              {heroCount > 1 && (
+                <View style={styles.heroDots} pointerEvents="none">
+                  {heroPhotos.map((_, i) => (
+                    <View key={i} style={[styles.heroDot, i === heroPage && styles.heroDotOn]} />
+                  ))}
+                </View>
+              )}
+              <PhotoCredit uri={heroPhotos[heroPage]} style={styles.heroCredit} />
+            </View>
           </View>
         </View>
 
@@ -608,6 +653,7 @@ export default function PlaceDetailScreen({ navigation, route }) {
                 </Text>
               </TouchableOpacity>
             )}
+            {googleRow('See this place')}
           </View>
 
           {/* Stories from Wayraa travellers: ours, so it comes first. */}
@@ -727,42 +773,6 @@ export default function PlaceDetailScreen({ navigation, route }) {
             )}
           </View>
 
-          {/* Photos: a grid, tap for full screen */}
-          {displayPhotos.length > 1 && (
-            <View style={styles.card}>
-              <SectionTitle
-                icon="image"
-                tint="#E8F5EE"
-                color="#327956"
-                title="Photos"
-                right={<Text style={styles.sectionCount}>{displayPhotos.length}</Text>}
-              />
-              <View style={styles.photoGrid}>
-                {displayPhotos.slice(0, GRID_PHOTOS).map((url, i) => {
-                  const extra = displayPhotos.length - GRID_PHOTOS;
-                  const showMore = i === GRID_PHOTOS - 1 && extra > 0;
-                  return (
-                    <TouchableOpacity
-                      key={i}
-                      style={styles.photoCell}
-                      onPress={() => setViewerIndex(i)}
-                      activeOpacity={0.85}
-                      accessibilityRole="imagebutton"
-                      accessibilityLabel={`Photo ${i + 1} of ${displayPhotos.length}`}
-                    >
-                      <Image source={{ uri: url }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
-                      {showMore && (
-                        <View style={styles.photoMore}>
-                          <Text style={styles.photoMoreText}>+{extra}</Text>
-                        </View>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </View>
-          )}
-
           {/* Google reviews */}
           {displayReviews.length > 0 && (
             <View style={styles.card} onLayout={(e) => { reviewsY.current = e.nativeEvent.layout.y; }}>
@@ -790,9 +800,17 @@ export default function PlaceDetailScreen({ navigation, route }) {
               >
                 {displayReviews.map((review, i) => (
                   <View key={i} style={[styles.review, { width: reviewWidth || REVIEW_WIDTH }]}>
-                    <View style={styles.reviewHead}>
+                    {/* The reviewer, opening their page on Google Maps. */}
+                    <TouchableOpacity
+                      style={styles.reviewHead}
+                      onPress={() => Linking.openURL(review.authorUrl).catch(() => {})}
+                      disabled={!review.authorUrl}
+                      activeOpacity={0.7}
+                      accessibilityRole={review.authorUrl ? 'link' : undefined}
+                      accessibilityLabel={`${review.authorName}, rated ${review.rating}, ${review.relativeTimeDescription || ''}`}
+                    >
                       {review.profilePhotoUrl ? (
-                        <Image source={{ uri: review.profilePhotoUrl }} style={styles.reviewAvatar} />
+                        <Image source={{ uri: review.profilePhotoUrl }} style={styles.reviewAvatar} cachePolicy="memory" />
                       ) : (
                         <View style={[styles.reviewAvatar, styles.reviewAvatarFallback]}>
                           <Text style={styles.reviewAvatarText}>{(review.authorName?.[0] || '?').toUpperCase()}</Text>
@@ -803,8 +821,19 @@ export default function PlaceDetailScreen({ navigation, route }) {
                         <Text style={styles.reviewTime}>{review.relativeTimeDescription}</Text>
                       </View>
                       <RatingRow rating={review.rating} />
-                    </View>
-                    <Text style={styles.reviewText} numberOfLines={6}>{review.text}</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.reviewText} numberOfLines={openReviews.has(i) ? undefined : REVIEW_LINES}>{review.text}</Text>
+                    {(review.text || '').length > reviewFits && (
+                      <TouchableOpacity
+                        onPress={() => toggleReview(i)}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        style={styles.reviewMore}
+                        accessibilityRole="button"
+                        accessibilityLabel={openReviews.has(i) ? 'Show less of this review' : 'Read the full review'}
+                      >
+                        <Text style={styles.reviewMoreText}>{openReviews.has(i) ? 'Show less' : 'Read more'}</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 ))}
               </ScrollView>
@@ -815,6 +844,7 @@ export default function PlaceDetailScreen({ navigation, route }) {
                   ))}
                 </View>
               )}
+              {googleRow('All reviews')}
             </View>
           )}
         </View>
@@ -822,7 +852,8 @@ export default function PlaceDetailScreen({ navigation, route }) {
 
       <PhotoViewer
         visible={viewerIndex !== null}
-        photos={displayPhotos}
+        photos={heroPhotos}
+        lazy
         initialIndex={viewerIndex || 0}
         onClose={() => setViewerIndex(null)}
       />
@@ -846,9 +877,8 @@ export default function PlaceDetailScreen({ navigation, route }) {
 
 // Until the reviews pager is measured: the card's inner width.
 const REVIEW_WIDTH = SCREEN_WIDTH - SIZES.spacing_base * 4 - 2;
-// 3 across: screen minus the sheet's and card's side padding, the card's
-// 1px borders and the two gaps; rounded down so the row never wraps.
-const PHOTO_CELL = Math.floor((SCREEN_WIDTH - SIZES.spacing_base * 4 - 2 - SIZES.spacing_sm * 2) / 3);
+// A review shows this many lines until "Read more".
+const REVIEW_LINES = 6;
 
 const styles = StyleSheet.create({
   container: {
@@ -988,10 +1018,41 @@ const styles = StyleSheet.create({
   heroImagePending: {
     backgroundColor: COLORS.primary,
   },
+  heroBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_base,
+    minHeight: 30, // the photo credit's height: nothing moves when its name arrives
+    marginTop: SIZES.spacing_xs,
+  },
+  heroCredit: {
+    marginLeft: 'auto',
+  },
   heroDots: {
     flexDirection: 'row',
     gap: 5,
-    marginTop: SIZES.spacing_md,
+  },
+  // Google's logo lines up with the card's text; its clear space is on the other sides.
+  googleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: SIZES.spacing_sm,
+  },
+  googleLogo: {
+    marginLeft: 0,
+  },
+  googleLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingTop: 5,
+  },
+  googleLinkText: {
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   heroDot: {
     width: 6,
@@ -1051,12 +1112,6 @@ const styles = StyleSheet.create({
     fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
-    includeFontPadding: false,
-  },
-  sectionCount: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textMuted,
     includeFontPadding: false,
   },
 
@@ -1214,30 +1269,6 @@ const styles = StyleSheet.create({
   },
 
   // Photos
-  photoGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: SIZES.spacing_sm,
-  },
-  photoCell: {
-    width: PHOTO_CELL,
-    height: PHOTO_CELL,
-    borderRadius: SIZES.radius_md,
-    overflow: 'hidden',
-    backgroundColor: COLORS.cardBackground,
-  },
-  photoMore: {
-    ...StyleSheet.absoluteFill,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.45)',
-  },
-  photoMoreText: {
-    fontSize: SIZES.lg,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.white,
-    includeFontPadding: false,
-  },
 
   // Reviews
   reviewDots: {
@@ -1298,6 +1329,16 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+  reviewMore: {
+    alignSelf: 'flex-start',
+    marginTop: SIZES.spacing_xs,
+  },
+  reviewMoreText: {
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentDeep,
     includeFontPadding: false,
   },
   reviewText: {

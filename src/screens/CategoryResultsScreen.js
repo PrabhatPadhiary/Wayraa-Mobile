@@ -12,9 +12,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import { CURATED_DESTINATIONS } from '../constants/curatedDestinations';
 import { ScreenHeader, Skeleton, PlaceTile } from '../components';
+import GoogleMapsLogo from '../components/GoogleMapsLogo';
 import PlaceGridCard from '../components/PlaceGridCard';
 import { getPlacesByTheme, getCurrentLocation, reverseGeocode, isRegionResult } from '../services';
-import { placePhotoUrl } from '../utils/placePhotos';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 
 // Fallback copy per theme if the route doesn't pass a label.
@@ -42,6 +42,11 @@ const FAR_KM = 600;
 // PlaceTile's size, for the loading placeholders.
 const TILE_W = 150;
 const TILE_H = 190;
+const nearItemLayout = (_, index) => ({
+  length: TILE_W,
+  offset: SIZES.spacing_base + index * (TILE_W + SIZES.spacing_md),
+  index,
+});
 
 function distanceText(km) {
   if (km == null) return null;
@@ -55,7 +60,8 @@ function distanceText(km) {
  *
  *  - "Near you": real places of that kind around you, nearest first, with
  *    their distance (a sideways row; hidden for Cities, or without location).
- *  - "Around the world": a curated grid of famous destinations.
+ *  - "Around the world": a curated grid of famous destinations, with free
+ *    pictures of their own (no Google photos).
  *
  * Route params: theme, title.
  */
@@ -133,6 +139,7 @@ export default function CategoryResultsScreen({ route, navigation }) {
     if (!hasNearby) return null;
 
     let body;
+    let credit = null; // Google's logo, under its places
     if (nearState === 'loading') {
       body = (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.nearRow} scrollEnabled={false}>
@@ -162,8 +169,14 @@ export default function CategoryResultsScreen({ route, navigation }) {
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.nearRow}
+          // Each photo is paid for: load them as you swipe, not all at once.
+          initialNumToRender={3}
+          maxToRenderPerBatch={1}
+          windowSize={1.2}
+          getItemLayout={nearItemLayout}
         />
       );
+      credit = <GoogleMapsLogo style={styles.logo} />;
     }
 
     return (
@@ -177,6 +190,7 @@ export default function CategoryResultsScreen({ route, navigation }) {
           </Text>
         </View>
         {body}
+        {credit}
       </View>
     );
   };
@@ -205,11 +219,12 @@ export default function CategoryResultsScreen({ route, navigation }) {
                   <PlaceGridCard
                     key={item.placeId}
                     name={item.name}
-                    photoUrl={placePhotoUrl(item.placeId, 600)}
+                    photoUrl={item.image}
                     subtitle={item.country}
                     accessibilityLabel={`${item.name}${item.country ? `, ${item.country}` : ''}`}
                     onPress={() => openItem(
-                      { ...item, photoUrl: placePhotoUrl(item.placeId, 800) },
+                      // A picture shipped with the app isn't a link to pass on.
+                      { ...item, photoUrl: typeof item.image === 'string' ? item.image : undefined },
                       { isArea: item.kind !== 'place' },
                     )}
                   />
@@ -283,6 +298,9 @@ const styles = StyleSheet.create({
   },
 
   // Near you (sideways row)
+  logo: {
+    marginLeft: SIZES.spacing_base,
+  },
   nearRow: {
     paddingHorizontal: SIZES.spacing_base,
     gap: SIZES.spacing_md,

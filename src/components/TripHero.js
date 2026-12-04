@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
-import { Image } from 'expo-image';
+import Image from './PlaceImage';
+import PhotoCredit from './PhotoCredit';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, SIZES } from '../constants';
@@ -13,11 +14,11 @@ import { fallbackGradientFor } from './PlaceTile';
  * A stop without a usable photo gets a color gradient from its name.
  */
 
-/** One page: the photo, or a name-based gradient when there's none. */
-function HeroPage({ photo, width, height }) {
+/** One page: the photo, or a name-based gradient when there's none (or it isn't loaded yet). */
+function HeroPage({ photo, width, height, load }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [photo.uri]);
-  const showImage = !!photo.uri && !failed;
+  const showImage = load && !!photo.uri && !failed;
   return showImage ? (
     <Image
       source={{ uri: photo.uri }}
@@ -50,6 +51,16 @@ export default function TripHero({ title, countdown, photos, height, bottomInset
   const [page, setPage] = useState(0);
   const multi = photos.length > 1;
 
+  // Each photo is a paid Google request: the first stop's loads with the page,
+  // another the moment a swipe starts to bring it in.
+  const [seen, setSeen] = useState(() => new Set());
+  const onScroll = (e) => {
+    const at = e.nativeEvent.contentOffset.x / width;
+    setPage(Math.round(at));
+    const keys = [Math.floor(at + 0.02), Math.ceil(at - 0.02)].map((i) => photos[i]?.key).filter(Boolean);
+    if (keys.some((k) => !seen.has(k))) setSeen((prev) => new Set([...prev, ...keys]));
+  };
+
   const pillText = countdown
     ? [`${countdown.value}${countdown.label ? ` ${countdown.label}` : ''}`, countdown.sub]
         .filter(Boolean)
@@ -65,12 +76,12 @@ export default function TripHero({ title, countdown, photos, height, bottomInset
         showsHorizontalScrollIndicator={false}
         // The dot follows each photo as it passes, even mid-swipe.
         scrollEventThrottle={16}
-        onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
-        onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
+        onScroll={onScroll}
+        onMomentumScrollEnd={onScroll}
         accessibilityLabel={multi ? `Photos of each stop, ${page + 1} of ${photos.length}` : undefined}
       >
-        {photos.map((p) => (
-          <HeroPage key={p.key} photo={p} width={width} height={height} />
+        {photos.map((p, i) => (
+          <HeroPage key={p.key} photo={p} width={width} height={height} load={i === 0 || seen.has(p.key)} />
         ))}
       </ScrollView>
 
@@ -84,7 +95,9 @@ export default function TripHero({ title, countdown, photos, height, bottomInset
         pointerEvents="none"
       />
 
-      <View pointerEvents="none" style={[styles.titleBlock, { bottom: bottomInset + SIZES.spacing_base }]}>
+      {/* Only the photo credit takes taps here; the rest lets swipes reach the photos. */}
+      <View pointerEvents="box-none" style={[styles.titleBlock, { bottom: bottomInset + SIZES.spacing_base }]}>
+        <View pointerEvents="none">
         {multi && (
           <Text style={styles.stopCaption} numberOfLines={1}>
             Stop {page + 1} of {photos.length} · {photos[page]?.name}
@@ -116,13 +129,18 @@ export default function TripHero({ title, countdown, photos, height, bottomInset
           </View>
         )}
 
-        {multi && (
-          <View style={styles.dots}>
-            {photos.map((p, i) => (
-              <View key={p.key} style={[styles.dot, i === page && styles.dotActive]} />
-            ))}
-          </View>
-        )}
+        </View>
+
+        <View style={styles.bottomRow} pointerEvents="box-none">
+          {multi && (
+            <View style={styles.dots} pointerEvents="none">
+              {photos.map((p, i) => (
+                <View key={p.key} style={[styles.dot, i === page && styles.dotActive]} />
+              ))}
+            </View>
+          )}
+          <PhotoCredit uri={photos[page]?.uri} style={styles.credit} />
+        </View>
       </View>
 
       {children}
@@ -207,7 +225,16 @@ const styles = StyleSheet.create({
   dots: {
     flexDirection: 'row',
     gap: 5,
-    marginTop: SIZES.spacing_md,
+  },
+  bottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_base,
+    minHeight: 30, // the photo credit's height: nothing moves when its name arrives
+    marginTop: SIZES.spacing_xs,
+  },
+  credit: {
+    marginLeft: 'auto',
   },
   dot: {
     width: 6,

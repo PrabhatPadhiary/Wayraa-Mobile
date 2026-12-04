@@ -23,7 +23,8 @@ function failureText(e, fallback) {
 /**
  * Your stories: everything you've posted, including ones hidden from
  * Community ("Hidden" on the photo), with the same ⋯ menu as in the feed
- * (edit, hide / show, share, delete). Opened from Profile. Drafts (stories
+ * (edit, hide / show, share, delete). Opened from Profile and the Community
+ * ⋯ menu. Drafts (stories
  * started but not shared, kept on the phone) show on top: tap to carry on.
  */
 export default function MyStoriesScreen({ navigation }) {

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { Image } from 'expo-image';
+import Image from './PlaceImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { fallbackGradientFor } from './PlaceTile';
 import { Feather } from '@expo/vector-icons';

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
+import { GoogleMapsText } from './GoogleMapsLogo';
 import { searchAnyPlace, isRegionResult, journalCategoryFor } from '../services';
 
 const CATEGORY_ICONS = { food: 'coffee', stay: 'home', attraction: 'camera', other: 'map-pin' };
@@ -116,6 +117,7 @@ export default function PlaceSearchField({
               </View>
             </TouchableOpacity>
           ))}
+          <GoogleMapsText />
         </View>
       )}
     </View>
