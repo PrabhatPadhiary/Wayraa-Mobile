@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import Reanimated, { FadeIn, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, interpolateColor, runOnJS } from 'react-native-reanimated';
+import Reanimated, { FadeIn, FadeInDown, FadeOutDown, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, useAnimatedRef, useDerivedValue, interpolateColor, runOnJS, runOnUI, scrollTo, withTiming, Easing as REasing } from 'react-native-reanimated';
 import { COLORS, SIZES, PALETTE } from '../constants';
 import useFloatingBarBottom from '../hooks/useFloatingBarBottom';
 import { ArrivalGlow, useLiveArrivals } from './Motion';
@@ -69,7 +69,7 @@ import { ItinerarySkeleton } from './skeletons';
 import ScreenHeader from './ScreenHeader';
 import { useOnReconnect } from '../hooks/useNetwork';
 
-const TOAST_MS = 4000;
+const TOAST_MS = 3500;
 const SLOT_LABEL = Object.fromEntries(DAY_SLOTS.map((s) => [s.key, s.label]));
 const SLOT_KEYS = DAY_SLOTS.map((s) => s.key);
 // The parts of the day the card shows (Anytime only shows in the plan).
@@ -92,7 +92,7 @@ const MAX_TICKS = 5;
  * the dimmer, so the row seems to curve away round a drum. Only numbers in
  * the worklet.
  */
-function useDialStyles(index, x, half, target) {
+function useDialStyles(index, x, half, target, sel, live) {
   const box = useAnimatedStyle(() => {
     const a = Math.min(1, Math.abs(index * DAY_PILL_STEP - x.value) / Math.max(1, half));
     return {
@@ -101,24 +101,41 @@ function useDialStyles(index, x, half, target) {
       transform: [{ scale: 1 - a * 0.08 }],
     };
   });
-  // Near the marker: the page's top turns orange, its date too.
-  const near = () => {
-    'worklet';
-    return Math.min(1, Math.abs(index * DAY_PILL_STEP - x.value) / DAY_PILL_STEP);
-  };
-  const text = useAnimatedStyle(() => ({ color: interpolateColor(near(), [0, 0.6], [DIAL_ON, DIAL_OFF]) }));
+  // How far from the orange spot (0 = on it, 1 = a date or more away).
+  // Spun by hand: wherever the dial is. Otherwise: the chosen day (so a
+  // tapped date lights up whatever the scroll reports). Read straight from
+  // the shared values here, so it updates when any of them changes.
+  const near = useDerivedValue(() => {
+    const at = live.value ? x.value : sel.value;
+    return Math.min(1, Math.abs(index * DAY_PILL_STEP - at) / DAY_PILL_STEP);
+  });
+  const text = useAnimatedStyle(() => ({ color: interpolateColor(near.value, [0, 0.6], [DIAL_ON, DIAL_OFF]) }));
   // The tile under the marker lifts a touch: a soft orange wash and edge.
   // (A stop dragged over it: orange edge, whatever its place.)
   const tile = useAnimatedStyle(() => ({
-    backgroundColor: target ? DIAL_ON_BG : interpolateColor(near(), [0, 0.6], [DIAL_ON_BG, DIAL_OFF_BG]),
-    borderColor: target ? DIAL_TARGET : interpolateColor(near(), [0, 0.6], [DIAL_ON_EDGE, DIAL_OFF_BG]),
-  }), [target]);
+    backgroundColor: target ? DIAL_ON_BG : interpolateColor(near.value, [0, 0.6], [DIAL_ON_BG, DIAL_OFF_BG]),
+    borderColor: target ? DIAL_TARGET : interpolateColor(near.value, [0, 0.6], [DIAL_ON_EDGE, DIAL_OFF_BG]),
+  }));
   return { box, text, tile };
 }
 
+/**
+ * Where a dragged stop will land: an orange line with a dot, drawn in the gap
+ * (it takes no room, so nothing under the finger moves).
+ */
+function DropLine({ end = false }) {
+  return (
+    <View style={styles.dropLine} pointerEvents="none">
+      <View style={[styles.dropLineBar, end ? styles.dropLineEnd : styles.dropLineStart]}>
+        <View style={styles.dropLineDot} />
+      </View>
+    </View>
+  );
+}
+
 /** A date: a soft tile with the weekday, the date and ticks for stops. */
-function DialDate({ index, x, half, weekday, date, ticks, active, target }) {
-  const { box, text, tile } = useDialStyles(index, x, half, target);
+function DialDate({ index, x, sel, live, half, weekday, date, ticks, active, target }) {
+  const { box, text, tile } = useDialStyles(index, x, half, target, sel, live);
   return (
     <Reanimated.View style={[styles.dialDate, tile, target && styles.dialDateTarget, box]}>
       <Reanimated.Text style={[styles.dialWeek, text]} numberOfLines={1}>{weekday}</Reanimated.Text>
@@ -132,10 +149,8 @@ function DialDate({ index, x, half, weekday, date, ticks, active, target }) {
     </Reanimated.View>
   );
 }
-// How long a hover stays put after it changes, while the list settles around
-// the gap that opened (stops the gap jumping back and forth).
-const HOVER_SETTLE_MS = 120;
-const BIN_HEIGHT = 52;
+// The bin's touch area while dragging (the circle inside is 52).
+const BIN_HEIGHT = 72;
 // Parts of the day, sunrise to night in the app's own colours: warm orange
 // shades for the day, slate for the evening.
 const SLOT_LOOK = {
@@ -249,14 +264,16 @@ export default function ItineraryTab({
 
   const [drag, setDrag] = useState(null); // { kind: 'item', item, title, bar, icon }
   const [hover, setHover] = useState(null); // { key, after? }
-  const dayStripRef = useRef(null);
+  const dayStripRef = useAnimatedRef();
   const toastTimer = useRef(null);
   const zones = useRef(createZones()).current;
   const ghost = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  // Where the finger is on the lifted card: the card stays put under the
+  // finger when it lifts, and only moves as the finger does.
+  const ghostGrab = useRef(new Animated.ValueXY({ x: 130, y: 36 })).current;
+  const [ghostW, setGhostW] = useState(260);
   const hoverRef = useRef(null);
   const dragRef = useRef(null);
-  const settleUntil = useRef(0);
-  const settleTimer = useRef(null);
   const autoScroll = useRef({ timer: null, dir: 0, x: 0, y: 0 });
   // When the last drag ended: the release after a long press must not also
   // count as a tap (opening the stop).
@@ -367,19 +384,36 @@ export default function ItineraryTab({
   const wheelPlaced = useRef(false);
   const wheelIdx = useSharedValue(-1);
   const dialClick = useCallback(() => { Haptics.selectionAsync().catch(() => {}); }, []);
-  // A click each time a date passes the marker (not while it's being placed).
-  const onWheelScroll = useAnimatedScrollHandler((e) => {
-    wheelX.value = e.contentOffset.x;
-    const idx = Math.round(e.contentOffset.x / DAY_PILL_STEP);
-    if (idx !== wheelIdx.value) {
-      if (wheelIdx.value >= 0 && e.contentOffset.x > -1) runOnJS(dialClick)();
-      wheelIdx.value = idx;
-    }
+  // The orange follows the chosen day (`wheelSel`, in px along the dial),
+  // and the dial's scroll only while a finger spins it (`wheelLive`).
+  const wheelSel = useSharedValue(0);
+  const wheelLive = useSharedValue(false);
+  // A click each time a date passes the marker.
+  const onWheelScroll = useAnimatedScrollHandler({
+    onBeginDrag: () => { wheelLive.value = true; },
+    onScroll: (e) => {
+      wheelX.value = e.contentOffset.x;
+      const idx = Math.round(e.contentOffset.x / DAY_PILL_STEP);
+      if (idx !== wheelIdx.value) {
+        if (wheelIdx.value >= 0 && e.contentOffset.x > -1) runOnJS(dialClick)();
+        wheelIdx.value = idx;
+      }
+    },
   });
   useEffect(() => {
     const idx = days.findIndex((d) => d.day === selectedDay);
     if (idx < 0 || !wheelW) return;
-    dayStripRef.current?.scrollTo({ x: idx * DAY_PILL_STEP, animated: wheelPlaced.current });
+    const to = idx * DAY_PILL_STEP;
+    const animated = wheelPlaced.current;
+    // Spun to it by hand: the orange is already there. Tapped (or opened on
+    // it): the orange moves over to it as the dial turns.
+    if (wheelLive.value || !animated) wheelSel.value = to;
+    else wheelSel.value = withTiming(to, { duration: 280, easing: REasing.out(REasing.cubic) });
+    wheelLive.value = false;
+    runOnUI((tx, anim) => {
+      'worklet';
+      scrollTo(dayStripRef, tx, 0, anim);
+    })(to, animated);
     wheelPlaced.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [days.length, selectedDay, wheelW]);
@@ -389,6 +423,11 @@ export default function ItineraryTab({
     const idx = Math.round(e.nativeEvent.contentOffset.x / DAY_PILL_STEP);
     const d = days[Math.max(0, Math.min(days.length - 1, idx))];
     if (d && d.day !== selectedDay) setSelectedDay(d.day);
+    else if (d) {
+      // Back on the same day: hand the orange back to the chosen day.
+      wheelSel.value = days.indexOf(d) * DAY_PILL_STEP;
+      wheelLive.value = false;
+    }
   };
 
   useEffect(() => () => {
@@ -732,6 +771,16 @@ export default function ItineraryTab({
     clearTimeout(toastTimer.current);
     setToast(null);
     ghost.setValue({ x, y });
+    // Lift the card where it is: until it's measured (a frame), keep the
+    // finger at the card's usual spot.
+    ghostGrab.setValue({ x: 130, y: 36 });
+    if (payload?.item) {
+      zones.measure(`item:${payload.item.id}`, (r) => {
+        if (!r) return;
+        ghostGrab.setValue({ x: x - r.x, y: y - r.y });
+        setGhostW(r.w);
+      });
+    }
     hoverRef.current = null;
     setHover(null);
     dragRef.current = payload;
@@ -751,28 +800,39 @@ export default function ItineraryTab({
   const applyHover = (hit) => {
     hoverRef.current = hit;
     setHover(hit);
-    if (hit) Haptics.selectionAsync().catch(() => {});
+    if (hit && !hit.same) Haptics.selectionAsync().catch(() => {});
+  };
+
+  /**
+   * Where a drop at (x, y) would land. Over a date or the bin: that. Over the
+   * plan: a part of the day and the place in it (between the two stops whose
+   * middles the finger is between). Nothing in the plan moves while dragging,
+   * so the positions measured at the start stay right.
+   */
+  const dropAt = (x, y) => {
+    const hit = zones.hit(x, y);
+    if (!hit) return null;
+    if (hit.key.startsWith('dock') || hit.key.startsWith('day:')) return { key: hit.key };
+    const moving = dragRef.current?.item;
+    const slot = hit.key.startsWith('slot:')
+      ? hit.key.slice(5)
+      : slotOf(items.find((i) => `item:${i.id}` === hit.key) || {});
+    const all = daySlots[slot] || [];
+    const list = all.filter((i) => i.id !== moving?.id);
+    const index = list.filter((i) => {
+      const r = zones.rect(`item:${i.id}`);
+      return r && y > r.y + r.h / 2;
+    }).length;
+    // Right where it already is: nothing to show (it wouldn't move).
+    const same = !!moving && slotOf(moving) === slot && isoToDay(moving.scheduledDate) === current?.day
+      && all.findIndex((i) => i.id === moving.id) === index;
+    return { key: `slot:${slot}`, index, same };
   };
 
   const updateHover = (x, y) => {
-    // On the gap itself: it stays where it is.
-    const gap = zones.rect('placeholder');
-    if (gap && x >= gap.x && x <= gap.x + gap.w && y >= gap.y - 4 && y <= gap.y + gap.h + 4) return;
-    let hit = zones.hit(x, y);
-    // Over the card being dragged: no gap (it would land where it is).
-    if (hit?.key === `item:${dragRef.current?.item?.id}`) hit = null;
+    const hit = dropAt(x, y);
     const prev = hoverRef.current;
-    if (hit?.key === prev?.key && hit?.after === prev?.after) return;
-    // Let the list settle around a new gap before moving it again.
-    const now = Date.now();
-    if (now < settleUntil.current) {
-      clearTimeout(settleTimer.current);
-      settleTimer.current = setTimeout(() => {
-        if (dragRef.current) updateHover(autoScroll.current.x, autoScroll.current.y);
-      }, settleUntil.current - now + 16);
-      return;
-    }
-    settleUntil.current = now + HOVER_SETTLE_MS;
+    if (hit?.key === prev?.key && hit?.index === prev?.index && hit?.same === prev?.same) return;
     applyHover(hit);
   };
 
@@ -815,10 +875,8 @@ export default function ItineraryTab({
     dragRef.current = null;
     dragEndedAt.current = Date.now();
     stopAutoScroll();
-    clearTimeout(settleTimer.current);
-    settleUntil.current = 0;
-    // Where it lands is what was shown (the gap / the highlighted target).
-    const hit = canceled ? null : (hoverRef.current || null);
+    // Where it lands is what was shown (the line / the highlighted target).
+    const hit = canceled || hoverRef.current?.same ? null : (hoverRef.current || null);
     setDrag(null);
     setHover(null);
     hoverRef.current = null;
@@ -848,10 +906,13 @@ export default function ItineraryTab({
       const list = slotList(current.day, slot).filter((i) => i.id !== moving.id);
       const index = list.findIndex((i) => i.id === target.id) + (hit.after ? 1 : 0);
       moveItem(moving.id, { day: current.day, slot, index },
-        { toastText: slotOf(moving) === slot ? 'Reordered' : undefined });
+        { quiet: slotOf(moving) === slot });
       return;
     }
-    if (kind === 'slot') moveItem(moving.id, { day: current.day, slot: value });
+    if (kind === 'slot') {
+      moveItem(moving.id, { day: current.day, slot: value, index: hit.index ?? null },
+        { quiet: slotOf(moving) === value && isoToDay(moving.scheduledDate) === current.day });
+    }
   };
 
   const dragHandlers = { onStart: startDrag, onMove: moveDrag, onEnd: endDrag };
@@ -880,15 +941,20 @@ export default function ItineraryTab({
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         {drag && (
           <>
-            <View
-              ref={zones.register('dock-bin')}
-              onLayout={() => zones.measure('dock-bin')}
-              collapsable={false}
-              pointerEvents="none"
-              style={[styles.dockBin, { bottom: TAB_BAR_SPACE }, hover?.key === 'dock-bin' && styles.dockBinOn]}
-            >
-              <Ionicons name="trash-outline" size={20} color={hover?.key === 'dock-bin' ? COLORS.white : COLORS.error} />
-              <Text style={[styles.dockBinText, hover?.key === 'dock-bin' && styles.dockTextOn]}>Drop here to remove</Text>
+            {/* A small bin: drop a stop on it to remove it. (The target is a
+                bit bigger than the circle, so it's easy to hit.) */}
+            <View style={[styles.binRow, { bottom: TAB_BAR_SPACE }]} pointerEvents="none">
+              <View
+                ref={zones.register('dock-bin')}
+                onLayout={() => zones.measure('dock-bin')}
+                collapsable={false}
+                style={styles.binHit}
+                accessibilityLabel="Drop here to remove"
+              >
+                <View style={[styles.bin, hover?.key === 'dock-bin' && styles.binOn]}>
+                  <Ionicons name="trash-outline" size={22} color={hover?.key === 'dock-bin' ? COLORS.white : COLORS.error} />
+                </View>
+              </View>
             </View>
 
             {/* The card under your finger. */}
@@ -896,7 +962,8 @@ export default function ItineraryTab({
               pointerEvents="none"
               style={[
                 styles.ghost,
-                { transform: [{ translateX: Animated.subtract(ghost.x, 150) }, { translateY: Animated.subtract(ghost.y, 36) }] },
+                { width: ghostW },
+                { transform: [{ translateX: Animated.subtract(ghost.x, ghostGrab.x) }, { translateY: Animated.subtract(ghost.y, ghostGrab.y) }, { scale: 1.03 }] },
               ]}
             >
               <View style={[styles.ghostTile, { backgroundColor: drag.bar || COLORS.accent }]}>
@@ -909,21 +976,32 @@ export default function ItineraryTab({
         )}
 
         {!drag && toast && (
-          <View style={[styles.toast, { bottom: TAB_BAR_SPACE + 58 + SIZES.spacing_md }]}>
-            <Text style={styles.toastText} numberOfLines={1}>{toast.message}</Text>
-            {toast.undo && (
-              <TouchableOpacity onPress={toast.undo} hitSlop={10} accessibilityRole="button">
-                <Text style={styles.toastUndo}>Undo</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+          // A small capsule beside the +, level with it, where nothing is
+          // read (not over the plan). Sized to its words.
+          <Reanimated.View
+            key={toast.message}
+            entering={FadeInDown.duration(220)}
+            exiting={FadeOutDown.duration(160)}
+            style={[styles.toastRow, { bottom: TAB_BAR_SPACE + 11 }]}
+            pointerEvents="box-none"
+          >
+            <View style={styles.toast} accessibilityLiveRegion="polite">
+              <Ionicons name="checkmark-circle" size={16} color="#8FD3B0" />
+              <Text style={styles.toastText} numberOfLines={1}>{toast.message}</Text>
+              {toast.undo && (
+                <TouchableOpacity onPress={toast.undo} hitSlop={12} accessibilityRole="button" style={styles.toastUndoHit}>
+                  <Text style={styles.toastUndo}>Undo</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </Reanimated.View>
         )}
       </View>
     );
     // Only drag / hover / toast changes rebuild it: anything else here would
     // re-send it to the trip screen on every render (an update loop).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drag, hover, toast]);
+  }, [drag, hover, toast, ghostW]);
 
   useEffect(() => {
     renderOverlay?.(overlay);
@@ -931,7 +1009,6 @@ export default function ItineraryTab({
 
   useEffect(() => () => {
     clearInterval(autoScroll.current.timer);
-    clearTimeout(settleTimer.current);
   }, []);
 
   // ── Frame: header + dates on top, the plan scrolling under them ─────────
@@ -1204,25 +1281,11 @@ export default function ItineraryTab({
     );
   };
 
-  const placeholder = (key) => (
-    <View
-      key={key}
-      ref={zones.register('placeholder')}
-      collapsable={false}
-      onLayout={() => zones.measureAll()}
-      style={styles.placeholder}
-    >
-      <Ionicons name="arrow-down" size={16} color={COLORS.accentDeep} />
-      <Text style={styles.placeholderText}>Drop here</Text>
-    </View>
-  );
-
   /** A stop: type tile (with its map number), title, time and type, note; handle. */
   const renderItem = (item, { first = false, last = false } = {}) => {
     const cat = ITINERARY_CATEGORY[item.category] || ITINERARY_CATEGORY.custom;
     const dragging = drag?.item?.id === item.id;
     const timed = hasTime(item.startTime);
-    const hoverHere = !!drag && !dragging && hover?.key === `item:${item.id}`;
     const n = stopNumber.get(item.id);
     // Just added and still saving: shown, but not editable or movable yet.
     const saving = String(item.id).startsWith('temp-');
@@ -1247,7 +1310,6 @@ export default function ItineraryTab({
 
     return (
       <React.Fragment key={item.id}>
-        {hoverHere && !hover.after && placeholder(`ph-${item.id}`)}
         <View ref={zones.register(`item:${item.id}`)} collapsable={false} style={styles.stopRow}>
           {/* The day's route down the left: numbered like the map. */}
           <View style={styles.spine}>
@@ -1311,7 +1373,6 @@ export default function ItineraryTab({
             </View>
           </DragSource>
         </View>
-        {hoverHere && hover.after && placeholder(`ph-${item.id}`)}
       </React.Fragment>
     );
   };
@@ -1319,6 +1380,10 @@ export default function ItineraryTab({
   const renderSlot = (slot) => {
     const list = daySlots[slot.key];
     const hoverHere = !!drag && hover?.key === `slot:${slot.key}`;
+    // Where the dragged stop would land: a line before the stop at `index`
+    // (counting without the one being dragged), or after the last.
+    const lineAt = hoverHere && !hover.same ? hover.index : -1;
+    let counted = 0;
     const slotPolls = polls.filter((p) => !p.isClosed && !p.itineraryItemId
       && p.scheduledDate && isoToDay(p.scheduledDate) === current.day
       && (p.slot || 'anytime') === slot.key);
@@ -1329,7 +1394,7 @@ export default function ItineraryTab({
         key={slot.key}
         ref={zones.register(`slot:${slot.key}`)}
         collapsable={false}
-        style={[styles.slot, slot.key === DAY_SLOTS[0].key && styles.slotFirst, hoverHere && styles.slotHover]}
+        style={[styles.slot, slot.key === DAY_SLOTS[0].key && styles.slotFirst]}
       >
         {/* One line down the whole day, from "Your day" to the evening: the
             parts of the day are points on it, the stops hang off it. */}
@@ -1347,15 +1412,19 @@ export default function ItineraryTab({
         {list.map((item) => {
           const at = dayOrder.indexOf(item);
           const prev = at > 0 ? dayOrder[at - 1] : null;
+          const isMoving = drag?.item?.id === item.id;
+          const lineHere = !isMoving && counted === lineAt;
+          if (!isMoving) counted += 1;
           return (
             <React.Fragment key={item.id}>
               {/* How far it is from the stop before, within this part of the day. */}
               {prev && list.indexOf(item) > 0 && renderGap(prev, item)}
+              {lineHere && <DropLine />}
               {renderItem(item, { first: list.indexOf(item) === 0, last: list.indexOf(item) === list.length - 1 })}
             </React.Fragment>
           );
         })}
-        {hoverHere && list.length > 0 && placeholder(`ph-${slot.key}`)}
+        {lineAt >= 0 && lineAt === counted && list.length > 0 && <DropLine end />}
 
         {/* Still being decided: a reminder that takes you to the poll. */}
         {!drag && slotPolls.map((p) => (
@@ -1431,6 +1500,8 @@ export default function ItineraryTab({
                 <DialDate
                   index={i}
                   x={wheelX}
+                  sel={wheelSel}
+                  live={wheelLive}
                   half={wheelW / 2}
                   weekday={today ? 'TODAY' : weekdayOf(d.day).toUpperCase()}
                   date={dateOf(d.day)}
@@ -2079,10 +2150,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'transparent',
   },
-  slotHover: {
-    borderColor: COLORS.accent,
-    backgroundColor: '#FDF4F1',
-  },
   // Right under "Your day" (its padding is the gap).
   slotFirst: {
     paddingTop: SIZES.spacing_sm,
@@ -2359,25 +2426,38 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   // Where a dragged stop will land
-  placeholder: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 64,
-    marginVertical: SIZES.spacing_sm,
+  // The drop line: no height of its own; the bar sits in the space around it.
+  dropLine: {
+    height: 0,
     marginLeft: SPINE_W,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: COLORS.accent,
-    backgroundColor: '#FDF4F1',
+    zIndex: 5,
   },
-  placeholderText: {
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
-    includeFontPadding: false,
+  // Starts on the day's route line (left of the cards), so its dot shows
+  // beside the lifted card, which covers the rest.
+  dropLineBar: {
+    position: 'absolute',
+    left: -26,
+    right: 0,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: COLORS.accent,
+  },
+  dropLineStart: {
+    top: -7,
+  },
+  dropLineEnd: {
+    top: 4,
+  },
+  dropLineDot: {
+    position: 'absolute',
+    left: -5,
+    top: -4,
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    borderWidth: 2.5,
+    borderColor: COLORS.accent,
+    backgroundColor: COLORS.white,
   },
   // Between stops
   gapSpace: {
@@ -2496,11 +2576,11 @@ const styles = StyleSheet.create({
   },
 
   // Drag overlay
+  // Lifts where the card is and moves with the finger (a touch bigger).
   ghost: {
     position: 'absolute',
     top: 0,
     left: 0,
-    width: 300,
     flexDirection: 'row',
     alignItems: 'center',
     gap: SIZES.spacing_md,
@@ -2527,67 +2607,76 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
-  dockBin: {
+  binRow: {
     position: 'absolute',
-    left: SIZES.spacing_base,
-    right: SIZES.spacing_base,
-    height: BIN_HEIGHT,
-    flexDirection: 'row',
+    left: 0,
+    right: 0,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: SIZES.radius_lg,
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: '#F0BDB7',
-    backgroundColor: '#FDF7F7',
-    shadowColor: '#2B3F51',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 12,
   },
-  dockBinOn: {
+  binHit: {
+    width: BIN_HEIGHT,
+    height: BIN_HEIGHT,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  bin: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderWidth: 1.5,
+    borderColor: '#F0BDB7',
+    shadowColor: '#2B3F51',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  binOn: {
     backgroundColor: COLORS.error,
     borderColor: COLORS.error,
-    borderStyle: 'solid',
+    transform: [{ scale: 1.15 }],
   },
-  dockBinText: {
-    fontSize: SIZES.base,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.error,
-    includeFontPadding: false,
-  },
-  dockTextOn: {
-    color: COLORS.white,
+  // Left of the floating + (58 wide), level with it.
+  toastRow: {
+    position: 'absolute',
+    left: SIZES.spacing_lg,
+    right: SIZES.spacing_lg + 58 + SIZES.spacing_sm,
+    alignItems: 'flex-start',
   },
   toast: {
-    position: 'absolute',
-    left: SIZES.spacing_base,
-    right: SIZES.spacing_base,
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: SIZES.spacing_md,
-    paddingHorizontal: SIZES.spacing_base,
-    paddingVertical: SIZES.spacing_md,
-    borderRadius: SIZES.radius_lg,
-    backgroundColor: COLORS.primary,
+    gap: 8,
+    minHeight: 40,
+    paddingLeft: SIZES.spacing_md,
+    paddingRight: SIZES.spacing_base,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: 'rgba(30, 44, 57, 0.94)',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.18,
     shadowRadius: 10,
-    elevation: 10,
+    elevation: 8,
   },
   toastText: {
-    flex: 1,
-    fontSize: SIZES.md,
+    flexShrink: 1,
+    fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.white,
     includeFontPadding: false,
   },
+  toastUndoHit: {
+    marginLeft: 4,
+    paddingLeft: SIZES.spacing_sm,
+    borderLeftWidth: 1,
+    borderLeftColor: 'rgba(255,255,255,0.2)',
+  },
   toastUndo: {
-    fontSize: SIZES.md,
+    fontSize: SIZES.sm,
     fontFamily: 'Poppins_700Bold',
     color: '#F2A087',
     includeFontPadding: false,

@@ -74,9 +74,11 @@ export function createZones() {
     rect(key) {
       return rects.get(key) || null;
     },
-    measure(key) {
+    /** Measure one target now; `done(rect)` gets its window rect (if it has one). */
+    measure(key, done) {
       refs.get(key)?.measureInWindow?.((x, y, w, h) => {
         if (w || h) rects.set(key, { x, y, w, h });
+        done?.(w || h ? { x, y, w, h } : null);
       });
     },
     /**
