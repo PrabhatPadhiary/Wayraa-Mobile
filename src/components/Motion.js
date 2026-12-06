@@ -1,6 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Pressable } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet, Pressable, View, Text, ActivityIndicator } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { COLORS } from '../constants';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -11,6 +14,7 @@ import Animated, {
   Easing,
   useReducedMotion,
   cubicBezier,
+  interpolate,
 } from 'react-native-reanimated';
 
 /*
@@ -210,4 +214,228 @@ const pressStyles = StyleSheet.create({
     transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
   },
   dim: { opacity: 0.75 },
+});
+
+// ── Icon crossfade ──────────────────────────────────────────────────────────
+
+const SWAP_EASE = cubicBezier(0.23, 1, 0.32, 1);
+
+/**
+ * An icon that crossfades when it changes (heart → filled heart, send →
+ * check, eye → eye-off): the old one shrinks and fades while the new one
+ * grows in, instead of a hard swap. Two slots take turns, so nothing resets
+ * mid-change. With reduced motion it only fades.
+ *
+ * @param {string} name
+ * @param {number} size
+ * @param {string} color
+ * @param {React.ComponentType} [family]  icon set (Ionicons by default)
+ */
+export function SwapIcon({ name, size, color, family: Icon = Ionicons, style }) {
+  const reduceMotion = useReducedMotion();
+  const [slots, setSlots] = useState(() => ({ a: { name, color }, b: { name, color }, on: 'a' }));
+  const cur = slots[slots.on];
+  if (cur.name !== name) {
+    const next = slots.on === 'a' ? 'b' : 'a';
+    setSlots({ ...slots, [next]: { name, color }, on: next });
+  } else if (cur.color !== color) {
+    setSlots({ ...slots, [slots.on]: { name, color } });
+  }
+  return (
+    <View style={[{ width: size, height: size }, style]}>
+      {['a', 'b'].map((k) => (
+        <Animated.View
+          key={k}
+          pointerEvents="none"
+          style={[swapStyles.slot, swapStyles.base, slots.on === k ? swapStyles.on : (reduceMotion ? swapStyles.offFade : swapStyles.off)]}
+        >
+          <Icon name={slots[k].name} size={size} color={slots[k].color} />
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
+const swapStyles = StyleSheet.create({
+  slot: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  base: {
+    transitionProperty: ['opacity', 'transform'],
+    transitionDuration: '220ms',
+    transitionTimingFunction: SWAP_EASE,
+  },
+  on: { opacity: 1, transform: [{ scale: 1 }] },
+  off: { opacity: 0, transform: [{ scale: 0.25 }] },
+  offFade: { opacity: 0, transform: [{ scale: 1 }] },
+});
+
+// ── Save confirmation ───────────────────────────────────────────────────────
+
+/**
+ * After a save works, hold the sheet open for a beat so it can say so:
+ * `confirm(then)` turns `saved` on (the button shows "✓ Saved" and pulses
+ * green, with a success tap), then runs `then` (close the sheet).
+ *
+ * @returns {[boolean, (then?: () => void) => void]}
+ */
+export function useSaveConfirm(holdMs = 650) {
+  const [saved, setSaved] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const confirm = useCallback((then) => {
+    setSaved(true);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      then?.();
+      setSaved(false);
+    }, holdMs);
+  }, [holdMs]);
+  return [saved, confirm];
+}
+
+/**
+ * What goes inside a save button: its label, a spinner while saving, and
+ * "✓ Saved" once it worked, crossfading between them. On saved, a green wash
+ * fills the button with a small pulse.
+ *
+ * @param {boolean} saving
+ * @param {boolean} saved
+ * @param {string} label
+ * @param {string} [savedLabel]
+ * @param {object} [textStyle]   the button's own label style
+ * @param {number} [radius]      the button's corner radius (for the wash)
+ */
+export function SaveLabel({ saving, saved, label, savedLabel = 'Saved', textStyle, radius = 999, color = COLORS.white }) {
+  const reduceMotion = useReducedMotion();
+  const pulse = useSharedValue(1);
+  const was = useRef(saved);
+  useEffect(() => {
+    if (saved && !was.current && !reduceMotion) {
+      pulse.value = withSequence(
+        withTiming(1.06, { duration: 140, easing: Easing.out(Easing.quad) }),
+        withSpring(1, { damping: 12, stiffness: 300 }),
+      );
+    }
+    was.current = saved;
+  }, [saved, reduceMotion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
+  const state = saved ? 'saved' : saving ? 'saving' : 'idle';
+  const layer = (k) => [saveStyles.fade, state === k ? saveStyles.shown : (reduceMotion ? saveStyles.hiddenFade : saveStyles.hidden)];
+  return (
+    <>
+      <Animated.View pointerEvents="none" style={[saveStyles.fill, pulseStyle]}>
+        {/* A hair bigger than the button: two rounded edges on top of each
+            other leave a thin ring of the button's own colour showing. */}
+        <Animated.View style={[saveStyles.washFill, saveStyles.wash, { borderRadius: radius }, saved ? saveStyles.washOn : saveStyles.washOff]} />
+      </Animated.View>
+      <Animated.View style={layer('idle')}>
+        <Text style={textStyle}>{label}</Text>
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[saveStyles.fill, saveStyles.center, layer('saving')]}>
+        <ActivityIndicator color={color} />
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[saveStyles.fill, saveStyles.center, saveStyles.row, layer('saved')]}>
+        <Ionicons name="checkmark" size={18} color={color} />
+        <Text style={textStyle}>{savedLabel}</Text>
+      </Animated.View>
+    </>
+  );
+}
+
+const saveStyles = StyleSheet.create({
+  fill: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+  },
+  washFill: {
+    position: 'absolute',
+    top: -1.5,
+    bottom: -1.5,
+    left: -1.5,
+    right: -1.5,
+  },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', gap: 6 },
+  wash: {
+    backgroundColor: COLORS.success,
+    transitionProperty: 'opacity',
+    transitionDuration: '180ms',
+  },
+  washOn: { opacity: 1 },
+  washOff: { opacity: 0 },
+  fade: {
+    transitionProperty: ['opacity', 'transform'],
+    transitionDuration: '200ms',
+    transitionTimingFunction: SWAP_EASE,
+  },
+  shown: { opacity: 1, transform: [{ scale: 1 }] },
+  hidden: { opacity: 0, transform: [{ scale: 0.85 }] },
+  hiddenFade: { opacity: 0, transform: [{ scale: 1 }] },
+});
+
+// ── Photo reveal ────────────────────────────────────────────────────────────
+
+const REVEAL_EASE = Easing.bezier(0.32, 0.72, 0, 1);
+
+/**
+ * A big photo that wipes open top to bottom once it has loaded, instead of a
+ * plain fade. A clip box slides down while the photo inside slides back up
+ * by the same amount, so the photo stays put and its edge moves like a mask
+ * opening. Only transforms and opacity move. With reduced motion it fades.
+ *
+ * Takes expo-image's props; `style` sizes it. `ImageComponent` swaps the
+ * image (PlaceImage for Google photos). `reveal={false}` is a plain image.
+ */
+export function RevealImage({ style, onLoad, reveal = true, ImageComponent = Image, ...rest }) {
+  const reduceMotion = useReducedMotion();
+  const p = useSharedValue(0);
+  const h = useSharedValue(0);
+  const clipStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(p.value, [0, 0.5], [0, 1], 'clamp'),
+    transform: [{ translateY: reduceMotion ? 0 : -h.value * (1 - p.value) }],
+  }));
+  const photoStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: reduceMotion ? 0 : h.value * (1 - p.value) }],
+  }));
+  if (!reveal) return <ImageComponent style={style} onLoad={onLoad} transition={200} {...rest} />;
+  return (
+    <Animated.View
+      style={[style, revealStyles.clip, clipStyle]}
+      onLayout={(e) => { h.value = e.nativeEvent.layout.height; }}
+    >
+      <Animated.View style={[revealStyles.fill, photoStyle]}>
+        <ImageComponent
+          {...rest}
+          style={revealStyles.fill}
+          transition={0}
+          onLoad={(e) => {
+            if (p.value === 0) p.value = withTiming(1, { duration: reduceMotion ? 200 : 700, easing: REVEAL_EASE });
+            onLoad?.(e);
+          }}
+        />
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+const revealStyles = StyleSheet.create({
+  clip: { overflow: 'hidden' },
+  fill: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+  },
 });

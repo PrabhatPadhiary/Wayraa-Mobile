@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,21 +12,20 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import Image from '../components/PlaceImage';
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import { SignInPrompt } from '../components';
-import { fallbackGradientFor } from '../components/PlaceTile';
 import { ROLE_INFO } from '../components/TravellersSheet';
 import QrScanCard from '../components/QrScanCard';
-import { showPassPrint } from '../components/PassPrintOverlay';
+import { showPassFlip } from '../components/PassFlipOverlay';
+import CreateTripTicket from '../components/CreateTripTicket';
 import { getInvitationPreview, joinTrip, parseInviteId, AuthRequiredError } from '../services';
 import { normalizePhotoUrl } from '../utils/placePhotos';
-import { formatDateRange, dayCount } from '../utils/tripDates';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { LoaderOverlay } from '../components/WayraaLoader';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
+import { showSignIn } from '../components/SignInHost';
 
 /**
  * Join a trip from an invite.
@@ -39,8 +38,10 @@ import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
  *    (https://wayraa.com/join/<id>), with a Paste button when something's
  *    copied.
  *
- * Shows the trip (when, where, who's going) and the role you'll get. Joining
- * prints your boarding pass (PassPrintOverlay), which lands on the trip page.
+ * Shows the trip as a ticket (the same one as Create trip: its photo, name,
+ * place, when and who's going) and the role you'll get. Joining stamps it
+ * and flips it over into your boarding pass (PassFlipOverlay), which lands
+ * on the trip page.
  */
 
 /** A scanned or pasted text that's a Wayraa invite: its id, or null. */
@@ -187,34 +188,51 @@ export default function JoinTripScreen({ navigation, route }) {
     navigation.replace('TripDetail', { tripId, tripName });
   };
 
+  // The invite's ticket: measured for the flip (a copy flips; this one hides).
+  const ticketRef = useRef(null);
+  const [flipping, setFlipping] = useState(false);
+
   const handleJoin = async () => {
     if (!inviteId || joining || !preview?.trip) return;
     const t = preview.trip;
-    const stopNames = t.stopNames?.length ? t.stopNames : [t.primaryDestination || t.name];
     setJoining(true);
     setError('');
     const joined = joinTrip(inviteId);
-    joined.catch(() => {}); // handled below and by the print
-    // Your boarding pass prints while you join (in place of a loader), then
-    // flies onto the trip's ticket. If joining fails, it closes straight away.
-    const printed = showPassPrint({
-      trip: { id: `join-${inviteId}`, name: t.name },
-      ticket: {
-        trip: { startDate: t.startDate, endDate: t.endDate },
-        places: stopNames,
-        stops: stopNames.length,
-        spots: t.spotCount || 0,
+    joined.catch(() => {}); // handled below and by the flip
+    // In place of a loader: the invite's ticket is stamped and flips over
+    // into your boarding pass, which flies onto the trip's page. If joining
+    // fails, it closes straight away.
+    const frontRect = await new Promise((resolve) => {
+      if (!ticketRef.current?.measure) { resolve(null); return; }
+      ticketRef.current.measure(resolve);
+    });
+    if (frontRect) setFlipping(true);
+    const flipped = showPassFlip({
+      front: frontRect ? <CreateTripTicket {...ticketProps} bare /> : null,
+      frontRect,
+      // The back: the trip as My Trips will show it (theirs, joined by you).
+      pass: {
+        id: `join-${inviteId}`,
+        name: t.name,
+        primaryDestination: t.primaryDestination,
+        startDate: t.startDate,
+        endDate: t.endDate,
+        travelersCount: (t.travellerCount || 1) + 1,
         members: (t.going || []).map((g, i) => ({ userId: `going-${i}`, name: g.name, photoUrl: g.photoUrl })),
         memberCount: (t.travellerCount || 1) + 1,
       },
+      isOwner: false,
+      hostName: t.ownerFirstName,
+      trip: { id: `join-${inviteId}`, name: t.name },
       ready: joined,
     });
     try {
       const trip = await joined;
       navigation.replace('TripDetail', { tripId: trip.id, tripName: trip.name, printLanding: true });
-      await printed;
+      await flipped;
     } catch (e) {
-      await printed;
+      await flipped;
+      setFlipping(false); // the page's own ticket again
       if (e instanceof AuthRequiredError) setNeedsAuth(true);
       else if (e?.alreadyMember) setAlreadyOnTrip(true);
       else setError(e?.message || 'Could not join the trip. Please try again.');
@@ -230,7 +248,11 @@ export default function JoinTripScreen({ navigation, route }) {
           icon="people-outline"
           title="Sign in to join the trip"
           subtitle="You've been invited to plan a trip together. Sign in or create an account to join."
-          onSignIn={() => navigation.navigate('Welcome')}
+          onSignIn={() => showSignIn({
+            title: 'Sign in to join the trip',
+            // Signed in: back to the invite.
+            onSignedIn: () => { setNeedsAuth(false); if (inviteId) loadPreview(inviteId); },
+          })}
         />
       </SafeAreaView>
     );
@@ -244,13 +266,38 @@ export default function JoinTripScreen({ navigation, route }) {
   // Scan / paste: until a trip is found (not when opened from a link).
   const showFinders = !initialId && !found;
 
-  const dates = trip && formatDateRange(trip.startDate, trip.endDate);
-  const days = trip && dayCount(trip.startDate, trip.endDate);
   const stopNames = trip?.stopNames?.length ? trip.stopNames : (trip?.primaryDestination ? [trip.primaryDestination] : []);
   const routeText = routeLabel(stopNames);
   const stopCount = stopNames.length;
   const spotCount = trip?.spotCount || 0;
   const going = trip?.going || [];
+  const goingCount = Math.max(trip?.travellerCount || 0, going.length);
+  // "Goa, India" → place "Goa", line under it "India".
+  const [placeMain, ...placeRest] = String(trip?.primaryDestination || trip?.name || '').split(',').map((x) => x.trim());
+  // The invite as a ticket (also the copy that flips on Join).
+  const ticketProps = {
+    readOnly: true,
+    badge: 'INVITE',
+    name: placeMain,
+    secondary: placeRest.join(', '),
+    tripName: trip?.name,
+    startDate: trip?.startDate,
+    endDate: trip?.endDate,
+    photoUrl: cover || undefined,
+    who: (
+      <>
+        <View style={styles.ticketAvatars}>
+          {going.length > 0
+            ? going.slice(0, 3).map((g, i) => (
+              <Avatar key={i} name={g.name} photoUrl={g.photoUrl} size={28} style={i > 0 && styles.avatarOverlap} />
+            ))
+            : <Ionicons name="people-outline" size={22} color={COLORS.textPrimary} />}
+          {goingCount > 3 && <Text style={styles.ticketMore}>+{goingCount - 3}</Text>}
+        </View>
+        <Text style={styles.ticketSub}>{goingCount} going</Text>
+      </>
+    ),
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -348,79 +395,20 @@ export default function JoinTripScreen({ navigation, route }) {
           )}
 
           {found && (
-            <View style={styles.tripCard}>
-              <View style={styles.cover}>
-                {cover ? (
-                  <Image
-                    source={{ uri: cover }}
-                    style={StyleSheet.absoluteFill}
-                    contentFit="cover"
-                    transition={200}
-                    onError={() => setPhotoFailed(true)}
-                  />
-                ) : (
-                  <LinearGradient
-                    colors={fallbackGradientFor(place)}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={StyleSheet.absoluteFill}
-                  />
-                )}
-                <LinearGradient
-                  colors={['rgba(0,0,0,0.25)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.6)']}
-                  locations={[0, 0.35, 1]}
-                  style={StyleSheet.absoluteFill}
-                />
-                {!!trip.ownerFirstName && (
-                  <View style={styles.ownerChip}>
-                    <Avatar name={trip.ownerFirstName} photoUrl={trip.ownerPhotoUrl} size={22} />
-                    <Text style={styles.ownerText} numberOfLines={1}>{trip.ownerFirstName}'s trip</Text>
-                  </View>
-                )}
-                <View style={styles.coverText}>
-                  <Text style={styles.tripName} numberOfLines={2}>{trip.name}</Text>
-                  {!!trip.primaryDestination && (
-                    <View style={styles.placeRow}>
-                      <Ionicons name="location" size={13} color={COLORS.white} />
-                      <Text style={styles.placeText} numberOfLines={1}>{trip.primaryDestination}</Text>
-                    </View>
-                  )}
-                </View>
+            <View>
+              <View style={flipping && styles.hidden}>
+                <CreateTripTicket ref={ticketRef} {...ticketProps} />
               </View>
 
               <View style={styles.cardBody}>
-                {/* When, where, who's going. */}
-                <View style={styles.facts}>
-                  <View style={styles.fact}>
-                    <Ionicons name="calendar-outline" size={17} color={COLORS.primaryLight} />
-                    <Text style={styles.factText} numberOfLines={1}>
-                      {dates ? `${dates}${days ? ` · ${days} ${days === 1 ? 'day' : 'days'}` : ''}` : 'Dates not set yet'}
-                    </Text>
-                  </View>
-                  {!!routeText && (
-                    <View style={styles.fact}>
-                      <Ionicons name="navigate-outline" size={17} color={COLORS.primaryLight} />
-                      <Text style={styles.factText} numberOfLines={1}>
-                        {routeText}
-                        <Text style={styles.factMuted}>
-                          {`  ·  ${stopCount} ${stopCount === 1 ? 'stop' : 'stops'}${spotCount ? `, ${spotCount} ${spotCount === 1 ? 'spot' : 'spots'}` : ''}`}
-                        </Text>
-                      </Text>
-                    </View>
-                  )}
-                  <View style={styles.fact}>
-                    {going.length > 0 ? (
-                      <View style={styles.avatarStack}>
-                        {going.slice(0, 4).map((g, i) => (
-                          <Avatar key={i} name={g.name} photoUrl={g.photoUrl} size={26} style={i > 0 && styles.avatarOverlap} />
-                        ))}
-                      </View>
-                    ) : (
-                      <Ionicons name="people-outline" size={17} color={COLORS.primaryLight} />
-                    )}
-                    <Text style={styles.factText} numberOfLines={1}>{goingLabel(going, trip.travellerCount)}</Text>
-                  </View>
-                </View>
+                {/* Who invited you, and the route (the ticket has when and who). */}
+                <Text style={styles.inviteLine} numberOfLines={2}>
+                  {trip.ownerFirstName ? `${trip.ownerFirstName} invited you` : 'You\'re invited'}
+                  {routeText && stopCount > 1 ? ` · ${routeText}` : ''}
+                  <Text style={styles.factMuted}>
+                    {`  ·  ${stopCount || 1} ${stopCount === 1 ? 'stop' : 'stops'}${spotCount ? `, ${spotCount} ${spotCount === 1 ? 'spot' : 'spots'}` : ''}`}
+                  </Text>
+                </Text>
 
                 {!!trip.description && <Text style={styles.description}>{trip.description}</Text>}
 
@@ -469,7 +457,7 @@ export default function JoinTripScreen({ navigation, route }) {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
-      {/* Finding the trip: the animated logo over the page. Joining has the print. */}
+      {/* Finding the trip: the animated logo over the page. Joining has the flip. */}
       <LoaderOverlay visible={loading} message="Finding the trip…" />
     </SafeAreaView>
   );
@@ -573,51 +561,10 @@ const styles = StyleSheet.create({
     color: COLORS.accentDeep,
     includeFontPadding: false,
   },
-  ownerChip: {
-    position: 'absolute',
-    top: SIZES.spacing_md,
-    left: SIZES.spacing_md,
-    maxWidth: '70%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingLeft: 3,
-    paddingRight: SIZES.spacing_md,
-    paddingVertical: 3,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-  },
-  ownerText: {
-    flexShrink: 1,
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.white,
-    includeFontPadding: false,
-  },
-  facts: {
-    gap: SIZES.spacing_md,
-    marginBottom: SIZES.spacing_base,
-  },
-  fact: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SIZES.spacing_md,
-    minHeight: 26,
-  },
-  factText: {
-    flex: 1,
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
   factMuted: {
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
     includeFontPadding: false,
-  },
-  avatarStack: {
-    flexDirection: 'row',
   },
   avatar: {
     overflow: 'hidden',
@@ -664,41 +611,38 @@ const styles = StyleSheet.create({
     color: '#AE3325',
     includeFontPadding: false,
   },
-  tripCard: {
-    marginTop: SIZES.spacing_lg,
-    borderRadius: SIZES.radius_xl,
-    overflow: 'hidden',
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: '#E9EDF1',
+  cardBody: {
+    paddingTop: SIZES.spacing_xs,
   },
-  cover: {
-    height: 180,
-    justifyContent: 'flex-end',
+  hidden: {
+    opacity: 0,
   },
-  coverText: {
-    padding: SIZES.spacing_base,
-  },
-  tripName: {
-    fontSize: SIZES.xl,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.white,
-    includeFontPadding: false,
-  },
-  placeRow: {
+  // Who's going, on the ticket: overlapping faces and "+2".
+  ticketAvatars: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    minHeight: 30,
   },
-  placeText: {
-    flexShrink: 1,
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.white,
+  ticketMore: {
+    marginLeft: 6,
+    fontSize: SIZES.sm,
+    fontFamily: 'DMMono_500Medium',
+    color: COLORS.textPrimary,
     includeFontPadding: false,
   },
-  cardBody: {
-    padding: SIZES.spacing_base,
+  ticketSub: {
+    marginTop: 2,
+    fontSize: SIZES.sm,
+    fontFamily: 'DMMono_400Regular',
+    color: 'rgba(20,23,26,0.6)',
+    includeFontPadding: false,
+  },
+  inviteLine: {
+    marginBottom: SIZES.spacing_md,
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   description: {
     fontSize: SIZES.md,

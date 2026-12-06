@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Modal,
   View,
   Text,
   StyleSheet,
@@ -10,12 +9,12 @@ import {
   ActivityIndicator,
   Pressable,
   Dimensions,
-  KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoogleMapsText } from './GoogleMapsLogo';
+import SheetModal from './SheetModal';
 import { COLORS, SIZES } from '../constants';
 import { searchPlaces, getPlaceDetails } from '../services';
 import DateRangeCalendar, { PLANNED_COLORS } from './DateRangeCalendar';
@@ -295,70 +294,65 @@ export default function DestinationSheet({
   const showDates = isEdit || !!picked;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={styles.backdrop}
-        behavior="padding"
+    <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop} keyboardBehavior="padding">
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      <View
+        style={[
+          styles.sheet,
+          showDates && { height: DATES_SHEET_HEIGHT },
+          { paddingBottom: insets.bottom + SIZES.spacing_base },
+        ]}
       >
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        <View
-          style={[
-            styles.sheet,
-            showDates && { height: DATES_SHEET_HEIGHT },
-            { paddingBottom: insets.bottom + SIZES.spacing_base },
-          ]}
-        >
-          <View style={styles.grabber} />
-          <View style={styles.header}>
-            <Text style={styles.title}>{isEdit ? 'Edit dates' : 'Add a destination'}</Text>
+        <View style={styles.grabber} />
+        <View style={styles.header}>
+          <Text style={styles.title}>{isEdit ? 'Edit dates' : 'Add a destination'}</Text>
+          <TouchableOpacity
+            style={styles.closeButton}
+            onPress={onClose}
+            accessibilityLabel="Close"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="close" size={20} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+        </View>
+
+        {showDates ? (
+          <View style={styles.datesBody}>
+            {renderDates()}
+            {!!error && <Text style={styles.error}>{error}</Text>}
+          </View>
+        ) : (
+          <ScrollView
+            style={styles.body}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {renderSearch()}
+            {!!error && <Text style={styles.error}>{error}</Text>}
+          </ScrollView>
+        )}
+
+        {showDates && (
+          <View style={styles.footer}>
+            <TouchableOpacity style={styles.secondaryButton} onPress={onClose} activeOpacity={0.85}>
+              <Text style={styles.secondaryButtonText}>Cancel</Text>
+            </TouchableOpacity>
             <TouchableOpacity
-              style={styles.closeButton}
-              onPress={onClose}
-              accessibilityLabel="Close"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={[styles.primaryButton, submitting && styles.buttonDisabled]}
+              onPress={submit}
+              disabled={submitting}
+              activeOpacity={0.9}
             >
-              <Ionicons name="close" size={20} color={COLORS.textPrimary} />
+              {submitting ? (
+                <ActivityIndicator color={COLORS.white} />
+              ) : (
+                <Text style={styles.primaryButtonText}>{isEdit ? 'Save dates' : 'Add to trip'}</Text>
+              )}
             </TouchableOpacity>
           </View>
-
-          {showDates ? (
-            <View style={styles.datesBody}>
-              {renderDates()}
-              {!!error && <Text style={styles.error}>{error}</Text>}
-            </View>
-          ) : (
-            <ScrollView
-              style={styles.body}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            >
-              {renderSearch()}
-              {!!error && <Text style={styles.error}>{error}</Text>}
-            </ScrollView>
-          )}
-
-          {showDates && (
-            <View style={styles.footer}>
-              <TouchableOpacity style={styles.secondaryButton} onPress={onClose} activeOpacity={0.85}>
-                <Text style={styles.secondaryButtonText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.primaryButton, submitting && styles.buttonDisabled]}
-                onPress={submit}
-                disabled={submitting}
-                activeOpacity={0.9}
-              >
-                {submitting ? (
-                  <ActivityIndicator color={COLORS.white} />
-                ) : (
-                  <Text style={styles.primaryButtonText}>{isEdit ? 'Save dates' : 'Add to trip'}</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+        )}
+      </View>
+    </SheetModal>
   );
 }
 

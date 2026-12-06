@@ -276,6 +276,76 @@ export async function setTripPlaceCategory(tripPlaceId, category) {
   return response.json();
 }
 
+/**
+ * A stay's details from the app's form, as the backend takes them: days as
+ * ISO dates, empty strings as nothing.
+ */
+function stayBody(stay) {
+  const clean = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  return {
+    placeName: clean(stay.placeName),
+    placeId: stay.placeId || '',
+    checkIn: stay.checkIn || null,
+    checkOut: stay.checkOut || null,
+    checkInTime: clean(stay.checkInTime),
+    checkOutTime: clean(stay.checkOutTime),
+    bookingUrl: clean(stay.bookingUrl),
+    confirmationCode: clean(stay.confirmationCode),
+    notes: clean(stay.notes),
+  };
+}
+
+async function stayError(response, fallback) {
+  if (response.status === 401) return new AuthRequiredError();
+  if (response.status === 403) return new ForbiddenError('You can view this trip but not edit it.');
+  if (response.status === 404) return new Error('That stay or trip no longer exists.');
+  if (response.status === 400) {
+    const message = await response.text().catch(() => '');
+    return new Error(message || fallback);
+  }
+  return new Error(`${fallback} (${response.status})`);
+}
+
+/**
+ * A stay made by hand (an Airbnb, a friend's flat): its own name, an optional
+ * address (a Google place id, for the map) and its nights and booking.
+ * Backend: POST /api/trips/{tripId}/destinations/{destinationId}/places with
+ * isCustom (owners and editors only).
+ * @returns {Promise<object>} the saved stay
+ */
+export async function addCustomStay(tripId, destinationId, stay) {
+  const token = await getAuthToken();
+  if (!token) throw new AuthRequiredError();
+  const response = await fetch(
+    `${API_URL}/trips/${encodeURIComponent(tripId)}/destinations/${encodeURIComponent(destinationId)}/places`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ ...stayBody(stay), isCustom: true, category: 'stay' }),
+    }
+  );
+  if (!response.ok) throw await stayError(response, 'Could not save the stay');
+  return response.json();
+}
+
+/**
+ * A stay's nights, times and booking (everything at once; empty clears).
+ * Its "Check in" / "Check out" itinerary entries follow on the server.
+ * Backend: PUT /api/trip-places/{id}/stay (owners and editors only).
+ * @returns {Promise<object>} the saved stay
+ */
+export async function updateStay(tripPlaceId, stay) {
+  const token = await getAuthToken();
+  if (!token) throw new AuthRequiredError();
+  const response = await fetch(`${API_URL}/trip-places/${encodeURIComponent(tripPlaceId)}/stay`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(stayBody(stay)),
+  });
+  if (!response.ok) throw await stayError(response, 'Could not save the stay');
+  return response.json();
+}
+
 /** Shared error mapping for the destination endpoints (owners and editors only). */
 async function destinationError(response, fallback) {
   if (response.status === 401) return new AuthRequiredError();

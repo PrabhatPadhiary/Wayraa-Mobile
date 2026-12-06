@@ -13,6 +13,7 @@ import { useLikes } from '../services/likesStore';
 import useAuth from '../hooks/useAuth';
 import { showAlert } from './AppDialog';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
+import { showSignIn } from './SignInHost';
 
 const CARD_WIDTH = 220;
 
@@ -48,10 +49,12 @@ export default function PlaceStories({ placeId, placeName, navigation, prefill }
 
   const shareStory = () => {
     if (!isAuthenticated) {
-      showAlert('Sign in to share', 'Create an account or sign in to post your trip stories.', [
-        { text: 'Not now', style: 'cancel' },
-        { text: 'Sign in', onPress: () => navigation.navigate('Welcome') },
-      ]);
+      // Sign in on a sheet right here, then on to writing the story.
+      showSignIn({
+        title: 'Sign in to share',
+        subtitle: 'Create a free account or sign in to post your trip stories.',
+        onSignedIn: () => navigation.navigate('WriteJournal', prefill ? { prefillPlace: prefill } : undefined),
+      });
       return;
     }
     navigation.navigate('WriteJournal', prefill ? { prefillPlace: prefill } : undefined);

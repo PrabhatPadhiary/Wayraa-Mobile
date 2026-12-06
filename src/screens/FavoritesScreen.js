@@ -35,7 +35,9 @@ import useAuth from '../hooks/useAuth';
 import { createTripParamsForPlace } from '../utils/tripPlaces';
 import { showAlert } from '../components/AppDialog';
 import RefreshSpinner from '../components/RefreshSpinner';
+import SignInSheet from '../components/SignInSheet';
 import { useOnReconnect, useRetryHint } from '../hooks/useNetwork';
+import { showSignIn } from '../components/SignInHost';
 
 /**
  * Category filters. `match` lists the backend category values each chip includes.
@@ -104,6 +106,8 @@ export default function FavoritesScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
   const [needsAuth, setNeedsAuth] = useState(false);
+  // Guest: sign in on a sheet right here (like My Trips), not a new screen.
+  const [signInOpen, setSignInOpen] = useState(false);
   // Track ids whose image failed to load, so we can show the placeholder.
   const [brokenImages, setBrokenImages] = useState({});
   const [activeFilter, setActiveFilter] = useState('all');
@@ -529,7 +533,15 @@ export default function FavoritesScreen({ navigation }) {
           subtitle="Tap the heart on any place to keep it here, ready to add to your next trip."
           buttonLabel="Sign in or create account"
           note="Free. Your saved places follow you to every device."
-          onSignIn={() => navigation.navigate('Welcome')}
+          onSignIn={() => setSignInOpen(true)}
+        />
+        {/* Signed in: the screen reloads by itself (it follows the account). */}
+        <SignInSheet
+          visible={signInOpen}
+          onClose={() => setSignInOpen(false)}
+          onSignedIn={() => setSignInOpen(false)}
+          title="Save places you love"
+          subtitle="Sign in or create a free account. Your saved places follow you to every device."
         />
       </SafeAreaView>
     );
@@ -607,7 +619,12 @@ export default function FavoritesScreen({ navigation }) {
         visible={!!tripPlace}
         place={tripPlace}
         onClose={() => setTripPlace(null)}
-        onSignIn={() => { setTripPlace(null); navigation.navigate('Welcome'); }}
+        onSignIn={() => {
+          const place = tripPlace;
+          setTripPlace(null);
+          // Then back to the sheet, signed in.
+          showSignIn({ afterClose: true, title: 'Sign in to plan trips', onSignedIn: () => setTripPlace(place) });
+        }}
         onCreateTrip={(category) => {
           const params = createTripParamsForPlace(tripPlace, category);
           setTripPlace(null);

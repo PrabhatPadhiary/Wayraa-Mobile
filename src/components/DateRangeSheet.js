@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Modal,
   View,
   Text,
   StyleSheet,
@@ -8,6 +7,7 @@ import {
   Pressable,
   Dimensions,
 } from 'react-native';
+import SheetModal from './SheetModal';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SIZES } from '../constants';
@@ -130,52 +130,50 @@ export default function DateRangeSheet({
       : null;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { height: SHEET_HEIGHT, paddingBottom: insets.bottom + SIZES.spacing_base }]}>
-          <View style={styles.grabber} />
-          <View style={styles.header}>
-            <Text style={styles.title}>{title}</Text>
-            <TouchableOpacity
-              style={styles.closeButton}
-              onPress={onClose}
-              accessibilityLabel="Close"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="close" size={20} color={COLORS.textPrimary} />
-            </TouchableOpacity>
-          </View>
+    <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      <View style={[styles.sheet, { height: SHEET_HEIGHT, paddingBottom: insets.bottom + SIZES.spacing_base }]}>
+        <View style={styles.grabber} />
+        <View style={styles.header}>
+          <Text style={styles.title}>{title}</Text>
+          <TouchableOpacity
+            style={styles.closeButton}
+            onPress={onClose}
+            accessibilityLabel="Close"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="close" size={20} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+        </View>
 
-          <DateRangeSummary startDate={range.startDate} endDate={range.endDate} />
-          <Text style={styles.hint}>{hint || ' '}</Text>
+        <DateRangeSummary startDate={range.startDate} endDate={range.endDate} />
+        <Text style={styles.hint}>{hint || ' '}</Text>
 
-          <DateRangeCalendar
-            startDate={range.startDate}
-            endDate={range.endDate}
-            minDate={minDate}
-            onChange={setRange}
-          />
+        <DateRangeCalendar
+          startDate={range.startDate}
+          endDate={range.endDate}
+          minDate={minDate}
+          onChange={setRange}
+        />
 
-          <View style={styles.footer}>
-            <TouchableOpacity
-              style={styles.secondaryButton}
-              onPress={() => setRange({ startDate: null, endDate: null })}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.secondaryButtonText}>Clear</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={() => onApply(range)}
-              activeOpacity={0.9}
-            >
-              <Text style={styles.primaryButtonText}>Apply</Text>
-            </TouchableOpacity>
-          </View>
+        <View style={styles.footer}>
+          <TouchableOpacity
+            style={styles.secondaryButton}
+            onPress={() => setRange({ startDate: null, endDate: null })}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.secondaryButtonText}>Clear</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => onApply(range)}
+            activeOpacity={0.9}
+          >
+            <Text style={styles.primaryButtonText}>Apply</Text>
+          </TouchableOpacity>
         </View>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

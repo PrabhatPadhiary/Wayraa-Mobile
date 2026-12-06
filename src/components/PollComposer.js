@@ -4,13 +4,13 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Modal,
   Pressable,
   TextInput,
   ScrollView,
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
+import SheetModal from './SheetModal';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SIZES } from '../constants';
@@ -159,154 +159,152 @@ export default function PollComposer({ trip, sortedDests = [], draft, onClose, o
   };
 
   return (
-    <Modal visible={!!draft} transparent animationType="slide" onRequestClose={() => !saving && onClose()}>
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => !saving && onClose()} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { maxHeight: screenH * 0.9 - keyboardHeight, marginBottom: keyboardHeight }]}>
-          <View style={styles.grabber} />
-          <ScrollView
-            style={styles.scroll}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingBottom: SIZES.spacing_base }}
-            showsVerticalScrollIndicator={false}
-          >
-            <Text style={styles.sheetTitle}>New poll</Text>
-            <Text style={styles.sheetHint}>Everyone on the trip gets a notification and can vote.</Text>
+    <SheetModal visible={!!draft} onRequestClose={() => !saving && onClose()} style={styles.backdrop}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => !saving && onClose()} accessibilityLabel="Close" />
+      <View style={[styles.sheet, { maxHeight: screenH * 0.9 - keyboardHeight, marginBottom: keyboardHeight }]}>
+        <View style={styles.grabber} />
+        <ScrollView
+          style={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingBottom: SIZES.spacing_base }}
+          showsVerticalScrollIndicator={false}
+        >
+          <Text style={styles.sheetTitle}>New poll</Text>
+          <Text style={styles.sheetHint}>Everyone on the trip gets a notification and can vote.</Text>
 
-            <TextInput
-              style={styles.questionInput}
-              value={question}
-              onChangeText={(t) => { setQuestion(t); setError(''); }}
-              placeholder="Ask the group…"
-              placeholderTextColor={COLORS.textMuted}
-              maxLength={POLL_QUESTION_MAX}
-              multiline
-              autoFocus
-              editable={!saving}
-              accessibilityLabel="Question"
-            />
-            {!question.trim() && (
+          <TextInput
+            style={styles.questionInput}
+            value={question}
+            onChangeText={(t) => { setQuestion(t); setError(''); }}
+            placeholder="Ask the group…"
+            placeholderTextColor={COLORS.textMuted}
+            maxLength={POLL_QUESTION_MAX}
+            multiline
+            autoFocus
+            editable={!saving}
+            accessibilityLabel="Question"
+          />
+          {!question.trim() && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow} keyboardShouldPersistTaps="handled">
+              {STARTERS.map((s) => (
+                <TouchableOpacity key={s.question} style={styles.starter} onPress={() => applyStarter(s)} activeOpacity={0.8}>
+                  <Text style={styles.starterText}>{s.question}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+
+          <Text style={styles.label}>Options</Text>
+          {rows.map((r, i) => (
+            <View key={r.key} style={styles.optionRow}>
+              {r.place ? (
+                <View style={styles.placeOption}>
+                  <View style={styles.placeIcon}>
+                    <Ionicons name={iconFor(r.place)} size={14} color={COLORS.primaryLight} />
+                  </View>
+                  <Text style={styles.placeName} numberOfLines={1}>{r.place.placeName}</Text>
+                </View>
+              ) : (
+                <TextInput
+                  style={styles.optionInput}
+                  value={r.text}
+                  onChangeText={(t) => setRowText(r.key, t)}
+                  placeholder={`Option ${i + 1}`}
+                  placeholderTextColor={COLORS.textMuted}
+                  maxLength={POLL_OPTION_MAX}
+                  editable={!saving}
+                  returnKeyType="next"
+                  accessibilityLabel={`Option ${i + 1}`}
+                />
+              )}
+              {(rows.length > POLL_MIN_OPTIONS || r.place || r.text) && (
+                <TouchableOpacity
+                  onPress={() => removeRow(r.key)}
+                  hitSlop={8}
+                  style={styles.removeOption}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove option ${i + 1}`}
+                >
+                  <Ionicons name="close" size={16} color={COLORS.textMuted} />
+                </TouchableOpacity>
+              )}
+            </View>
+          ))}
+          {rows.length < POLL_MAX_OPTIONS && (
+            <TouchableOpacity style={styles.addOption} onPress={addRow} activeOpacity={0.7} accessibilityRole="button">
+              <Ionicons name="add" size={16} color={COLORS.primary} />
+              <Text style={styles.addOptionText}>Add option</Text>
+            </TouchableOpacity>
+          )}
+
+          {places.length > 0 && !full && (
+            <>
+              <Text style={styles.subLabel}>From your saved places</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow} keyboardShouldPersistTaps="handled">
-                {STARTERS.map((s) => (
-                  <TouchableOpacity key={s.question} style={styles.starter} onPress={() => applyStarter(s)} activeOpacity={0.8}>
-                    <Text style={styles.starterText}>{s.question}</Text>
+                {/* Icons, not photos: each photo is a paid Google request. */}
+                {places.slice(0, 20).map((p) => (
+                  <TouchableOpacity key={p.id} style={styles.placeChip} onPress={() => addPlace(p)} activeOpacity={0.8} accessibilityLabel={`Add ${p.placeName}`}>
+                    <Ionicons name={iconFor(p)} size={14} color={COLORS.primaryLight} />
+                    <Text style={styles.placeChipText} numberOfLines={1}>{p.placeName}</Text>
+                    <Ionicons name="add" size={14} color={COLORS.accent} />
                   </TouchableOpacity>
                 ))}
               </ScrollView>
-            )}
+            </>
+          )}
 
-            <Text style={styles.label}>Options</Text>
-            {rows.map((r, i) => (
-              <View key={r.key} style={styles.optionRow}>
-                {r.place ? (
-                  <View style={styles.placeOption}>
-                    <View style={styles.placeIcon}>
-                      <Ionicons name={iconFor(r.place)} size={14} color={COLORS.primaryLight} />
-                    </View>
-                    <Text style={styles.placeName} numberOfLines={1}>{r.place.placeName}</Text>
-                  </View>
-                ) : (
-                  <TextInput
-                    style={styles.optionInput}
-                    value={r.text}
-                    onChangeText={(t) => setRowText(r.key, t)}
-                    placeholder={`Option ${i + 1}`}
-                    placeholderTextColor={COLORS.textMuted}
-                    maxLength={POLL_OPTION_MAX}
-                    editable={!saving}
-                    returnKeyType="next"
-                    accessibilityLabel={`Option ${i + 1}`}
+          {days.length > 0 && (
+            <>
+              <Text style={styles.label}>For a day? <Text style={styles.optional}>Optional</Text></Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+                <Chip label="Any time" on={day == null} onPress={() => { setDay(null); setSlot(null); }} />
+                {days.map((d) => (
+                  <Chip
+                    key={d.day}
+                    label={`${weekdayOf(d.day)} ${dateOf(d.day)}`}
+                    sub={`Day ${d.index + 1}`}
+                    on={day === d.day}
+                    onPress={() => setDay(d.day)}
                   />
-                )}
-                {(rows.length > POLL_MIN_OPTIONS || r.place || r.text) && (
-                  <TouchableOpacity
-                    onPress={() => removeRow(r.key)}
-                    hitSlop={8}
-                    style={styles.removeOption}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove option ${i + 1}`}
-                  >
-                    <Ionicons name="close" size={16} color={COLORS.textMuted} />
-                  </TouchableOpacity>
-                )}
-              </View>
-            ))}
-            {rows.length < POLL_MAX_OPTIONS && (
-              <TouchableOpacity style={styles.addOption} onPress={addRow} activeOpacity={0.7} accessibilityRole="button">
-                <Ionicons name="add" size={16} color={COLORS.primary} />
-                <Text style={styles.addOptionText}>Add option</Text>
-              </TouchableOpacity>
-            )}
-
-            {places.length > 0 && !full && (
-              <>
-                <Text style={styles.subLabel}>From your saved places</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow} keyboardShouldPersistTaps="handled">
-                  {/* Icons, not photos: each photo is a paid Google request. */}
-                  {places.slice(0, 20).map((p) => (
-                    <TouchableOpacity key={p.id} style={styles.placeChip} onPress={() => addPlace(p)} activeOpacity={0.8} accessibilityLabel={`Add ${p.placeName}`}>
-                      <Ionicons name={iconFor(p)} size={14} color={COLORS.primaryLight} />
-                      <Text style={styles.placeChipText} numberOfLines={1}>{p.placeName}</Text>
-                      <Ionicons name="add" size={14} color={COLORS.accent} />
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </>
-            )}
-
-            {days.length > 0 && (
-              <>
-                <Text style={styles.label}>For a day? <Text style={styles.optional}>Optional</Text></Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                  <Chip label="Any time" on={day == null} onPress={() => { setDay(null); setSlot(null); }} />
-                  {days.map((d) => (
+                ))}
+              </ScrollView>
+              {day != null && (
+                <View style={styles.slotRow}>
+                  {DAY_SLOTS.map((s) => (
                     <Chip
-                      key={d.day}
-                      label={`${weekdayOf(d.day)} ${dateOf(d.day)}`}
-                      sub={`Day ${d.index + 1}`}
-                      on={day === d.day}
-                      onPress={() => setDay(d.day)}
+                      key={s.key}
+                      label={s.label}
+                      icon={s.icon}
+                      on={slot === s.key}
+                      onPress={() => setSlot(slot === s.key ? null : s.key)}
                     />
                   ))}
-                </ScrollView>
-                {day != null && (
-                  <View style={styles.slotRow}>
-                    {DAY_SLOTS.map((s) => (
-                      <Chip
-                        key={s.key}
-                        label={s.label}
-                        icon={s.icon}
-                        on={slot === s.key}
-                        onPress={() => setSlot(slot === s.key ? null : s.key)}
-                      />
-                    ))}
-                  </View>
-                )}
-              </>
-            )}
+                </View>
+              )}
+            </>
+          )}
 
-            <Text style={styles.label}>Voting closes</Text>
-            <View style={styles.slotRow}>
-              {choices.map((c) => (
-                <Chip key={c.key} label={c.label} on={closeKey === c.key} onPress={() => setCloseKey(c.key)} />
-              ))}
-            </View>
+          <Text style={styles.label}>Voting closes</Text>
+          <View style={styles.slotRow}>
+            {choices.map((c) => (
+              <Chip key={c.key} label={c.label} on={closeKey === c.key} onPress={() => setCloseKey(c.key)} />
+            ))}
+          </View>
 
-            {!!error && <Text style={styles.error}>{error}</Text>}
-          </ScrollView>
+          {!!error && <Text style={styles.error}>{error}</Text>}
+        </ScrollView>
 
-          <TouchableOpacity
-            style={[styles.saveButton, !canSave && styles.saveButtonDisabled, { marginBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_base }]}
-            onPress={save}
-            disabled={!canSave}
-            activeOpacity={0.9}
-            accessibilityRole="button"
-          >
-            {saving ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.saveText}>Start poll</Text>}
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={[styles.saveButton, !canSave && styles.saveButtonDisabled, { marginBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_base }]}
+          onPress={save}
+          disabled={!canSave}
+          activeOpacity={0.9}
+          accessibilityRole="button"
+        >
+          {saving ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.saveText}>Start poll</Text>}
+        </TouchableOpacity>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

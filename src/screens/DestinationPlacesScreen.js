@@ -39,6 +39,7 @@ import {
 import { showAlert } from '../components/AppDialog';
 import { GridSkeleton } from '../components/skeletons';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
+import { showSignIn } from '../components/SignInHost';
 
 
 /** Labels on mixed search results. */
@@ -341,10 +342,12 @@ export default function DestinationPlacesScreen({ navigation, route }) {
     } catch (e) {
       flip(wasFaved);
       if (e instanceof AuthRequiredError) {
-        showAlert('Sign in to save places', 'Create an account or sign in to keep favourites.', [
-          { text: 'Not now', style: 'cancel' },
-          { text: 'Sign in', onPress: () => navigation.navigate('Welcome') },
-        ]);
+        // Sign in on a sheet right here, then the place is saved.
+        showSignIn({
+          title: 'Sign in to save places',
+          subtitle: 'Create a free account or sign in to keep favourites.',
+          onSignedIn: () => { if (!wasFaved) toggleFavourite(item); },
+        });
       }
     } finally {
       favPending.current.delete(id);

@@ -23,8 +23,11 @@ const openByTrip = new Map(); // tripId -> Set of poll ids
  * @param {boolean} canEdit  owner or member (may start polls and vote)
  * @param {number} liveKey  bumps when someone changes the trip: reload
  * @param {() => void} [onItineraryChanged]  the winner went into the itinerary
+ * @param {string|null} [focusPollId]  show this poll (from the Itinerary's
+ *   "being voted on" line): it opens, glows, and `onReveal` gets its top
+ *   (window y) so the page can scroll to it; then `onFocused`
  */
-export default function PollsCard({ trip, sortedDests, canEdit, liveKey, onItineraryChanged }) {
+export default function PollsCard({ trip, sortedDests, canEdit, liveKey, onItineraryChanged, focusPollId = null, onReveal, onFocused }) {
   const tripId = trip?.id;
   // As last loaded, at once; the fresh copy loads behind it.
   const [polls, setPolls] = useState(() => peekPolls(tripId) || []);
@@ -61,6 +64,28 @@ export default function PollsCard({ trip, sortedDests, canEdit, liveKey, onItine
     openByTrip.set(tripId, first);
     setOpenIds(first);
   }, [loaded, polls]);
+
+  // A poll asked for from the Itinerary: open it, glow, and scroll to it
+  // (once the Overview is back on screen and laid out).
+  const pollRefs = useRef(new Map());
+  const [glowId, setGlowId] = useState(null);
+  useEffect(() => {
+    if (!focusPollId || !loaded) return undefined;
+    if (!polls.some((p) => p.id === focusPollId)) { onFocused?.(); return undefined; }
+    picked.current = true;
+    setOpenIds((prev) => new Set(prev).add(focusPollId));
+    const timer = setTimeout(() => {
+      pollRefs.current.get(focusPollId)?.measureInWindow((x, y) => onReveal?.(y));
+      setGlowId(focusPollId);
+      onFocused?.();
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [focusPollId, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!glowId) return undefined;
+    const timer = setTimeout(() => setGlowId(null), 1500);
+    return () => clearTimeout(timer);
+  }, [glowId]);
 
   const toggle = (id) => setOpenIds((prev) => {
     const next = new Set(prev);
@@ -135,19 +160,24 @@ export default function PollsCard({ trip, sortedDests, canEdit, liveKey, onItine
         <>
           <View style={styles.list}>
             {shown.map((p) => (
-              <PollCard
+              <View
                 key={p.id}
+                ref={(node) => { if (node) pollRefs.current.set(p.id, node); else pollRefs.current.delete(p.id); }}
+                collapsable={false}
+              >
+              <PollCard
                 poll={p}
                 tripId={tripId}
                 sortedDests={sortedDests}
                 canEdit={canEdit}
-                arrived={freshPolls.has(p.id)}
+                arrived={freshPolls.has(p.id) || glowId === p.id}
                 expanded={single || openIds.has(p.id)}
                 onToggle={single ? undefined : () => toggle(p.id)}
                 onChange={replace}
                 onRemoved={remove}
                 onAddedToItinerary={onItineraryChanged}
               />
+              </View>
             ))}
           </View>
           {(showClosed ? closed.length > (open.length ? 0 : 1) : hiddenClosed > 0) && (

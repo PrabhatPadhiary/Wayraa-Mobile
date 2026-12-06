@@ -7,26 +7,24 @@ import {
   ScrollView,
   ActivityIndicator,
   Animated,
-  TextInput,
-  Platform,
   LayoutAnimation,
-  Dimensions,
   useWindowDimensions,
-  Linking,
   RefreshControl,
 } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import DateTimePicker from '@react-native-community/datetimepicker';
-import Image from './PlaceImage';
-import { LazyPhoto, LazyPhotoArea } from './LazyPhotos';
 import { Ionicons } from '@expo/vector-icons';
-import { ratingText } from './RatingRow';
-import { COLORS, SIZES } from '../constants';
+import * as Haptics from 'expo-haptics';
+import { LinearGradient } from 'expo-linear-gradient';
+import Reanimated, { FadeIn, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, interpolateColor, runOnJS } from 'react-native-reanimated';
+import { COLORS, SIZES, PALETTE } from '../constants';
 import useFloatingBarBottom from '../hooks/useFloatingBarBottom';
-import PollCard from './PollCard';
 import { ArrivalGlow, useLiveArrivals } from './Motion';
-import PollComposer from './PollComposer';
+import FloatingAddButton from './FloatingAddButton';
+import ItineraryAddSheet from './ItineraryAddSheet';
+import ItineraryStopSheet from './ItineraryStopSheet';
+import ItineraryMapModal from './ItineraryMapModal';
+import StaySheet from './StaySheet';
+import { tripStays, stayForNight, stayNights } from '../utils/stays';
 import { getPolls, peekPolls, rememberPolls } from '../services/pollsService';
 import {
   getItinerary,
@@ -37,11 +35,13 @@ import {
   arrangeItinerary,
   AuthRequiredError,
   peekItinerary,
+  getTripWeather,
+  peekTripWeather,
 } from '../services';
+import DaySky, { skyForDay, skyColors, SkyTemp, SkyDetail, useSkyClock } from './DaySky';
 import { setCache, CacheKeys } from '../services/cache';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import {
-  ITINERARY_CATEGORIES,
   ITINERARY_CATEGORY,
   DAY_SLOTS,
   tripDays,
@@ -52,7 +52,6 @@ import {
   weekdayOf,
   dateOf,
   timeToMinutes,
-  minutesToTime,
   placeToItineraryCategory,
   slotOf,
   slotForTime,
@@ -64,27 +63,87 @@ import {
   travelLabel,
 } from '../utils/itinerary';
 import DateRangeSheet from './DateRangeSheet';
-import BookTicketsChip from './BookTicketsChip';
-import { DayMapBackground, openDirections } from './DayMap';
 import { DragSource, createZones } from './ItineraryDrag';
 import { showAlert } from './AppDialog';
 import { ItinerarySkeleton } from './skeletons';
-import { areaFromAddress } from '../utils/address';
+import ScreenHeader from './ScreenHeader';
 import { useOnReconnect } from '../hooks/useNetwork';
 
 const TOAST_MS = 4000;
-const SCREEN_H = Dimensions.get('window').height;
-// Page auto-scroll zones while dragging: under the header / above the tab bar.
-const PAGE_TOP_ZONE = 170;
-const UNPLANNED_HEIGHT = 250; // the unplanned list scrolls inside its card
-// The floating tab bar: 64 tall plus its bottom padding (see AppTabBar).
 const SLOT_LABEL = Object.fromEntries(DAY_SLOTS.map((s) => [s.key, s.label]));
-// "Not planned yet" groups, by the itinerary type a saved place maps to.
-const TRAY_GROUPS = [
-  { key: 'food', label: 'Food & drink' },
-  { key: 'activity', label: 'Things to do' },
-  { key: 'stay', label: 'Stays' },
-];
+const SLOT_KEYS = DAY_SLOTS.map((s) => s.key);
+// The parts of the day the card shows (Anytime only shows in the plan).
+const MAIN_SLOTS = DAY_SLOTS.filter((s) => s.key !== 'anytime');
+// Day pills: width + gap (to scroll the selected one into view).
+const DAY_PILL_W = 58;
+const DAY_PILL_STEP = DAY_PILL_W + 10;
+// Plain strings for the worklet: the date over the marker, and the rest.
+const DIAL_ON = COLORS.accentDeep;
+const DIAL_OFF = COLORS.primary;
+const DIAL_ON_BG = PALETTE.orangeTint; // the tile under the marker
+const DIAL_ON_EDGE = '#F4C4B2';
+const DIAL_TARGET = COLORS.accent;
+const DIAL_OFF_BG = '#E1E7EC'; // the others: a soft grey tile
+const MAX_TICKS = 5;
+
+/**
+ * A date on the dial (like the iPhone timer): the dial slides under a fixed
+ * marker in the middle. The date over it lights up orange; the further out,
+ * the dimmer, so the row seems to curve away round a drum. Only numbers in
+ * the worklet.
+ */
+function useDialStyles(index, x, half, target) {
+  const box = useAnimatedStyle(() => {
+    const a = Math.min(1, Math.abs(index * DAY_PILL_STEP - x.value) / Math.max(1, half));
+    return {
+      // Gently: most of the fade comes near the ends.
+      opacity: 1 - a * a * 0.6,
+      transform: [{ scale: 1 - a * 0.08 }],
+    };
+  });
+  // Near the marker: the page's top turns orange, its date too.
+  const near = () => {
+    'worklet';
+    return Math.min(1, Math.abs(index * DAY_PILL_STEP - x.value) / DAY_PILL_STEP);
+  };
+  const text = useAnimatedStyle(() => ({ color: interpolateColor(near(), [0, 0.6], [DIAL_ON, DIAL_OFF]) }));
+  // The tile under the marker lifts a touch: a soft orange wash and edge.
+  // (A stop dragged over it: orange edge, whatever its place.)
+  const tile = useAnimatedStyle(() => ({
+    backgroundColor: target ? DIAL_ON_BG : interpolateColor(near(), [0, 0.6], [DIAL_ON_BG, DIAL_OFF_BG]),
+    borderColor: target ? DIAL_TARGET : interpolateColor(near(), [0, 0.6], [DIAL_ON_EDGE, DIAL_OFF_BG]),
+  }), [target]);
+  return { box, text, tile };
+}
+
+/** A date: a soft tile with the weekday, the date and ticks for stops. */
+function DialDate({ index, x, half, weekday, date, ticks, active, target }) {
+  const { box, text, tile } = useDialStyles(index, x, half, target);
+  return (
+    <Reanimated.View style={[styles.dialDate, tile, target && styles.dialDateTarget, box]}>
+      <Reanimated.Text style={[styles.dialWeek, text]} numberOfLines={1}>{weekday}</Reanimated.Text>
+      <Reanimated.Text style={[styles.dialNum, text]}>{date}</Reanimated.Text>
+      {/* One short tick per stop (an empty day has none). */}
+      <View style={styles.dialTicks}>
+        {Array.from({ length: Math.min(ticks, MAX_TICKS) }, (_, k) => (
+          <View key={k} style={[styles.dialTick, (active || target) && styles.dialTickOn]} />
+        ))}
+      </View>
+    </Reanimated.View>
+  );
+}
+// How long a hover stays put after it changes, while the list settles around
+// the gap that opened (stops the gap jumping back and forth).
+const HOVER_SETTLE_MS = 120;
+const BIN_HEIGHT = 52;
+// Parts of the day, sunrise to night in the app's own colours: warm orange
+// shades for the day, slate for the evening.
+const SLOT_LOOK = {
+  morning: { tint: PALETTE.orangeTint, icon: PALETTE.orange },
+  afternoon: { tint: '#FBE4DA', icon: PALETTE.orangeDeep },
+  evening: { tint: PALETTE.slatePale, icon: PALETTE.slate },
+  anytime: { tint: PALETTE.frostDeep, icon: PALETTE.slateLight },
+};
 
 function errorMessage(e) {
   if (e instanceof AuthRequiredError) return 'Sign in to edit this trip.';
@@ -95,45 +154,46 @@ function hasTime(t) {
   return timeToMinutes(t) != null;
 }
 
-/** "19:30" -> a Date today at 19:30 (for the time picker). */
-function timeToDate(time) {
-  const d = new Date();
-  const m = timeToMinutes(time) ?? 9 * 60;
-  d.setHours(Math.floor(m / 60), m % 60, 0, 0);
-  return d;
-}
-
 function animateNext() {
-  LayoutAnimation.configureNext(LayoutAnimation.create(180, 'easeInEaseOut', 'opacity'));
+  LayoutAnimation.configureNext(LayoutAnimation.create(200, 'easeInEaseOut', 'opacity'));
 }
 
 /**
- * Itinerary tab of the trip screen: each day as a short story.
+ * Itinerary tab of the trip screen: the plan, one day at a time, full screen.
  *
- * The day is a list in visiting order under Morning, Afternoon and Evening
- * (plus Anytime), with a small map of the stops on top. Times are optional
- * (a "09:30" pill when set); between stops a thin line says how far the next
- * one is ("12 min walk · 0.9 km") and how much free time there is.
- *
- *  - Tap an item: it opens in place (part of day, time, note, move, remove).
- *  - Hold an item: drag it to reorder, into another part of the day, or onto
- *    the remove strip. Saved spots can be dragged in from "Not planned yet".
+ *  - Top: the trip header and the days (a strip of dates, always visible).
+ *  - The day in Morning, Afternoon, Evening (and Anytime), each stop a big
+ *    card; between stops, how far the next one is.
+ *  - Adding: "+ Add to morning" under each part of the day, or the floating +.
+ *    Both open one sheet with the saved spots (one tap each) and your own
+ *    entries.
+ *  - Tap a stop: a sheet with its part of the day, time, note, other day,
+ *    remove.
+ *  - Moving: grab a stop by its handle (≡) and drag. A gap opens where it will
+ *    land; drop it on a date to move it to that day, or on the bin to remove
+ *    it. Screen readers get "Move up" / "Move down" on the handle instead.
+ *  - Open polls about a part of the day show there as a line that opens the
+ *    poll on the Overview (polls are started and voted on there).
+ *  - Stays: "Check in" / "Check out" entries (from the stay's nights, made by
+ *    the server; tapping one opens the stay), "Tonight" under each night, and
+ *    "Where are you staying tonight?" when a night has none.
+ *  - The map is a button: the day full screen, pins numbered like the cards.
  *  - Every move and removal can be undone from the toast.
  *
- * The drag ghost, the floating bar and the toast are drawn by the trip
- * screen through `renderOverlay` (they must stay fixed while the page
- * scrolls), and `onScrollLock` freezes the page while dragging.
+ * The drag ghost, the bin and the toast are drawn by the trip screen through
+ * `renderOverlay` (above everything else on screen).
  *
  * @param {object} trip
  * @param {object[]} sortedDests  trip destinations in order (with places)
  * @param {boolean} canEdit
  * @param {(range) => Promise<void>} onSetTripDates  when the trip has no dates
  * @param {(node: React.ReactNode) => void} renderOverlay
- * @param {(locked: boolean) => void} onScrollLock
- * @param {(dy: number) => boolean} onPageScrollBy  scrolls the page while dragging
- * @param {boolean} [sheet]  the day's map fills the screen and the plan sits
- *   in a bottom sheet you drag between peek, half and full
- * @param {React.ReactNode} [heroControls]  drawn over the map (back / menu)
+ * @param {(locked: boolean) => void} [onScrollLock]
+ * @param {() => void} onBack
+ * @param {React.ReactNode} [headerRight]  e.g. who else is looking
+ * @param {(e) => void} [onListScroll]  the plan scrolled (hides the tab bar)
+ * @param {() => void} [onTripChanged]  a stay was saved: reload the trip (its places)
+ * @param {(pollId) => void} [onOpenPoll]  a slot's "being voted on" line: show the poll (Overview)
  * @param {number|null} [initialDay]  open on this day (a whole-day number),
  *   e.g. from a day tapped in the Overview's "Trip at a glance"
  */
@@ -145,14 +205,17 @@ export default function ItineraryTab({
   onSetTripDates,
   renderOverlay,
   onScrollLock,
-  onPageScrollBy,
-  sheet = false,
-  heroControls = null,
-  onSheetScroll,
+  onBack,
+  headerRight = null,
+  onListScroll,
+  onOpenPoll,
+  onTripChanged,
   initialDay = null,
 }) {
-  // Room for the floating tab bar (higher on Android with the three-button navigation bar).
+  // The floating tab bar (higher on Android with the three-button navigation bar).
   const TAB_BAR_SPACE = useFloatingBarBottom() + 64 + SIZES.spacing_sm;
+  const { height: screenH } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   // As last loaded for this trip, at once (switching tabs is instant); the
   // fresh copy loads behind it.
   const [items, setItems] = useState(() => peekItinerary(trip.id) || []);
@@ -162,65 +225,29 @@ export default function ItineraryTab({
     if (status === 'ready') setCache(CacheKeys.itinerary(trip.id), items);
   }, [status, items, trip.id]);
   const [selectedDay, setSelectedDay] = useState(null);
-  const [expandedId, setExpandedId] = useState(null);
-  const [trayPick, setTrayPick] = useState(null); // tray place waiting for a slot
-  const [addingSlot, setAddingSlot] = useState(null); // slot with the inline "add" box open
-  const [addText, setAddText] = useState('');
-  const [busyIds, setBusyIds] = useState(() => new Set());
+  const [expandedId, setExpandedId] = useState(null); // stop open in its sheet
+  const [addSlot, setAddSlot] = useState(null); // add sheet open for this part of the day
+  const [addAtStay, setAddAtStay] = useState(false); // ...opened straight at "where are you staying?"
+  const [mapOpen, setMapOpen] = useState(false);
+  const [staySheet, setStaySheet] = useState(null); // null | { stay?, draft? }
   const [clearing, setClearing] = useState(false);
   const [datesOpen, setDatesOpen] = useState(false);
   const [toast, setToast] = useState(null); // { message, undo? }
-  // Pin tapped on the map: { type: 'stop' | 'extra', data } (shows a card).
-  const [mapPin, setMapPin] = useState(null);
-  useEffect(() => { setMapPin(null); }, [selectedDay]);
 
-  // ── Bottom sheet over the map (sheet mode) ──────────────────────────────
-  const { height: screenH } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const SNAP_FULL = insets.top + 64; // just under the back / menu buttons
-  const SNAP_HALF = Math.round(screenH * 0.46);
-  const SNAP_PEEK = screenH - TAB_BAR_SPACE - 110;
-  const sheetY = useRef(new Animated.Value(SNAP_HALF)).current;
-  // "Not planned yet" photos load as their rows come on screen.
-  const trayArea = useRef(null);
-  const sheetYRef = useRef(SNAP_HALF);
-  const [sheetTop, setSheetTop] = useState(SNAP_HALF); // settled position
-  const dragStartY = useRef(SNAP_HALF);
-  const sheetScrollRef = useRef(null);
-  const sheetScroll = useRef({ y: 0, max: 0, viewH: 0 });
-  const snapSheet = useCallback((y) => {
-    sheetYRef.current = y;
-    setSheetTop(y);
-    Animated.spring(sheetY, { toValue: y, useNativeDriver: true, bounciness: 0, speed: 16 })
-      .start(() => trayArea.current?.check());
-  }, [sheetY]);
-  const sheetPan = usePanGesture({
-    runOnJS: true,
-    enabled: sheet,
-    activeOffsetY: [-6, 6],
-    failOffsetX: [-24, 24],
-    onActivate: () => { dragStartY.current = sheetYRef.current; },
-    onUpdate: (e) => {
-      sheetY.setValue(Math.max(SNAP_FULL, Math.min(SNAP_PEEK, dragStartY.current + e.translationY)));
-    },
-    onDeactivate: (e) => {
-      // Nearest stop, nudged by how fast you flicked.
-      const y = dragStartY.current + e.translationY + e.velocityY * 0.12;
-      const stops = [SNAP_FULL, SNAP_HALF, SNAP_PEEK];
-      snapSheet(stops.reduce((a, b) => (Math.abs(b - y) < Math.abs(a - y) ? b : a)));
-    },
-  });
-  // The sheet's own list scrolls; while dragging an item it can be nudged.
-  const sheetScrollBy = (dy) => {
-    const p = sheetScroll.current;
+  // The plan's own scroll (nudged while dragging near the edges).
+  const scrollRef = useRef(null);
+  const scrollPos = useRef({ y: 0, max: 0, viewH: 0 });
+  const [headerH, setHeaderH] = useState(insets.top + 150);
+  const scrollBy = (dy) => {
+    const p = scrollPos.current;
     const next = Math.max(0, Math.min(p.max, p.y + dy));
     if (next === p.y) return false;
     p.y = next;
-    sheetScrollRef.current?.scrollTo({ y: next, animated: false });
+    scrollRef.current?.scrollTo({ y: next, animated: false });
     return true;
   };
-  const scrollBy = sheet ? sheetScrollBy : onPageScrollBy;
-  const [drag, setDrag] = useState(null); // { kind: 'item'|'place', item?, place?, title, thumb }
+
+  const [drag, setDrag] = useState(null); // { kind: 'item', item, title, bar, icon }
   const [hover, setHover] = useState(null); // { key, after? }
   const dayStripRef = useRef(null);
   const toastTimer = useRef(null);
@@ -228,13 +255,16 @@ export default function ItineraryTab({
   const ghost = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const hoverRef = useRef(null);
   const dragRef = useRef(null);
+  const settleUntil = useRef(0);
+  const settleTimer = useRef(null);
   const autoScroll = useRef({ timer: null, dir: 0, x: 0, y: 0 });
   // When the last drag ended: the release after a long press must not also
-  // count as a tap (opening the item or the tray chooser).
+  // count as a tap (opening the stop).
   const dragEndedAt = useRef(0);
   const wasDrag = () => !!dragRef.current || Date.now() - dragEndedAt.current < 500;
   const itemsRef = useRef(items);
   itemsRef.current = items;
+
 
   /** A day's slot, in order, from the latest items (never a stale render). */
   const slotList = (day, slot) => itemsRef.current
@@ -242,6 +272,7 @@ export default function ItineraryTab({
     .sort(compareInSlot);
 
   const days = useMemo(() => tripDays(trip, sortedDests), [trip, sortedDests]);
+  const stays = useMemo(() => tripStays(sortedDests), [sortedDests]);
   const daySet = useMemo(() => new Set(days.map((d) => d.day)), [days]);
 
   // Pull down on the plan to reload it (friends' changes also come in live).
@@ -270,35 +301,33 @@ export default function ItineraryTab({
     load();
   }, [load]);
 
-  // Polls about a day and part of the day show inside that slot until the
-  // winner goes into the plan.
-  const [polls, setPolls] = useState(() => peekPolls(trip.id) || []);
-  const pollsLoaded = useRef(!!peekPolls(trip.id));
+  // Weather for the day card (only stops visited now or in the next ~10
+  // days get any). Asked again when the dates or stops change.
+  const [weather, setWeather] = useState(() => peekTripWeather(trip.id));
+  const stopsKey = (sortedDests || []).map((d) => `${d.id}:${d.startDate || ''}:${d.endDate || ''}`).join('|');
   useEffect(() => {
-    if (pollsLoaded.current) rememberPolls(trip.id, polls);
-  }, [polls, trip.id]);
-  const [pollDraft, setPollDraft] = useState(null); // null | { day, slot }
-  // Two or more polls in one slot start folded; these are open.
-  const [openPollIds, setOpenPollIds] = useState(() => new Set());
-  const togglePoll = (id) => setOpenPollIds((prev) => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
+    let cancelled = false;
+    getTripWeather(trip.id).then((w) => { if (!cancelled && w) setWeather(w); });
+    return () => { cancelled = true; };
+  }, [trip.id, trip.startDate, trip.endDate, stopsKey]);
+  // Today's sky moves on (dusk, then night) while the tab is open.
+  useSkyClock(!!weather?.destinations?.some((d) => d.now));
+
+  // Polls live on the Overview. Here an open poll about a day and part of
+  // the day is only a reminder line in that slot ("being voted on"), which
+  // takes you to it, until the winner goes into the plan.
+  const [polls, setPolls] = useState(() => peekPolls(trip.id) || []);
   useEffect(() => {
     let cancelled = false;
     getPolls(trip.id).then((list) => {
       if (cancelled) return;
-      pollsLoaded.current = true;
+      rememberPolls(trip.id, list);
       setPolls(list);
     }).catch(() => {});
     return () => { cancelled = true; };
   }, [trip.id, liveKey]);
-  // Stops and polls a friend just added (live): they glow once.
+  // Stops a friend just added (live): they glow once.
   const freshItems = useLiveArrivals(items, liveKey);
-  const freshPolls = useLiveArrivals(polls, liveKey);
-  const replacePoll = useCallback((poll) => setPolls((prev) => prev.map((p) => (p.id === poll.id ? poll : p))), []);
-  const removePoll = useCallback((id) => setPolls((prev) => prev.filter((p) => p.id !== id)), []);
 
   // A friend changed the trip (live update): reload quietly, but never in the
   // middle of a drag. The reload waits until you let go.
@@ -332,12 +361,35 @@ export default function ItineraryTab({
     if (initialDay != null && daySet.has(initialDay)) setSelectedDay(initialDay);
   }, [initialDay]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Scroll the day strip so the selected day is visible (pills are 64 wide + gap).
+  // The dates are a wheel: the chosen day turns to the middle.
+  const wheelX = useSharedValue(0);
+  const [wheelW, setWheelW] = useState(0);
+  const wheelPlaced = useRef(false);
+  const wheelIdx = useSharedValue(-1);
+  const dialClick = useCallback(() => { Haptics.selectionAsync().catch(() => {}); }, []);
+  // A click each time a date passes the marker (not while it's being placed).
+  const onWheelScroll = useAnimatedScrollHandler((e) => {
+    wheelX.value = e.contentOffset.x;
+    const idx = Math.round(e.contentOffset.x / DAY_PILL_STEP);
+    if (idx !== wheelIdx.value) {
+      if (wheelIdx.value >= 0 && e.contentOffset.x > -1) runOnJS(dialClick)();
+      wheelIdx.value = idx;
+    }
+  });
   useEffect(() => {
     const idx = days.findIndex((d) => d.day === selectedDay);
-    if (idx > 2) dayStripRef.current?.scrollTo({ x: (idx - 1) * 72, animated: false });
+    if (idx < 0 || !wheelW) return;
+    dayStripRef.current?.scrollTo({ x: idx * DAY_PILL_STEP, animated: wheelPlaced.current });
+    wheelPlaced.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [days.length, selectedDay != null]);
+  }, [days.length, selectedDay, wheelW]);
+  // Spun by hand: the date it stops on is the day.
+  const onWheelStop = (e) => {
+    if (drag) return;
+    const idx = Math.round(e.nativeEvent.contentOffset.x / DAY_PILL_STEP);
+    const d = days[Math.max(0, Math.min(days.length - 1, idx))];
+    if (d && d.day !== selectedDay) setSelectedDay(d.day);
+  };
 
   useEffect(() => () => {
     clearTimeout(toastTimer.current);
@@ -381,12 +433,6 @@ export default function ItineraryTab({
     setToast({ message, undo });
     toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
   }, []);
-
-  const markBusy = (id, on) => setBusyIds((prev) => {
-    const next = new Set(prev);
-    if (on) next.add(id); else next.delete(id);
-    return next;
-  });
 
   // ── Changes (optimistic, put back on failure) ───────────────────────────
   /**
@@ -465,14 +511,21 @@ export default function ItineraryTab({
    * appears straight away with a temporary id; the server copy replaces it
    * when the save finishes (or it's taken back out if the save fails).
    */
-  const addPlace = (place, { day, slot, index = null, startTime = null }) => {
+  /** Where a timed item goes in its part of the day: before the first later one. */
+  const timeIndex = (list, time) => {
+    const m = timeToMinutes(time);
+    if (m == null) return list.length;
+    const i = list.findIndex((it) => hasTime(it.startTime) && timeToMinutes(it.startTime) > m);
+    return i < 0 ? list.length : i;
+  };
+
+  const addPlace = (place, { day, slot, index = null, startTime = null, notes = null }) => {
     if (plannedPlaceIds.has(place.id)) return;
     const stopId = place.destId || current?.stop?.id;
     if (!stopId) return;
-    setTrayPick(null);
 
     const list = slotList(day, slot);
-    const at = index == null ? list.length : Math.max(0, Math.min(index, list.length));
+    const at = index == null ? timeIndex(list, startTime) : Math.max(0, Math.min(index, list.length));
     const tempId = `temp-${place.id}-${Date.now()}`;
     const draft = {
       id: tempId,
@@ -484,7 +537,7 @@ export default function ItineraryTab({
       scheduledDate: dayToIso(day),
       startTime,
       endTime: null,
-      notes: null,
+      notes: notes || null,
       slot,
       sortOrder: at,
       createdAt: new Date().toISOString(),
@@ -506,6 +559,7 @@ export default function ItineraryTab({
       category: draft.category,
       scheduledDate: draft.scheduledDate,
       startTime,
+      notes: notes || null,
       slot,
       sortOrder: at,
     }).then((item) => {
@@ -539,30 +593,42 @@ export default function ItineraryTab({
     showToast(`Added to ${SLOT_LABEL[slot]}${day !== current?.day ? ` · Day ${dayNo}` : ''}`, undo);
   };
 
-  /** A custom entry ("Flight to Osaka", "Check in") typed into a slot. */
-  const addCustom = async (slot) => {
-    const title = addText.trim();
+  /** A typed entry ("Flight to Osaka", "Check in"). Resolves true when it's in. */
+  const addCustom = async ({ title, category = 'custom', slot, notes = null, startTime = null }) => {
     const stopId = current?.stop?.id;
-    if (!title || !stopId || busyIds.has('new')) return;
-    markBusy('new', true);
+    if (!title || !stopId) return false;
     try {
       const list = slotList(current.day, slot);
+      const at = timeIndex(list, startTime);
       const created = await createItineraryItem(trip.id, {
         destinationId: stopId,
         title,
-        category: 'custom',
+        category,
         scheduledDate: dayToIso(current.day),
+        startTime,
         slot,
-        sortOrder: list.length,
+        notes: notes || null,
+        sortOrder: at,
       });
+      // Later ones in the part move down one.
+      const shifted = list.slice(at);
       animateNext();
-      setItems((prev) => [...prev, created]);
-      setAddText('');
-      setAddingSlot(null);
+      setItems((prev) => [
+        ...prev.map((i) => {
+          const n = shifted.indexOf(i);
+          return n < 0 ? i : { ...i, sortOrder: at + 1 + n };
+        }),
+        { ...created, sortOrder: at },
+      ]);
+      if (shifted.length) {
+        arrangeItinerary(trip.id, shifted.map((i, n) => ({
+          id: i.id, scheduledDate: i.scheduledDate, slot, sortOrder: at + 1 + n,
+        }))).catch(() => {});
+      }
+      return true;
     } catch (e) {
       showAlert('Could not add that', errorMessage(e));
-    } finally {
-      markBusy('new', false);
+      return false;
     }
   };
 
@@ -662,9 +728,7 @@ export default function ItineraryTab({
   // ── Drag and drop ────────────────────────────────────────────────────────
   const startDrag = (payload, x, y) => {
     if (!canEdit) return;
-    setExpandedId(null);
-    setTrayPick(null);
-    setAddingSlot(null);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     clearTimeout(toastTimer.current);
     setToast(null);
     ghost.setValue({ x, y });
@@ -676,20 +740,40 @@ export default function ItineraryTab({
     zones.measureAll();
   };
 
-  // Measure again once the drag layout is on screen (e.g. Anytime appears).
+  // Measure again once the drag layout is on screen (Anytime and the bin
+  // appear), and whenever the gap moves (the cards around it shift).
   useEffect(() => {
     if (!drag) return undefined;
     const frame = requestAnimationFrame(() => zones.measureAll());
     return () => cancelAnimationFrame(frame);
-  }, [drag, zones]);
+  }, [drag, hover, zones]);
+
+  const applyHover = (hit) => {
+    hoverRef.current = hit;
+    setHover(hit);
+    if (hit) Haptics.selectionAsync().catch(() => {});
+  };
 
   const updateHover = (x, y) => {
-    const hit = zones.hit(x, y);
+    // On the gap itself: it stays where it is.
+    const gap = zones.rect('placeholder');
+    if (gap && x >= gap.x && x <= gap.x + gap.w && y >= gap.y - 4 && y <= gap.y + gap.h + 4) return;
+    let hit = zones.hit(x, y);
+    // Over the card being dragged: no gap (it would land where it is).
+    if (hit?.key === `item:${dragRef.current?.item?.id}`) hit = null;
     const prev = hoverRef.current;
-    if (hit?.key !== prev?.key || hit?.after !== prev?.after) {
-      hoverRef.current = hit;
-      setHover(hit);
+    if (hit?.key === prev?.key && hit?.after === prev?.after) return;
+    // Let the list settle around a new gap before moving it again.
+    const now = Date.now();
+    if (now < settleUntil.current) {
+      clearTimeout(settleTimer.current);
+      settleTimer.current = setTimeout(() => {
+        if (dragRef.current) updateHover(autoScroll.current.x, autoScroll.current.y);
+      }, settleUntil.current - now + 16);
+      return;
     }
+    settleUntil.current = now + HOVER_SETTLE_MS;
+    applyHover(hit);
   };
 
   const stopAutoScroll = () => {
@@ -698,8 +782,8 @@ export default function ItineraryTab({
     autoScroll.current.dir = 0;
   };
 
-  // Near the screen's top or bottom while dragging (e.g. up from a long
-  // "Not planned yet" list): scroll the page, re-measuring drop targets.
+  // Near the top or bottom of the plan while dragging: scroll it, measuring
+  // the drop targets again as they move.
   const setAutoScroll = (dir) => {
     const a = autoScroll.current;
     if (dir === a.dir) return;
@@ -707,19 +791,21 @@ export default function ItineraryTab({
     if (!dir) return;
     a.dir = dir;
     a.timer = setInterval(() => {
-      if (!scrollBy?.(dir * 24)) return;
+      if (!scrollBy(dir * 22)) return;
       zones.measureAll();
       setTimeout(() => updateHover(a.x, a.y), 16);
     }, 40);
   };
 
+  const binTop = screenH - TAB_BAR_SPACE - BIN_HEIGHT;
   const moveDrag = (x, y) => {
     ghost.setValue({ x, y });
     autoScroll.current.x = x;
     autoScroll.current.y = y;
-    const topZone = sheet ? sheetYRef.current + 90 : PAGE_TOP_ZONE;
-    if (y < topZone) setAutoScroll(-1);
-    else if (y > SCREEN_H - TAB_BAR_SPACE - 70 && drag?.kind !== 'item') setAutoScroll(1);
+    // Just under the dates (not on them: they're drop targets), and just
+    // above the bin.
+    if (y > headerH && y < headerH + 70) setAutoScroll(-1);
+    else if (y > binTop - 80 && y < binTop - 4) setAutoScroll(1);
     else setAutoScroll(0);
     updateHover(x, y);
   };
@@ -729,7 +815,10 @@ export default function ItineraryTab({
     dragRef.current = null;
     dragEndedAt.current = Date.now();
     stopAutoScroll();
-    const hit = canceled ? null : zones.hit(x, y);
+    clearTimeout(settleTimer.current);
+    settleUntil.current = 0;
+    // Where it lands is what was shown (the gap / the highlighted target).
+    const hit = canceled ? null : (hoverRef.current || null);
     setDrag(null);
     setHover(null);
     hoverRef.current = null;
@@ -740,84 +829,90 @@ export default function ItineraryTab({
 
   const dropOn = (payload, hit) => {
     const [kind, value] = [hit.key.split(':')[0], hit.key.slice(hit.key.indexOf(':') + 1)];
-    const isItem = payload.kind === 'item';
-
+    const moving = payload.item;
     if (kind === 'dock-bin') {
-      if (isItem) removeItem(payload.item);
+      removeItem(moving);
+      return;
+    }
+    if (kind === 'day') {
+      const day = Number(value);
+      if (day !== isoToDay(moving.scheduledDate)) moveItem(moving.id, { day, slot: slotOf(moving) });
       return;
     }
     if (!current) return;
     if (kind === 'item') {
       // Before or after another card, in that card's part of the day.
       const target = items.find((i) => i.id === value);
-      if (!target || (isItem && target.id === payload.item.id)) return;
+      if (!target || target.id === moving.id) return;
       const slot = slotOf(target);
-      const list = slotList(current.day, slot).filter((i) => !isItem || i.id !== payload.item.id);
+      const list = slotList(current.day, slot).filter((i) => i.id !== moving.id);
       const index = list.findIndex((i) => i.id === target.id) + (hit.after ? 1 : 0);
-      if (isItem) {
-        moveItem(payload.item.id, { day: current.day, slot, index },
-          { toastText: payload.item.slotKey === slot ? 'Reordered' : undefined });
-      } else {
-        addPlace(payload.place, { day: current.day, slot, index });
-      }
+      moveItem(moving.id, { day: current.day, slot, index },
+        { toastText: slotOf(moving) === slot ? 'Reordered' : undefined });
       return;
     }
-    if (kind === 'slot') {
-      if (isItem) moveItem(payload.item.id, { day: current.day, slot: value });
-      else addPlace(payload.place, { day: current.day, slot: value });
-    }
+    if (kind === 'slot') moveItem(moving.id, { day: current.day, slot: value });
   };
 
   const dragHandlers = { onStart: startDrag, onMove: moveDrag, onEnd: endDrag };
 
-  // ── Overlay (ghost, drop bar, toast), drawn by the trip screen ──────────
+  /** One place up or down the day (into the next part at the ends): the handle's screen-reader actions. */
+  const nudge = (item, dir) => {
+    const day = isoToDay(item.scheduledDate);
+    const slot = slotOf(item);
+    const list = slotList(day, slot);
+    const pos = list.findIndex((i) => i.id === item.id);
+    Haptics.selectionAsync().catch(() => {});
+    if (dir < 0 && pos > 0) {
+      moveItem(item.id, { day, slot, index: pos - 1 }, { quiet: true });
+    } else if (dir > 0 && pos < list.length - 1) {
+      moveItem(item.id, { day, slot, index: pos + 1 }, { quiet: true });
+    } else {
+      const next = SLOT_KEYS[SLOT_KEYS.indexOf(slot) + dir];
+      if (next) moveItem(item.id, { day, slot: next, index: dir < 0 ? null : 0 });
+    }
+  };
+
+  // ── Overlay (ghost, bin, toast), drawn by the trip screen ───────────────
   const overlay = useMemo(() => {
     if (!drag && !toast) return null;
     return (
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         {drag && (
           <>
-            {/* Only a remove target while dragging an item (moving to another
-                day is in the item's own panel). */}
-            {drag.kind === 'item' && (
-              <View
-                ref={zones.register('dock-bin')}
-                onLayout={() => zones.measure('dock-bin')}
-                collapsable={false}
-                pointerEvents="none"
-                style={[styles.dockBin, { bottom: TAB_BAR_SPACE }, hover?.key === 'dock-bin' && styles.dockBinOn]}
-              >
-                <Ionicons name="trash-outline" size={18} color={hover?.key === 'dock-bin' ? COLORS.white : COLORS.error} />
-                <Text style={[styles.dockBinText, hover?.key === 'dock-bin' && styles.dockTextOn]}>Drop here to remove</Text>
-              </View>
-            )}
+            <View
+              ref={zones.register('dock-bin')}
+              onLayout={() => zones.measure('dock-bin')}
+              collapsable={false}
+              pointerEvents="none"
+              style={[styles.dockBin, { bottom: TAB_BAR_SPACE }, hover?.key === 'dock-bin' && styles.dockBinOn]}
+            >
+              <Ionicons name="trash-outline" size={20} color={hover?.key === 'dock-bin' ? COLORS.white : COLORS.error} />
+              <Text style={[styles.dockBinText, hover?.key === 'dock-bin' && styles.dockTextOn]}>Drop here to remove</Text>
+            </View>
 
             {/* The card under your finger. */}
             <Animated.View
               pointerEvents="none"
               style={[
                 styles.ghost,
-                { transform: [{ translateX: Animated.subtract(ghost.x, 40) }, { translateY: Animated.subtract(ghost.y, 34) }] },
+                { transform: [{ translateX: Animated.subtract(ghost.x, 150) }, { translateY: Animated.subtract(ghost.y, 36) }] },
               ]}
             >
-              <View style={[styles.ghostBar, { backgroundColor: drag.bar || COLORS.accent }]} />
-              {drag.thumb ? (
-                <Image source={{ uri: drag.thumb }} style={styles.ghostThumb} contentFit="cover" />
-              ) : (
-                <View style={[styles.ghostThumb, styles.thumbEmpty]}>
-                  <Ionicons name="bookmark" size={16} color={COLORS.textMuted} />
-                </View>
-              )}
+              <View style={[styles.ghostTile, { backgroundColor: drag.bar || COLORS.accent }]}>
+                <Ionicons name={drag.icon || 'bookmark'} size={20} color={COLORS.white} />
+              </View>
               <Text style={styles.ghostTitle} numberOfLines={2}>{drag.title}</Text>
+              <Ionicons name="reorder-three" size={24} color={COLORS.textMuted} />
             </Animated.View>
           </>
         )}
 
         {!drag && toast && (
-          <View style={[styles.toast, { bottom: TAB_BAR_SPACE }]}>
+          <View style={[styles.toast, { bottom: TAB_BAR_SPACE + 58 + SIZES.spacing_md }]}>
             <Text style={styles.toastText} numberOfLines={1}>{toast.message}</Text>
             {toast.undo && (
-              <TouchableOpacity onPress={toast.undo} hitSlop={8} accessibilityRole="button">
+              <TouchableOpacity onPress={toast.undo} hitSlop={10} accessibilityRole="button">
                 <Text style={styles.toastUndo}>Undo</Text>
               </TouchableOpacity>
             )}
@@ -825,207 +920,102 @@ export default function ItineraryTab({
         )}
       </View>
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     // Only drag / hover / toast changes rebuild it: anything else here would
-  // re-send it to the trip screen on every render (an update loop).
+    // re-send it to the trip screen on every render (an update loop).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drag, hover, toast]);
 
   useEffect(() => {
     renderOverlay?.(overlay);
   }, [overlay, renderOverlay]);
 
-  useEffect(() => () => clearInterval(autoScroll.current.timer), []);
+  useEffect(() => () => {
+    clearInterval(autoScroll.current.timer);
+    clearTimeout(settleTimer.current);
+  }, []);
 
-  // ── Map at the top, the tab on a sheet over it ─────────────────────────
-  // Where to centre the map when the day has nothing on it: a stop's city.
-  const areaStop = (current?.stop && Number.isFinite(current.stop.latitude) ? current.stop : null)
-    || sortedDests.find((d) => Number.isFinite(d.latitude) && Number.isFinite(d.longitude));
-  const area = areaStop ? { latitude: areaStop.latitude, longitude: areaStop.longitude } : null;
-  /** Card for a tapped pin: photo, what/when, rating and area, actions. */
-  const renderPinCard = (pin, map, stops) => {
-    const isStop = pin.type === 'stop';
-    const d = pin.data;
-    const place = isStop ? d.place : d.place;
-    const item = isStop ? d.item : null;
-    const cat = ITINERARY_CATEGORY[isStop ? item?.category : placeToItineraryCategory(place?.category)]
-      || ITINERARY_CATEGORY.custom;
-    const photo = place ? (placePhotoUrl(place.placeId) || normalizePhotoUrl(place.photoUrl)) : null;
-    const prev = isStop && d.n > 1 ? stops[d.n - 2] : null;
-    const travel = prev ? travelBetween(prev, d) : null;
-    const label = isStop
-      ? [`Stop ${d.n}`, SLOT_LABEL[slotOf(item)], hasTime(item?.startTime) ? timeLabel(item.startTime) : null]
-        .filter(Boolean).join(' · ')
-      : 'Saved, not planned yet';
-    const area = areaFromAddress(place?.vicinity, place?.destName);
-    // Area last: a long one gets the "…" instead of the category.
-    const sub = [
-      ratingText(place?.rating) || null,
-      cat.label,
-      area || null,
-    ].filter(Boolean).join(' · ');
-    const directionsTo = () => {
-      const q = `${d.latitude},${d.longitude}`;
-      Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${q}`
-        + `${place?.placeId ? `&destination_place_id=${encodeURIComponent(place.placeId)}` : ''}`).catch(() => {});
-    };
-    return (
-      <View style={[styles.mapExtraCard, { top: SNAP_FULL + 44 }]}>
-        <View style={styles.pinCardTop}>
-          {photo ? (
-            <Image source={{ uri: photo }} style={styles.pinCardPhoto} contentFit="cover" cachePolicy="memory-disk" />
-          ) : (
-            <View style={[styles.pinCardPhoto, styles.itemIconTile, { backgroundColor: cat.tint }]}>
-              <Ionicons name={cat.icon} size={22} color={cat.color} />
-            </View>
-          )}
-          <View style={styles.flex}>
-            <Text style={[styles.mapExtraLabel, isStop && { color: cat.color }]} numberOfLines={1}>{label}</Text>
-            <Text style={styles.mapExtraTitle} numberOfLines={2}>{d.title}</Text>
-            {!!sub && <Text style={styles.pinCardSub} numberOfLines={1}>{sub}</Text>}
-            {travel && (
-              <Text style={styles.pinCardSub} numberOfLines={1}>
-                {travelLabel(travel)} from stop {prev.n}
-              </Text>
-            )}
-          </View>
-          <TouchableOpacity onPress={() => setMapPin(null)} hitSlop={8} accessibilityLabel="Close">
-            <Ionicons name="close" size={20} color={COLORS.textMuted} />
-          </TouchableOpacity>
-        </View>
-        {!!item?.notes && <Text style={styles.pinCardNote} numberOfLines={2}>{item.notes}</Text>}
-
-        {!isStop && map.onPlan && (
-          <View style={styles.pickChips}>
-            {DAY_SLOTS.map((sl) => (
-              <TouchableOpacity
-                key={sl.key}
-                style={styles.pickChip}
-                onPress={() => { map.onPlan(place, sl.key); setMapPin(null); }}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel={`Plan in the ${sl.label.toLowerCase()}`}
-              >
-                <Ionicons name={sl.icon} size={14} color={COLORS.primary} />
-                <Text style={styles.pickChipText}>{sl.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-        <View style={styles.pinCardActions}>
-          {isStop && (
-            <TouchableOpacity
-              style={styles.pinCardButton}
-              onPress={() => {
-                setMapPin(null);
-                animateNext();
-                setExpandedId(d.id);
-                if (sheetYRef.current === SNAP_PEEK) snapSheet(SNAP_HALF);
-              }}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-            >
-              <Ionicons name="list-outline" size={15} color={COLORS.primary} />
-              <Text style={styles.pinCardButtonText}>Show in plan</Text>
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity style={styles.pinCardButton} onPress={directionsTo} activeOpacity={0.85} accessibilityRole="button">
-            <Ionicons name="navigate-outline" size={15} color={COLORS.primary} />
-            <Text style={styles.pinCardButtonText}>Directions</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  };
-
-  const wrap = (content, map = {}) => {
-    if (!sheet) return content;
-    const stops = map.stops || [];
-    const extrasOnMap = map.extras || [];
-    return (
-      <View style={styles.sheetScreen}>
-        <DayMapBackground
-          stops={stops}
-          extras={extrasOnMap}
-          area={area}
-          topInset={SNAP_FULL}
-          bottomInset={screenH - sheetTop}
-          selectedId={mapPin?.data.id || null}
-          onPressStop={(st) => setMapPin({ type: 'stop', data: st })}
-          onPressExtra={(x) => setMapPin({ type: 'extra', data: x })}
-        />
-        {heroControls}
-        {stops.length > 0 && (
+  // ── Frame: header + dates on top, the plan scrolling under them ─────────
+  const wrap = (content, { dayStrip = null, fab = false, sheets = null, map = false } = {}) => (
+    <View style={styles.screen}>
+      {/* The same header as Budget and Checklist (title in the middle, back on
+          the left), with the dates under it. */}
+      <ScreenHeader
+        floating={false}
+        title="Itinerary"
+        subtitle={trip.name}
+        titleInset={headerRight ? 96 : 38 + SIZES.spacing_sm}
+        style={styles.header}
+        onLayout={(e) => setHeaderH(Math.round(e.nativeEvent.layout.height))}
+        left={(
           <TouchableOpacity
-            style={[styles.mapFab, { top: SNAP_FULL - 2 }]}
-            onPress={() => openDirections(stops)}
-            activeOpacity={0.85}
+            style={styles.back}
+            onPress={onBack}
+            activeOpacity={0.8}
             accessibilityRole="button"
-            accessibilityLabel="Open the day's route in Google Maps"
+            accessibilityLabel="Back to overview"
+            hitSlop={8}
           >
-            <Ionicons name="navigate" size={15} color={COLORS.primary} />
-            <Text style={styles.mapFabText}>Directions</Text>
+            <Ionicons name="chevron-back" size={22} color={COLORS.white} />
           </TouchableOpacity>
         )}
-
-        {/* Pin tapped: a small card with the place's details. */}
-        {mapPin && renderPinCard(mapPin, map, stops)}
-
-        {/* The plan, in a sheet you drag by its top. */}
-        <Animated.View
-          style={[styles.planSheet, { height: screenH - SNAP_FULL, transform: [{ translateY: sheetY }] }]}
-        >
-          <GestureDetector gesture={sheetPan}>
-            <View style={styles.sheetHandleArea}>
+        right={(map || headerRight) ? (
+          <View style={styles.headerRight}>
+            {headerRight}
+            {/* The day's map: always in reach, whatever is scrolled. */}
+            {map && (
               <TouchableOpacity
-                style={styles.sheetHandleTap}
-                onPress={() => snapSheet(sheetYRef.current === SNAP_FULL ? SNAP_HALF : SNAP_FULL)}
-                activeOpacity={0.9}
+                style={styles.back}
+                onPress={() => setMapOpen(true)}
+                activeOpacity={0.8}
+                hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel={sheetTop === SNAP_FULL ? 'Show more map' : 'Show more of the plan'}
+                accessibilityLabel="Show the day on a map"
               >
-                <View style={styles.grabber} />
-                <View style={styles.sheetTitleRow}>
-                  <Text style={styles.sheetTitle} numberOfLines={1}>{map.title || 'Itinerary'}</Text>
-                  {stops.length > 0 && (
-                    <Text style={styles.count}>{stops.length} on the map</Text>
-                  )}
-                </View>
+                <Ionicons name="map-outline" size={19} color={COLORS.white} />
               </TouchableOpacity>
-            </View>
-          </GestureDetector>
-          <ScrollView
-            ref={sheetScrollRef}
-            style={styles.flex}
-            scrollEnabled={!drag}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            scrollEventThrottle={16}
-            onScroll={(e) => { sheetScroll.current.y = e.nativeEvent.contentOffset.y; onSheetScroll?.(e); trayArea.current?.check(); }}
-            onMomentumScrollEnd={() => trayArea.current?.check()}
-            onLayout={(e) => { sheetScroll.current.viewH = e.nativeEvent.layout.height; }}
-            onContentSizeChange={(_, h) => {
-              const p = sheetScroll.current;
-              p.max = Math.max(0, h - p.viewH);
-              trayArea.current?.check();
-            }}
-            // The part of the sheet below the screen edge stays reachable.
-            contentContainerStyle={[styles.sheetContent, { paddingBottom: sheetTop - SNAP_FULL + TAB_BAR_SPACE + SIZES.spacing_base }]}
-            refreshControl={(
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={refresh}
-                enabled={!drag}
-                tintColor={COLORS.accent}
-                colors={[COLORS.accent]}
-              />
             )}
-          >
-            {content}
-          </ScrollView>
-        </Animated.View>
+          </View>
+        ) : null}
+      >
+        {dayStrip}
+      </ScreenHeader>
+
+      {/* The plan (also the area where stops count as drop targets). */}
+      <View ref={zones.register('timeline')} collapsable={false} style={styles.flex}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.flex}
+          scrollEnabled={!drag}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={16}
+          onScroll={(e) => { scrollPos.current.y = e.nativeEvent.contentOffset.y; onListScroll?.(e); }}
+          onLayout={(e) => { scrollPos.current.viewH = e.nativeEvent.layout.height; }}
+          onContentSizeChange={(_, h) => {
+            const p = scrollPos.current;
+            p.max = Math.max(0, h - p.viewH);
+          }}
+          contentContainerStyle={[styles.content, { paddingBottom: TAB_BAR_SPACE + 96 }]}
+          refreshControl={(
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={refresh}
+              enabled={!drag}
+              tintColor={COLORS.accent}
+              colors={[COLORS.accent]}
+            />
+          )}
+        >
+          {content}
+        </ScrollView>
       </View>
-    );
-  };
+
+      {fab && !drag && (
+        <FloatingAddButton onPress={() => openAdd(null)} accessibilityLabel="Add a stop" />
+      )}
+      {sheets}
+    </View>
+  );
 
   // ── States ───────────────────────────────────────────────────────────────
   // Loading: placeholders shaped like the plan, so nothing jumps when it arrives.
@@ -1094,15 +1084,30 @@ export default function ItineraryTab({
     .flatMap((d) => (d.places || [])
       .filter((p) => !plannedPlaceIds.has(p.id))
       .map((p) => ({ ...p, destId: d.id, destName: d.name })));
-  const plannedDays = days.filter((d) => DAY_SLOTS.some((s) => slotsFor(d.day)[s.key].length)).length;
 
   const thumbFor = (item) => {
-    const place = item.tripPlaceId ? placeById.get(item.tripPlaceId) : null;
+    const place = item?.tripPlaceId ? placeById.get(item.tripPlaceId) : null;
     return place ? (placePhotoUrl(place.placeId) || normalizePhotoUrl(place.photoUrl)) : null;
   };
 
   // The day in visiting order (Morning → Afternoon → Evening → Anytime).
   const dayOrder = DAY_SLOTS.flatMap((sl) => daySlots[sl.key]);
+  // The card's "First up": the day's first stop, when it is, and how it looks.
+  const firstStop = dayOrder[0] || null;
+  const firstCat = (firstStop && ITINERARY_CATEGORY[firstStop.category]) || ITINERARY_CATEGORY.custom;
+  const firstWhen = !firstStop ? null
+    : (timeToMinutes(firstStop.startTime) != null
+      ? timeLabel(firstStop.startTime)
+      : DAY_SLOTS.find((sl) => sl.key === slotOf(firstStop))?.label || null);
+  const passPlace = current.stop
+    ? (current.fromStop ? `${current.fromStop.name} → ${current.stop.name}` : current.stop.name)
+    : null;
+  const passKicker = [
+    `DAY ${current.index + 1} OF ${days.length}`,
+    current.day === todayDay() ? 'TODAY' : null,
+    passPlace ? passPlace.toUpperCase() : null,
+  ].filter(Boolean).join(' · ');
+
   const coordsOf = (item) => {
     const p = item.tripPlaceId ? placeById.get(item.tripPlaceId) : null;
     return p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude)
@@ -1127,11 +1132,43 @@ export default function ItineraryTab({
       ...c,
     });
   });
+  // Time spent getting from stop to stop (for the card's footer).
+  const moveMinutes = mapStops.reduce((sum, st, i) => (
+    i ? sum + (travelBetween(mapStops[i - 1], st)?.minutes || 0) : sum
+  ), 0);
+
+  // The day on the map: numbered stops, plus this stop's unplanned spots
+  // as faded pins (plannable from the full map).
+  const extras = unplanned
+    .filter((p) => p.destId === current.stop?.id && Number.isFinite(p.latitude) && Number.isFinite(p.longitude))
+    .map((p) => ({ id: p.id, title: p.placeName, latitude: p.latitude, longitude: p.longitude, place: p }));
+  // Where to centre the map when the day has nothing on it: a stop's city.
+  const areaStop = (current?.stop && Number.isFinite(current.stop.latitude) ? current.stop : null)
+    || sortedDests.find((d) => Number.isFinite(d.latitude) && Number.isFinite(d.longitude));
+  const area = areaStop ? { latitude: areaStop.latitude, longitude: areaStop.longitude } : null;
+  const dayTitle = `Day ${current.index + 1}${current.stop ? ` · ${current.stop.name}` : ''}`;
+
+  // The floating + adds after what's already planned (or in the morning).
+  /** Open a stop as tapping it in the plan does (stay entries open the stay). */
+  function openStop(item) {
+    if (String(item.id).startsWith('temp-')) return;
+    if (item.stayRole) {
+      const st = stays.find((x) => x.id === item.tripPlaceId);
+      if (st) setStaySheet({ stay: st });
+      return;
+    }
+    setExpandedId(item.id);
+  }
+
+  function openAdd(slotKey) {
+    if (!canEdit) return;
+    const last = ['evening', 'afternoon', 'morning'].find((k) => daySlots[k].length);
+    setAddSlot(slotKey || last || 'morning');
+  }
 
   /**
-   * Between two stops: where you're coming from and how far it is ("From
-   * Kashi Art Café · 12 min walk"). Free time only within the same part of
-   * the day, and only when it's a useful gap (30 min – 3 h).
+   * Between two stops: how far it is ("12 min walk · 0.9 km"), and free time
+   * within the same part of the day when it's a useful gap (30 min – 3 h).
    */
   const renderGap = (prev, item) => {
     const travel = travelBetween(coordsOf(prev), coordsOf(item));
@@ -1141,460 +1178,543 @@ export default function ItineraryTab({
       const gap = timeToMinutes(item.startTime) - prevEnd - (travel?.minutes || 0);
       if (gap >= 30 && gap <= 180) free = `${formatDuration(gap)} free`;
     }
-    if (!travel && !free) return null;
+    if (!travel && !free) {
+      return (
+        <View key={`gap-${item.id}`} style={styles.gapSpace}>
+          <View style={styles.gapLine} />
+        </View>
+      );
+    }
     return (
       <View key={`gap-${item.id}`} style={styles.gapRow}>
         <View style={styles.gapLine} />
-        {travel && (
-          <Ionicons
-            name={travel.mode === 'drive' ? 'car-outline' : travel.mode === 'walk' ? 'walk-outline' : 'location-outline'}
-            size={13}
-            color={COLORS.textMuted}
-          />
-        )}
-        {/* The stop name shrinks with "…"; the travel time and free time always show. */}
-        {travel && (
+        <View style={styles.gapChip}>
+          {travel && (
+            <Ionicons
+              name={travel.mode === 'drive' ? 'car-outline' : travel.mode === 'walk' ? 'walk-outline' : 'location-outline'}
+              size={14}
+              color={COLORS.textSecondary}
+            />
+          )}
           <Text style={styles.gapText} numberOfLines={1}>
-            From <Text style={styles.gapFrom}>{prev.title}</Text>
+            {[travel ? travelLabel(travel) : null, free].filter(Boolean).join('  ·  ')}
           </Text>
-        )}
-        <Text style={styles.gapInfo} numberOfLines={1}>
-          {(travel ? '·  ' : '') + [travel ? travelLabel(travel) : null, free].filter(Boolean).join('  ·  ')}
-        </Text>
+        </View>
       </View>
     );
   };
 
-  /** A card: number (if on the map), title, optional time pill, type, note. */
-  const renderItem = (item, slotKey) => {
-    const cat = ITINERARY_CATEGORY[item.category] || ITINERARY_CATEGORY.custom;
-    const thumb = thumbFor(item);
-    const open = expandedId === item.id;
-    const dragging = drag?.kind === 'item' && drag.item.id === item.id;
-    const timed = hasTime(item.startTime);
-    const hoverHere = hover?.key === `item:${item.id}` && !dragging;
-    const n = stopNumber.get(item.id);
-    // Just added and still saving: shown, but not editable or draggable yet.
-    const saving = String(item.id).startsWith('temp-');
-    const toggle = () => {
-      if (!canEdit || saving || wasDrag()) return;
-      animateNext();
-      setExpandedId(open ? null : item.id);
-    };
-    return (
-      <View key={item.id} ref={zones.register(`item:${item.id}`)} collapsable={false}>
-        {hoverHere && !hover.after && <View style={styles.dropLine} />}
-        <DragSource
-          enabled={canEdit && !open && !saving}
-          payload={{ kind: 'item', item: { ...item, slotKey }, title: item.title, thumb, bar: cat.bar }}
-          {...dragHandlers}
-        >
-          <View style={[styles.item, open && styles.itemOpen, dragging && styles.itemDragging, saving && styles.itemSaving]}>
-            <ArrivalGlow active={freshItems.has(item.id)} />
-            <View style={[styles.itemBar, { backgroundColor: cat.bar }]} />
-            <View style={styles.flex}>
-              <TouchableOpacity
-                style={styles.itemRow}
-                onPress={toggle}
-                disabled={!canEdit}
-                activeOpacity={0.85}
-                accessibilityRole={canEdit ? 'button' : undefined}
-                accessibilityLabel={[n ? `Stop ${n}` : null, item.title, timed ? `at ${timeLabel(item.startTime)}` : null, cat.label].filter(Boolean).join(', ')}
-                accessibilityHint={canEdit ? 'Tap to edit. Hold to drag.' : undefined}
-              >
-                {n ? (
-                  <View style={[styles.stopNo, { backgroundColor: cat.bar }]}>
-                    <Text style={styles.stopNoText}>{n}</Text>
-                  </View>
-                ) : (
-                  <View style={[styles.stopNo, { backgroundColor: cat.tint }]}>
-                    <Ionicons name={cat.icon} size={13} color={cat.color} />
-                  </View>
-                )}
-                <View style={styles.itemText}>
-                  <Text style={styles.itemTitle} numberOfLines={1}>{item.title}</Text>
-                  <View style={styles.itemMetaRow}>
-                    {timed && (
-                      <View style={styles.timePill}>
-                        <Ionicons name="time" size={11} color={COLORS.primary} />
-                        <Text style={styles.timePillText}>
-                          {timeLabel(item.startTime)}{hasTime(item.endTime) ? `–${timeLabel(item.endTime)}` : ''}
-                        </Text>
-                      </View>
-                    )}
-                    <Text style={styles.itemMeta} numberOfLines={1}>
-                      <Text style={{ color: cat.color }}>{cat.label}</Text>
-                      {!!item.notes && !open ? `  ·  ${item.notes}` : ''}
-                    </Text>
-                  </View>
-                </View>
-                {canEdit && (
-                  <Ionicons
-                    name={open ? 'chevron-up' : 'ellipsis-horizontal'}
-                    size={16}
-                    color={COLORS.textMuted}
-                    style={styles.itemMore}
-                  />
-                )}
-              </TouchableOpacity>
-              {/* Activities with a place: "Book tickets" when Viator has tours for it. */}
-              {item.category === 'activity' && !open && !saving && coordsOf(item) && (
-                <BookTicketsChip
-                  name={placeById.get(item.tripPlaceId)?.placeName || item.title}
-                  lat={coordsOf(item).latitude}
-                  lng={coordsOf(item).longitude}
-                  style={styles.itemTickets}
-                />
-              )}
-              {open && (
-                <ItemEditor
-                  item={item}
-                  days={days}
-                  currentDay={current.day}
-                  onSlot={(slot) => moveItem(item.id, { day: current.day, slot })}
-                  onTime={(time) => setItemTime(item, time)}
-                  onClearTime={() => updateItem(item, { startTime: '', endTime: '' })}
-                  onSave={(changes) => updateItem(item, changes)}
-                  onMoveDay={(day) => { setExpandedId(null); moveItem(item.id, { day, slot: slotOf(item) }); }}
-                  onRemove={() => removeItem(item)}
-                />
-              )}
-            </View>
-          </View>
-        </DragSource>
-        {hoverHere && hover.after && <View style={styles.dropLine} />}
-      </View>
-    );
-  };
-
-  /** Inline "type an entry" box for a part of the day. */
-  const renderAddBox = (slotKey) => (
-    <View style={styles.addRow}>
-      <TextInput
-        style={styles.addInput}
-        value={addText}
-        onChangeText={setAddText}
-        placeholder="e.g. Check in, Flight to Osaka"
-        placeholderTextColor={COLORS.textMuted}
-        autoFocus
-        returnKeyType="done"
-        onSubmitEditing={() => addCustom(slotKey)}
-        maxLength={120}
-      />
-      {busyIds.has('new') ? (
-        <ActivityIndicator size="small" color={COLORS.primary} />
-      ) : (
-        <>
-          <TouchableOpacity onPress={() => addCustom(slotKey)} hitSlop={8} accessibilityLabel="Add">
-            <Ionicons name="checkmark-circle" size={26} color={addText.trim() ? COLORS.accent : COLORS.border} />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => setAddingSlot(null)} hitSlop={8} accessibilityLabel="Cancel">
-            <Ionicons name="close" size={20} color={COLORS.textMuted} />
-          </TouchableOpacity>
-        </>
-      )}
+  const placeholder = (key) => (
+    <View
+      key={key}
+      ref={zones.register('placeholder')}
+      collapsable={false}
+      onLayout={() => zones.measureAll()}
+      style={styles.placeholder}
+    >
+      <Ionicons name="arrow-down" size={16} color={COLORS.accentDeep} />
+      <Text style={styles.placeholderText}>Drop here</Text>
     </View>
   );
 
+  /** A stop: type tile (with its map number), title, time and type, note; handle. */
+  const renderItem = (item, { first = false, last = false } = {}) => {
+    const cat = ITINERARY_CATEGORY[item.category] || ITINERARY_CATEGORY.custom;
+    const dragging = drag?.item?.id === item.id;
+    const timed = hasTime(item.startTime);
+    const hoverHere = !!drag && !dragging && hover?.key === `item:${item.id}`;
+    const n = stopNumber.get(item.id);
+    // Just added and still saving: shown, but not editable or movable yet.
+    const saving = String(item.id).startsWith('temp-');
+    // "Check in" / "Check out": made from the stay's nights, so they open the
+    // stay (and move with its dates, not by dragging).
+    const stayEntry = !!item.stayRole;
+    // "Check out · Svamitva Emerald Square": the name as the title, "Check out"
+    // where the type usually goes (so the name isn't cut short).
+    const [stayLabel, ...stayName] = stayEntry ? String(item.title).split(' · ') : [];
+    const shownTitle = stayEntry && stayName.length ? stayName.join(' · ') : item.title;
+    const open = () => {
+      if (saving || wasDrag()) return;
+      if (stayEntry) {
+        const st = stays.find((x) => x.id === item.tripPlaceId);
+        if (st) setStaySheet({ stay: st });
+        return;
+      }
+      setExpandedId(item.id);
+    };
+    const payload = { kind: 'item', item, title: item.title, bar: cat.bar, icon: cat.icon };
+    const timeText = timed ? `${timeLabel(item.startTime)}${hasTime(item.endTime) ? `–${timeLabel(item.endTime)}` : ''}` : null;
+
+    return (
+      <React.Fragment key={item.id}>
+        {hoverHere && !hover.after && placeholder(`ph-${item.id}`)}
+        <View ref={zones.register(`item:${item.id}`)} collapsable={false} style={styles.stopRow}>
+          {/* The day's route down the left: numbered like the map. */}
+          <View style={styles.spine}>
+            {!(first && last) && (
+              <View style={[styles.spineLine, first && styles.spineLineFirst, last && styles.spineLineLast]} />
+            )}
+            {n ? (
+              <View style={[styles.spineDot, n === 1 && styles.spineDotStart]}>
+                <Text style={[styles.spineNo, n === 1 && styles.spineNoStart]}>{n}</Text>
+              </View>
+            ) : <View style={styles.spinePlain} />}
+          </View>
+          {/* Hold anywhere on the card to drag too (the handle is quicker). */}
+          <DragSource style={styles.flex} enabled={canEdit && !saving && !stayEntry} payload={payload} {...dragHandlers}>
+            <View style={[styles.item, dragging && styles.itemDragging, saving && styles.itemSaving]}>
+              <ArrivalGlow active={freshItems.has(item.id)} />
+              <TouchableOpacity
+                style={styles.itemMain}
+                onPress={open}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={[n ? `Stop ${n}` : null, item.title, timed ? `at ${timeLabel(item.startTime)}` : null, cat.label].filter(Boolean).join(', ')}
+                accessibilityHint={canEdit ? 'Opens the stop. Drag the handle to move it.' : 'Opens the stop.'}
+              >
+                <View style={[styles.tile, { backgroundColor: cat.tint }]}>
+                  <Ionicons name={cat.icon} size={21} color={cat.color} />
+                </View>
+                <View style={styles.itemText}>
+                  <Text style={styles.itemTitle} numberOfLines={2}>{shownTitle}</Text>
+                  <View style={styles.itemMetaRow}>
+                    {timed && (
+                      <View style={styles.timePill}>
+                        <Ionicons name="time" size={13} color={COLORS.accentDeep} />
+                        <Text style={styles.timePillText}>{timeText}</Text>
+                      </View>
+                    )}
+                    <Text style={[styles.itemMeta, { color: cat.color }]} numberOfLines={1}>{stayEntry && stayName.length ? stayLabel : cat.label}</Text>
+                  </View>
+                  {!!item.notes && <Text style={styles.itemNote} numberOfLines={1}>{item.notes}</Text>}
+                </View>
+              </TouchableOpacity>
+              {stayEntry && (
+                <View style={styles.handle}>
+                  <Ionicons name="chevron-forward" size={20} color={COLORS.textMuted} />
+                </View>
+              )}
+              {canEdit && !stayEntry && (
+                <DragSource enabled={!saving} delay={90} payload={payload} {...dragHandlers}>
+                  <View
+                    style={styles.handle}
+                    accessible
+                    accessibilityLabel={`Move ${item.title}`}
+                    accessibilityHint="Hold and drag to move it, or onto a date."
+                    accessibilityActions={[{ name: 'up', label: 'Move up' }, { name: 'down', label: 'Move down' }]}
+                    onAccessibilityAction={(e) => { if (!saving) nudge(item, e.nativeEvent.actionName === 'up' ? -1 : 1); }}
+                  >
+                    <Ionicons name="reorder-three" size={28} color={saving ? COLORS.border : COLORS.textMuted} />
+                  </View>
+                </DragSource>
+              )}
+            </View>
+          </DragSource>
+        </View>
+        {hoverHere && hover.after && placeholder(`ph-${item.id}`)}
+      </React.Fragment>
+    );
+  };
+
   const renderSlot = (slot) => {
     const list = daySlots[slot.key];
-    const hoverHere = hover?.key === `slot:${slot.key}`;
-    const adding = canEdit && addingSlot === slot.key;
-    const slotPolls = polls.filter((p) => !p.itineraryItemId
-      && isoToDay(p.scheduledDate) === current.day
+    const hoverHere = !!drag && hover?.key === `slot:${slot.key}`;
+    const slotPolls = polls.filter((p) => !p.isClosed && !p.itineraryItemId
+      && p.scheduledDate && isoToDay(p.scheduledDate) === current.day
       && (p.slot || 'anytime') === slot.key);
-    // Anytime only shows when it has something (or while dragging / adding).
-    if (slot.key === 'anytime' && !list.length && !slotPolls.length && !drag && !adding) return null;
+    // Anytime only shows when it has something (or while dragging).
+    if (slot.key === 'anytime' && !list.length && !slotPolls.length && !drag) return null;
     return (
       <View
         key={slot.key}
         ref={zones.register(`slot:${slot.key}`)}
         collapsable={false}
-        style={[styles.slot, hoverHere && styles.slotHover]}
+        style={[styles.slot, slot.key === DAY_SLOTS[0].key && styles.slotFirst, hoverHere && styles.slotHover]}
       >
+        {/* One line down the whole day, from "Your day" to the evening: the
+            parts of the day are points on it, the stops hang off it. */}
+        <View style={styles.slotSpine} pointerEvents="none" />
         <View style={styles.slotHead}>
-          <Ionicons name={slot.icon} size={15} color={COLORS.primaryLight} />
-          <Text style={styles.slotTitle}>{slot.label}</Text>
-          {list.length > 0 && <Text style={styles.slotCount}>{list.length}</Text>}
-          <View style={styles.flex} />
-          {canEdit && !adding && !drag && (
-            <TouchableOpacity
-              style={styles.slotAdd}
-              onPress={() => setPollDraft({ day: current.day, slot: slot.key })}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={`Start a poll for ${slot.label.toLowerCase()}`}
-            >
-              <Ionicons name="stats-chart-outline" size={14} color={COLORS.primary} />
-            </TouchableOpacity>
-          )}
-          {canEdit && !adding && (
-            <TouchableOpacity
-              style={styles.slotAdd}
-              onPress={() => { setAddingSlot(slot.key); setAddText(''); }}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={`Add something to ${slot.label.toLowerCase()}`}
-            >
-              <Ionicons name="add" size={16} color={COLORS.primary} />
-            </TouchableOpacity>
-          )}
+          <View style={[styles.slotIcon, { backgroundColor: SLOT_LOOK[slot.key].tint }]}>
+            <Ionicons name={slot.icon} size={16} color={SLOT_LOOK[slot.key].icon} />
+          </View>
+          <Text style={styles.slotTitle}>
+            {slot.label.toUpperCase()}
+            {list.length > 0 && <Text style={styles.slotCount}>{`  ·  ${list.length}`}</Text>}
+          </Text>
         </View>
 
         {list.map((item) => {
           const at = dayOrder.indexOf(item);
+          const prev = at > 0 ? dayOrder[at - 1] : null;
           return (
             <React.Fragment key={item.id}>
-              {at > 0 && renderGap(dayOrder[at - 1], item)}
-              {renderItem(item, slot.key)}
+              {/* How far it is from the stop before, within this part of the day. */}
+              {prev && list.indexOf(item) > 0 && renderGap(prev, item)}
+              {renderItem(item, { first: list.indexOf(item) === 0, last: list.indexOf(item) === list.length - 1 })}
             </React.Fragment>
           );
         })}
+        {hoverHere && list.length > 0 && placeholder(`ph-${slot.key}`)}
 
-        {slotPolls.map((p) => (
-          <View key={p.id} style={styles.slotPoll}>
-            <PollCard
-              poll={p}
-              tripId={trip.id}
-              sortedDests={sortedDests}
-              canEdit={canEdit}
-              showWhen={false}
-              arrived={freshPolls.has(p.id)}
-              expanded={slotPolls.length === 1 || openPollIds.has(p.id)}
-              onToggle={slotPolls.length > 1 ? () => togglePoll(p.id) : undefined}
-              onChange={replacePoll}
-              onRemoved={removePoll}
-              onAddedToItinerary={(item) => setItems((prev) => [...prev, item])}
-            />
-          </View>
+        {/* Still being decided: a reminder that takes you to the poll. */}
+        {!drag && slotPolls.map((p) => (
+          <TouchableOpacity
+            key={p.id}
+            style={[styles.pollLine, list.length > 0 && styles.pollLineAfter]}
+            onPress={() => onOpenPoll?.(p.id)}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={`Being voted on: ${p.question}. Opens the poll.`}
+          >
+            <Ionicons name="stats-chart" size={15} color={COLORS.accentDeep} />
+            <Text style={styles.pollLineText} numberOfLines={1}>
+              <Text style={styles.pollLineLabel}>Being voted on · </Text>{p.question}
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={COLORS.accentDeep} />
+          </TouchableOpacity>
         ))}
 
-        {adding && renderAddBox(slot.key)}
-        {!list.length && !adding && !slotPolls.length && (
+        {canEdit && (!drag || !list.length) && (
           <TouchableOpacity
-            style={[styles.slotEmpty, hoverHere && styles.slotEmptyHover]}
-            onPress={() => { if (canEdit && !drag) { setAddingSlot(slot.key); setAddText(''); } }}
-            disabled={!canEdit}
+            style={[styles.addSlot, list.length > 0 && styles.addSlotAfter, hoverHere && styles.addSlotHover]}
+            onPress={() => { if (!drag) openAdd(slot.key); }}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={`Add to ${slot.label.toLowerCase()}`}
           >
-            <Text style={[styles.slotEmptyText, hoverHere && styles.slotEmptyTextHover]}>
-              {drag ? 'Drop here' : `Free ${slot.key === 'anytime' ? 'slot' : slot.label.toLowerCase()}`}
+            <Ionicons name={drag ? 'arrow-down' : 'add'} size={20} color={hoverHere ? COLORS.accentDeep : COLORS.primaryLight} />
+            <Text style={[styles.addSlotText, hoverHere && styles.addSlotTextHover]}>
+              {drag ? 'Drop here' : `Add to ${slot.label.toLowerCase()}`}
             </Text>
           </TouchableOpacity>
+        )}
+        {!canEdit && !list.length && !slotPolls.length && (
+          <Text style={styles.slotNothing}>Nothing planned</Text>
         )}
       </View>
     );
   };
 
-  // The day on the map: numbered stops, plus this stop's unplanned spots
-  // as faded pins (plannable from the full map).
-  const extras = unplanned
-    .filter((p) => p.destId === current.stop?.id && Number.isFinite(p.latitude) && Number.isFinite(p.longitude))
-    .map((p) => ({ id: p.id, title: p.placeName, latitude: p.latitude, longitude: p.longitude, place: p }));
-  const heroMap = {
-    stops: mapStops,
-    extras,
-    title: `Day ${current.index + 1}${current.stop ? ` · ${current.stop.name}` : ''}`,
-    onPlan: canEdit ? (place, slot) => addPlace(place, { day: current.day, slot }) : undefined,
-  };
+  // The dates: tap to switch day; while dragging, drop a stop on one to move it there.
+  const wheelPad = Math.max(SIZES.spacing_lg, (wheelW - DAY_PILL_W) / 2);
+  const dayStrip = (
+    <View>
+      <Reanimated.ScrollView
+        ref={dayStripRef}
+        horizontal
+        scrollEnabled={!drag}
+        showsHorizontalScrollIndicator={false}
+        onLayout={(e) => setWheelW(Math.round(e.nativeEvent.layout.width))}
+        onScroll={onWheelScroll}
+        scrollEventThrottle={16}
+        snapToInterval={DAY_PILL_STEP}
+        decelerationRate="fast"
+        onMomentumScrollEnd={onWheelStop}
+        contentContainerStyle={[styles.dayStrip, { paddingHorizontal: wheelPad }]}
+      >
+        {days.map((d, i) => {
+          const active = d.day === current.day;
+          const s = slotsFor(d.day);
+          const count = DAY_SLOTS.reduce((n, x) => n + s[x.key].length, 0);
+          const target = !!drag && hover?.key === `day:${d.day}`;
+          const today = d.day === todayDay();
+          return (
+            <View key={d.day} ref={zones.register(`day:${d.day}`)} collapsable={false}>
+              <TouchableOpacity
+                onPress={() => { if (!drag) setSelectedDay(d.day); }}
+                activeOpacity={0.7}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`Day ${d.index + 1}, ${today ? 'today, ' : ''}${dayLabel(d.day)}, ${count ? `${count} ${count === 1 ? 'stop' : 'stops'}` : 'nothing planned'}`}
+              >
+                <DialDate
+                  index={i}
+                  x={wheelX}
+                  half={wheelW / 2}
+                  weekday={today ? 'TODAY' : weekdayOf(d.day).toUpperCase()}
+                  date={dateOf(d.day)}
+                  ticks={count}
+                  active={active}
+                  target={target}
+                />
+              </TouchableOpacity>
+            </View>
+          );
+        })}
+      </Reanimated.ScrollView>
+      {/* The marker: fixed in the middle; the dates slide under it. */}
+      <View style={styles.dialMarker} pointerEvents="none" />
+    </View>
+  );
+
+  // Where you sleep tonight (none on the last day: no night left).
+  const tonight = stayForNight(stays, current.day);
+  const lastDay = days[days.length - 1].day;
+  const unbookedStays = stays.filter((st) => !stayNights(st));
+  // A quiet line above "Your day": tonight's stay, or (editors) that there's
+  // none yet, with Add (the add sheet, at its stay step). None on the last
+  // day: no night left.
+  const tonightNights = tonight ? stayNights(tonight) : null;
+  const tonightRow = tonight ? (
+    <TouchableOpacity
+      style={styles.tonightRow}
+      onPress={() => setStaySheet({ stay: tonight })}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={`Tonight at ${tonight.placeName}, night ${current.day - tonightNights.from + 1} of ${tonightNights.to - tonightNights.from}. Opens the stay.`}
+    >
+      <Ionicons name="moon" size={14} color={COLORS.textMuted} />
+      <Text style={styles.tonightText} numberOfLines={1}>
+        Tonight at <Text style={styles.tonightName}>{tonight.placeName}</Text>
+        {`  ·  night ${current.day - tonightNights.from + 1} of ${tonightNights.to - tonightNights.from}`}
+      </Text>
+      <Ionicons name="chevron-forward" size={14} color={COLORS.textMuted} />
+    </TouchableOpacity>
+  ) : (canEdit && current.day !== lastDay ? (
+    <TouchableOpacity
+      style={styles.tonightRow}
+      onPress={() => { setAddAtStay(true); setAddSlot('morning'); }}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel="No stay added for tonight. Add one."
+    >
+      <Ionicons name="moon-outline" size={14} color={COLORS.textMuted} />
+      <Text style={styles.tonightText} numberOfLines={1}>No stay added for tonight</Text>
+      <Text style={styles.tonightAdd}>Add</Text>
+    </TouchableOpacity>
+  ) : null);
+
+  const openItem = expandedId ? items.find((i) => i.id === expandedId) || null : null;
+  const openPlace = openItem?.tripPlaceId ? placeById.get(openItem.tripPlaceId) : null;
+
+  const sheets = (
+    <>
+      <ItineraryAddSheet
+        visible={!!addSlot}
+        title={`Add to Day ${current.index + 1}`}
+        subtitle={`${longDayLabel(current.day)}${current.stop ? ` · ${current.stop.name}` : ''}`}
+        initialSlot={addSlot || 'morning'}
+        places={unplanned}
+        multiStop={multiStop}
+        onAddPlace={(place, { slot, notes, startTime }) => addPlace(place, { day: current.day, slot, notes, startTime })}
+        onAddCustom={addCustom}
+        // Stays are steps of the same sheet; they go in by their nights.
+        stayFlow={{
+          trip,
+          sortedDests,
+          canEdit,
+          onSaved: () => { onTripChanged?.(); load(); },
+          stays,
+          unbookedStays,
+          // Only for a night with no stay yet (the last day has no night).
+          askTonight: !tonight && current.day !== lastDay,
+          day: current.day,
+          destId: current.stop?.id,
+        }}
+        startAtStay={addAtStay}
+        onClose={() => { setAddSlot(null); setAddAtStay(false); }}
+      />
+      <StaySheet
+        visible={!!staySheet}
+        trip={trip}
+        sortedDests={sortedDests}
+        stay={staySheet?.stay || null}
+        draft={staySheet?.draft || null}
+        canEdit={canEdit}
+        onSaved={() => { onTripChanged?.(); load(); }}
+        onClose={() => setStaySheet(null)}
+      />
+      <ItineraryStopSheet
+        item={openItem}
+        number={openItem ? stopNumber.get(openItem.id) || null : null}
+        photo={openItem ? thumbFor(openItem) : null}
+        place={openPlace && Number.isFinite(openPlace.latitude) ? {
+          latitude: openPlace.latitude,
+          longitude: openPlace.longitude,
+          placeId: openPlace.placeId,
+          name: openPlace.placeName,
+        } : null}
+        days={days}
+        currentDay={openItem ? isoToDay(openItem.scheduledDate) : current.day}
+        onSlot={(it, slot) => moveItem(it.id, { day: isoToDay(it.scheduledDate), slot })}
+        onTime={(it, time) => setItemTime(it, time)}
+        onClearTime={(it) => updateItem(it, { startTime: '', endTime: '' })}
+        onSave={(it, changes) => updateItem(it, changes)}
+        onMoveDay={(it, day) => { setExpandedId(null); moveItem(it.id, { day, slot: slotOf(it) }); }}
+        onRemove={(it) => { setExpandedId(null); removeItem(it); }}
+        onClose={() => setExpandedId(null)}
+      />
+      <ItineraryMapModal
+        visible={mapOpen}
+        title={dayTitle}
+        stops={mapStops}
+        extras={extras}
+        area={area}
+        onPlan={canEdit ? (place, slot) => addPlace(place, { day: current.day, slot }) : undefined}
+        onShowStop={(id) => {
+          setMapOpen(false);
+          // After the map has gone (two modals can't move at once on iOS).
+          setTimeout(() => setExpandedId(id), 450);
+        }}
+        onClose={() => setMapOpen(false)}
+        days={mapOpen ? days.map((d) => {
+          const s = slotsFor(d.day);
+          return { day: d.day, index: d.index, planned: DAY_SLOTS.some((x) => s[x.key].length) };
+        }) : undefined}
+        currentDay={current.day}
+        onDay={setSelectedDay}
+      />
+    </>
+  );
+
+  // The day's sky: now (today, while there), the forecast, or none.
+  const sky = current.stop ? skyForDay(weather, current.stop.id, current.day, current.day === todayDay()) : null;
 
   return wrap(
     <View>
-      {/* Date and day strip */}
-      <View style={styles.card}>
-        <Text style={styles.longDate}>{longDayLabel(current.day)}</Text>
-        <View style={styles.dayMetaRow}>
-          <Text style={styles.dayMeta}>Day {current.index + 1} of {days.length}</Text>
-          {!!current.stop && (
-            <View style={styles.stopChip}>
-              <View style={[styles.dayDot, { backgroundColor: current.color }]} />
-              <Text style={styles.stopChipText} numberOfLines={1}>
-                {current.fromStop ? `${current.fromStop.name} → ${current.stop.name}` : current.stop.name}
-              </Text>
-            </View>
-          )}
-          <Text style={styles.count}>{plannedDays}/{days.length} planned</Text>
-        </View>
-        <ScrollView
-          ref={dayStripRef}
-          horizontal
-          scrollEnabled={!drag}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.dayStrip}
-        >
-          {days.map((d) => {
-            const active = d.day === current.day;
-            const s = slotsFor(d.day);
-            const planned = DAY_SLOTS.some((x) => s[x.key].length);
-            return (
-              <TouchableOpacity
-                key={d.day}
-                style={[styles.dayPill, active && styles.dayPillActive]}
-                onPress={() => { setExpandedId(null); setTrayPick(null); setSelectedDay(d.day); }}
-                activeOpacity={0.85}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={`Day ${d.index + 1}, ${dayLabel(d.day)}${planned ? ', has plans' : ''}`}
-              >
-                <Text style={[styles.dayPillWeek, active && styles.dayPillTextActive]}>
-                  {weekdayOf(d.day).toUpperCase()}
-                </Text>
-                <View style={[styles.dayPillRule, active && styles.dayPillRuleActive]} />
-                <Text style={[styles.dayPillDate, active && styles.dayPillTextActive]}>{dateOf(d.day)}</Text>
-                <View
-                  style={[
-                    styles.dayPillMark,
-                    { backgroundColor: planned ? (active ? COLORS.white : d.color) : 'transparent' },
-                  ]}
-                />
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* The day: a map of the stops, then the story in order */}
-      <View style={styles.card}>
-        <View style={styles.headerRow}>
-          <Text style={styles.cardTitle}>Day plan</Text>
-          {dayCount > 0 && (
-            <Text style={styles.count}>
-              {dayCount} {dayCount === 1 ? 'stop' : 'stops'}
-            </Text>
-          )}
-        </View>
-        {canEdit && dayCount > 1 && (
-          <Text style={styles.hint}>Tap to edit · hold to drag and reorder</Text>
+      {/* The day: when and where, the weather, how the day is spread out,
+          and what's first. (Design: "Day card — redesign".) */}
+      <View style={styles.pass}>
+      <LinearGradient
+        colors={[PALETTE.slate, PALETTE.slateLight]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.passInner}
+      >
+        {/* The sky fades in over the usual slate (and in again on a new sky). */}
+        {!!sky && (
+          <Reanimated.View key={`${sky.phase}-${sky.sky}`} entering={FadeIn.duration(500)} style={styles.passSky} pointerEvents="none">
+            <LinearGradient colors={skyColors(sky)} start={{ x: 0.2, y: 0 }} end={{ x: 0.8, y: 1 }} style={styles.passSky} />
+            <DaySky sky={sky} />
+          </Reanimated.View>
         )}
-        {DAY_SLOTS.map(renderSlot)}
-      </View>
-
-      {/* Saved spots not planned yet: a list grouped by type */}
-      {canEdit && unplanned.length > 0 && (
-        <View style={styles.card}>
-          <View style={styles.headerRow}>
-            <Text style={styles.cardTitle}>Not planned yet</Text>
-            <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>{unplanned.length}</Text>
-            </View>
+        {/* Top: day and place, the date; the weather on the right. */}
+        <View style={styles.passTop}>
+          <View style={styles.flex}>
+            <Text style={styles.passKicker} numberOfLines={1}>{passKicker}</Text>
+            <Text style={styles.passDate} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{longDayLabel(current.day)}</Text>
           </View>
-          <Text style={styles.subText}>
-            {multiStop ? 'Saved spots from every stop' : `Saved in ${current.stop?.name || 'this trip'}`}. Tap Plan, or hold a spot and drag it into the day.
-          </Text>
-          <LazyPhotoArea ref={trayArea} clip>
-          <ScrollView
-            onScroll={() => trayArea.current?.check()}
-            onMomentumScrollEnd={() => trayArea.current?.check()}
-            scrollEventThrottle={32}
-            style={unplanned.length > 3 ? { maxHeight: UNPLANNED_HEIGHT } : null}
-            nestedScrollEnabled
-            scrollEnabled={!drag}
-            showsVerticalScrollIndicator={unplanned.length > 3}
-            keyboardShouldPersistTaps="handled"
-          >
-          {TRAY_GROUPS.map((g) => {
-            const places = unplanned.filter((p) => placeToItineraryCategory(p.category) === g.key);
-            if (!places.length) return null;
-            const cat = ITINERARY_CATEGORY[g.key];
-            return (
-              <View key={g.key} style={styles.trayGroup}>
-                <View style={styles.trayGroupHead}>
-                  <View style={[styles.typeDot, { backgroundColor: cat.bar }]} />
-                  <Text style={styles.trayGroupTitle}>{g.label}</Text>
-                  <Text style={styles.trayGroupCount}>{places.length}</Text>
-                </View>
-                {places.map((p) => {
-                  const thumb = placePhotoUrl(p.placeId) || normalizePhotoUrl(p.photoUrl);
-                  const picked = trayPick?.id === p.id;
-                  const busy = busyIds.has(p.id);
-                  const dragging = drag?.kind === 'place' && drag.place.id === p.id;
-                  const area = areaFromAddress(p.vicinity, p.destName);
-                  const sub = [
-                    multiStop ? p.destName : null,
-                    ratingText(p.rating) || null,
-                    area && area !== p.destName ? area : null,
-                  ].filter(Boolean).join(' · ');
-                  return (
-                    <View key={p.id}>
-                      <DragSource
-                        payload={{ kind: 'place', place: p, title: p.placeName, thumb, bar: cat.bar }}
-                        {...dragHandlers}
-                      >
-                        <View style={[styles.trayRow, picked && styles.trayRowPicked, dragging && styles.itemDragging]}>
-                          {thumb ? (
-                            <LazyPhoto uri={thumb} style={[styles.trayPhoto, { backgroundColor: cat.tint }]} />
-                          ) : (
-                            <View style={[styles.trayPhoto, styles.itemIconTile, { backgroundColor: cat.tint }]}>
-                              <Ionicons name={cat.icon} size={20} color={cat.color} />
-                            </View>
-                          )}
-                          <View style={styles.trayInfo}>
-                            <Text style={styles.trayPlace} numberOfLines={1}>{p.placeName}</Text>
-                            {!!sub && <Text style={styles.traySub} numberOfLines={1}>{sub}</Text>}
-                          </View>
-                          <TouchableOpacity
-                            style={[styles.planButton, picked && styles.planButtonOn]}
-                            onPress={() => { if (!wasDrag()) setTrayPick(picked ? null : p); }}
-                            disabled={busy}
-                            activeOpacity={0.85}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Plan ${p.placeName} on day ${current.index + 1}`}
-                          >
-                            {busy ? (
-                              <ActivityIndicator size="small" color={COLORS.accentDeep} />
-                            ) : (
-                              <>
-                                <Ionicons name={picked ? 'close' : 'add'} size={15} color={picked ? COLORS.white : COLORS.accentDeep} />
-                                <Text style={[styles.planButtonText, picked && styles.planButtonTextOn]}>
-                                  {picked ? 'Cancel' : 'Plan'}
-                                </Text>
-                              </>
-                            )}
-                          </TouchableOpacity>
-                        </View>
-                      </DragSource>
-
-                      {/* Where should it go? */}
-                      {picked && (
-                        <View style={styles.pickRow}>
-                          <Text style={styles.pickText}>Add to Day {current.index + 1}:</Text>
-                          <View style={styles.pickChips}>
-                            {DAY_SLOTS.map((sl) => (
-                              <TouchableOpacity
-                                key={sl.key}
-                                style={styles.pickChip}
-                                onPress={() => addPlace(p, { day: current.day, slot: sl.key })}
-                                activeOpacity={0.85}
-                                accessibilityRole="button"
-                              >
-                                <Ionicons name={sl.icon} size={14} color={COLORS.primary} />
-                                <Text style={styles.pickChipText}>{sl.label}</Text>
-                              </TouchableOpacity>
-                            ))}
-                          </View>
-                        </View>
-                      )}
-                    </View>
-                  );
-                })}
-              </View>
-            );
-          })}
-          </ScrollView>
-          </LazyPhotoArea>
+          {!!sky && (
+            <View style={styles.passWeather}>
+              <SkyTemp sky={sky} />
+              <SkyDetail sky={sky} />
+            </View>
+          )}
         </View>
+
+        {dayCount > 0 ? (
+          <>
+            {/* How the day is spread out. */}
+            <View style={styles.passSlots}>
+              {MAIN_SLOTS.map((sl) => {
+                const n = daySlots[sl.key].length;
+                const free = !n;
+                const Tile = free && canEdit ? TouchableOpacity : View;
+                return (
+                  <Tile
+                    key={sl.key}
+                    style={[styles.passSlot, free && styles.passSlotFree]}
+                    {...(free && canEdit ? {
+                      onPress: () => openAdd(sl.key),
+                      activeOpacity: 0.8,
+                      accessibilityRole: 'button',
+                      accessibilityLabel: `${sl.label} is free. Add a stop.`,
+                    } : { accessible: true, accessibilityLabel: `${sl.label}, ${n} ${n === 1 ? 'stop' : 'stops'}` })}
+                  >
+                    <Text style={styles.passSlotName} numberOfLines={1}>{sl.label.toUpperCase()}</Text>
+                    <Text style={[styles.passSlotCount, free && styles.passSlotCountFree]} numberOfLines={1}>
+                      {free ? 'Free' : `${n} ${n === 1 ? 'stop' : 'stops'}`}
+                    </Text>
+                  </Tile>
+                );
+              })}
+            </View>
+
+            {/* What's first: opens it, like tapping it in the plan. */}
+            {!!firstStop && (
+              <TouchableOpacity
+                style={styles.firstUp}
+                onPress={() => openStop(firstStop)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`First up${firstWhen ? `, ${firstWhen}` : ''}: ${firstStop.title}`}
+              >
+                <View style={[styles.firstUpTile, { backgroundColor: firstCat.tint }]}>
+                  <Ionicons name={firstCat.icon} size={20} color={firstCat.color} />
+                </View>
+                <View style={styles.flex}>
+                  <Text style={styles.firstUpLabel} numberOfLines={1}>
+                    FIRST UP{firstWhen ? ` · ${firstWhen.toUpperCase()}` : ''}
+                  </Text>
+                  <Text style={styles.firstUpTitle} numberOfLines={1}>{firstStop.title}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+              </TouchableOpacity>
+            )}
+          </>
+        ) : (
+          <View style={styles.blank}>
+            <Text style={styles.blankTitle}>A blank day</Text>
+            <Text style={styles.blankText}>
+              {canEdit
+                ? 'Add a stop to start planning. Morning, afternoon and evening fill in as you go.'
+                : 'Nothing planned for this day yet.'}
+            </Text>
+            {canEdit && (
+              <TouchableOpacity
+                style={styles.blankButton}
+                onPress={() => openAdd('morning')}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+              >
+                <Ionicons name="add" size={20} color={COLORS.accentDeep} />
+                <Text style={styles.blankButtonText}>Add first stop</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        {/* Footer: the day in numbers; Google's credit (their terms: next to
+            the weather, as is), in the phone's font so it reads apart. */}
+        {(dayCount > 0 || !!sky) && (
+          <View style={styles.passFoot}>
+            {dayCount > 0 && (
+              <Text style={styles.passFootText} numberOfLines={1}>
+                {`${dayCount} ${dayCount === 1 ? 'stop' : 'stops'} · ${moveMinutes ? `${formatDuration(moveMinutes)} travel` : 'No travel yet'}`}
+              </Text>
+            )}
+            {!!sky && (
+              <Text style={styles.weatherCreditText} numberOfLines={1}>Includes weather data from Google</Text>
+            )}
+          </View>
+        )}
+      </LinearGradient>
+      </View>
+      {/* "Your day", tonight's stay just under it, then the parts of the day. */}
+      <View style={styles.toolsRow}>
+        <Text style={styles.count}>
+          Your day
+        </Text>
+      </View>
+      {SHOW_TONIGHT_LINE && tonightRow}
+
+      {DAY_SLOTS.map(renderSlot)}
+      {/* At the end, out of the way: how stops are changed and moved. */}
+      {canEdit && dayCount > 0 && (
+        <Text style={styles.hint}>Tap a stop to edit. Drag ≡ to move it, or onto a date.</Text>
       )}
 
       {/* Items on days outside the trip */}
       {outside.length > 0 && (
-        <View style={styles.card}>
-          <View style={styles.headerRow}>
+        <View style={[styles.card, styles.outsideCard]}>
+          <View style={styles.outsideHead}>
             <Text style={styles.cardTitle}>Outside trip dates</Text>
             {canEdit && (
               clearing ? (
                 <ActivityIndicator size="small" color={COLORS.error} />
               ) : (
-                <TouchableOpacity onPress={clearOutside} accessibilityRole="button">
+                <TouchableOpacity onPress={clearOutside} accessibilityRole="button" hitSlop={8}>
                   <Text style={styles.clearText}>Clear these</Text>
                 </TouchableOpacity>
               )
@@ -1607,354 +1727,704 @@ export default function ItineraryTab({
           ))}
         </View>
       )}
-
-      <PollComposer
-        trip={trip}
-        sortedDests={sortedDests}
-        draft={pollDraft}
-        onClose={() => setPollDraft(null)}
-        onCreated={(poll) => { setPolls((prev) => [poll, ...prev]); setPollDraft(null); }}
-      />
     </View>,
-    heroMap,
+    { dayStrip, fab: canEdit, sheets, map: true },
   );
 }
 
-/**
- * An item opened in place: part of the day, optional time, note, title and
- * category (own entries only), move to another day, remove.
- */
-function ItemEditor({ item, days, currentDay, onSlot, onTime, onClearTime, onSave, onMoveDay, onRemove }) {
-  const [notes, setNotes] = useState(item.notes || '');
-  const [title, setTitle] = useState(item.title || '');
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [draftTime, setDraftTime] = useState(() => timeToDate(item.startTime));
-  const isCustom = !item.tripPlaceId;
+// The route line's column, left of the cards.
+const SPINE_W = 44;
 
-  const saveNotes = () => {
-    if ((item.notes || '') !== notes.trim()) onSave({ notes: notes.trim() });
-  };
-  const saveTitle = () => {
-    const t = title.trim();
-    if (t && t !== item.title) onSave({ title: t });
-    else setTitle(item.title);
-  };
-  const toTime = (date) => minutesToTime(date.getHours() * 60 + date.getMinutes());
+const cardShadow = {
+  shadowColor: '#2B3F51',
+  shadowOffset: { width: 0, height: 4 },
+  shadowOpacity: 0.07,
+  shadowRadius: 10,
+  elevation: 3,
+};
 
-  return (
-    <View style={styles.editor}>
-      {isCustom && (
-        <TextInput
-          style={styles.editorTitle}
-          value={title}
-          onChangeText={setTitle}
-          onEndEditing={saveTitle}
-          returnKeyType="done"
-          maxLength={120}
-          accessibilityLabel="Title"
-        />
-      )}
+// Tonight's stay under "Your day" (booked, or "No stay added… Add"). Hidden
+// for now, while the look of the page settles: set true to bring it back.
+const SHOW_TONIGHT_LINE = false;
 
-      <Text style={styles.editorLabel}>Part of the day</Text>
-      <View style={styles.chipRow}>
-        {DAY_SLOTS.map((sl) => {
-          const on = sl.key === slotOf(item);
-          return (
-            <TouchableOpacity
-              key={sl.key}
-              style={[styles.chip, on && styles.chipOn]}
-              onPress={() => !on && onSlot(sl.key)}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-            >
-              <Text style={[styles.chipText, on && styles.chipTextOn]}>{sl.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      <Text style={styles.editorLabel}>Time (only if it's fixed)</Text>
-      <View style={styles.chipRow}>
-        {hasTime(item.startTime) ? (
-          <>
-            <TouchableOpacity style={[styles.chip, styles.chipOn]} onPress={() => setPickerOpen(true)} activeOpacity={0.85}>
-              <Ionicons name="time" size={14} color={COLORS.white} />
-              <Text style={[styles.chipText, styles.chipTextOn]}>{timeLabel(item.startTime)}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.chip} onPress={onClearTime} activeOpacity={0.85} accessibilityLabel="Clear time">
-              <Ionicons name="close" size={14} color={COLORS.textSecondary} />
-              <Text style={styles.chipText}>No set time</Text>
-            </TouchableOpacity>
-          </>
-        ) : (
-          <TouchableOpacity style={styles.chip} onPress={() => setPickerOpen(true)} activeOpacity={0.85}>
-            <Ionicons name="time-outline" size={14} color={COLORS.textSecondary} />
-            <Text style={styles.chipText}>Set a time</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-      {pickerOpen && Platform.OS === 'ios' && (
-        <View style={styles.pickerBox}>
-          <DateTimePicker
-            value={draftTime}
-            mode="time"
-            display="spinner"
-            minuteInterval={5}
-            is24Hour
-            locale="en_GB"
-            onChange={(_, date) => date && setDraftTime(date)}
-            style={styles.picker}
-          />
-          <TouchableOpacity
-            style={styles.pickerDone}
-            onPress={() => { setPickerOpen(false); onTime(toTime(draftTime)); }}
-            accessibilityRole="button"
-          >
-            <Text style={styles.pickerDoneText}>Set time</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-      {pickerOpen && Platform.OS === 'android' && (
-        <DateTimePicker
-          value={draftTime}
-          mode="time"
-          display="default"
-          minuteInterval={5}
-          is24Hour
-          onChange={(event, date) => {
-            setPickerOpen(false);
-            if (event.type === 'set' && date) onTime(toTime(date));
-          }}
-        />
-      )}
-
-      {isCustom && (
-        <>
-          <Text style={styles.editorLabel}>Type</Text>
-          <View style={styles.chipRow}>
-            {ITINERARY_CATEGORIES.map((c) => {
-              const on = c.key === item.category;
-              return (
-                <TouchableOpacity
-                  key={c.key}
-                  style={[styles.chip, on && { backgroundColor: c.color, borderColor: c.color }]}
-                  onPress={() => !on && onSave({ category: c.key })}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                >
-                  <Ionicons name={c.icon} size={13} color={on ? COLORS.white : c.color} />
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{c.label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </>
-      )}
-
-      <TextInput
-        style={styles.notesInput}
-        value={notes}
-        onChangeText={setNotes}
-        onEndEditing={saveNotes}
-        placeholder="Add a note (tickets, booking, who's going…)"
-        placeholderTextColor={COLORS.textMuted}
-        multiline
-        maxLength={500}
-        accessibilityLabel="Note"
-      />
-
-      {days.length > 1 && (
-        <>
-          <Text style={styles.editorLabel}>Move to another day</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-            {days.filter((d) => d.day !== currentDay).map((d) => (
-              <TouchableOpacity
-                key={d.day}
-                style={styles.chip}
-                onPress={() => onMoveDay(d.day)}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel={`Move to day ${d.index + 1}, ${dayLabel(d.day)}`}
-              >
-                <Text style={styles.chipText}>Day {d.index + 1} · {dateOf(d.day)}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </>
-      )}
-
-      <TouchableOpacity style={styles.removeButton} onPress={onRemove} activeOpacity={0.8} accessibilityRole="button">
-        <Ionicons name="trash-outline" size={16} color={COLORS.error} />
-        <Text style={styles.removeText}>Remove from plan</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
+// Barely there; keeps the day card's white text crisp over its sky.
+const SKY_TEXT_SHADOW = {
+  textShadowColor: 'rgba(0,0,0,0.22)',
+  textShadowOffset: { width: 0, height: 1 },
+  textShadowRadius: 4,
+};
 
 const styles = StyleSheet.create({
-  // Map + bottom sheet
-  sheetScreen: {
+  screen: {
     flex: 1,
+    backgroundColor: COLORS.backgroundWarm,
   },
-  planSheet: {
+  flex: {
+    flex: 1,
+    minWidth: 0,
+  },
+  content: {
+    paddingHorizontal: SIZES.spacing_base,
+    paddingTop: SIZES.spacing_base,
+  },
+
+  // Header
+  // Over the plan (its shadow falls on the list).
+  header: {
+    zIndex: 10,
+  },
+  // Like the trip screen's back button on Budget and Checklist.
+  back: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(43, 63, 81, 0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_sm,
+  },
+  dayStrip: {
+    gap: 8,
+    paddingHorizontal: SIZES.spacing_lg,
+  },
+  // A date: a soft tile (colours from the dial, see useDialStyles).
+  dialDate: {
+    width: DAY_PILL_W,
+    alignItems: 'center',
+    paddingTop: 7,
+    paddingBottom: 6,
+    borderRadius: 16,
+    borderWidth: 1.5,
+  },
+  // A stop dragged over a date (its colours: useDialStyles).
+  dialDateTarget: {
+    borderWidth: 2,
+  },
+  dialWeek: {
+    fontSize: 11,
+    fontFamily: 'Poppins_600SemiBold',
+    letterSpacing: 0.6,
+    includeFontPadding: false,
+  },
+  dialNum: {
+    marginTop: 1,
+    fontSize: 22,
+    lineHeight: 28,
+    fontFamily: 'Poppins_700Bold',
+    includeFontPadding: false,
+  },
+  dialTicks: {
+    flexDirection: 'row',
+    gap: 3,
+    height: 6,
+    marginTop: 2,
+  },
+  dialTick: {
+    width: 3,
+    height: 6,
+    borderRadius: 1.5,
+    backgroundColor: '#9AA8B4',
+  },
+  dialTickOn: {
+    backgroundColor: COLORS.accent,
+  },
+  // The small ▲ under the middle of the dial.
+  dialMarker: {
+    alignSelf: 'center',
+    marginTop: 5,
+    width: 0,
+    height: 0,
+    borderLeftWidth: 7,
+    borderRightWidth: 7,
+    borderBottomWidth: 8,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: COLORS.accent,
+  },
+
+  // The day card: the one block of slate on the page.
+  // Shadow outside, sky clipped inside (iOS drops a shadow on a clipped view).
+  pass: {
+    borderRadius: 24,
+    backgroundColor: PALETTE.slate,
+    shadowColor: PALETTE.slateDark,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.2,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  passInner: {
+    borderRadius: 24,
+    overflow: 'hidden',
+    paddingTop: SIZES.spacing_base,
+    paddingHorizontal: SIZES.spacing_base,
+    paddingBottom: SIZES.spacing_md,
+  },
+  passSky: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    borderTopLeftRadius: SIZES.radius_xl,
-    borderTopRightRadius: SIZES.radius_xl,
-    backgroundColor: '#F4F5F6',
-    shadowColor: '#2B3F51',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 16,
+    bottom: 0,
   },
-  sheetHandleArea: {
-    paddingHorizontal: SIZES.spacing_base,
-  },
-  sheetHandleTap: {
-    paddingTop: SIZES.spacing_sm,
-    paddingBottom: SIZES.spacing_sm,
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 40,
-    height: 5,
-    borderRadius: 3,
-    marginBottom: SIZES.spacing_sm,
-    backgroundColor: '#CFD7DE',
-  },
-  sheetTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: SIZES.spacing_sm,
-  },
-  sheetTitle: {
-    flexShrink: 1,
-    fontSize: SIZES.lg,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.primary,
-    includeFontPadding: false,
-  },
-  sheetContent: {
-    paddingHorizontal: SIZES.spacing_base,
-    paddingTop: SIZES.spacing_xs,
-  },
-  mapFab: {
-    position: 'absolute',
-    right: SIZES.spacing_base,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: SIZES.spacing_md,
-    paddingVertical: 7,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.white,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  mapFabText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.primary,
-    includeFontPadding: false,
-  },
-  mapExtraCard: {
-    position: 'absolute',
-    left: SIZES.spacing_base,
-    right: SIZES.spacing_base,
-    padding: SIZES.spacing_md,
-    gap: SIZES.spacing_sm,
-    borderRadius: 18,
-    backgroundColor: COLORS.white,
-    zIndex: 5,
-    shadowColor: '#2B3F51',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  pinCardTop: {
+  passTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: SIZES.spacing_md,
   },
-  pinCardPhoto: {
-    width: 64,
-    height: 64,
-    borderRadius: 12,
+  passWeather: {
+    alignItems: 'flex-end',
+    gap: 2,
+    maxWidth: '50%',
   },
-  pinCardSub: {
-    marginTop: 1,
-    fontSize: SIZES.xs,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
-  pinCardNote: {
+  passKicker: {
+    marginTop: 4,
     fontSize: SIZES.sm,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textSecondary,
-    paddingHorizontal: SIZES.spacing_sm,
-    paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: '#F2F5F7',
+    fontFamily: 'Poppins_600SemiBold',
+    letterSpacing: 1.2,
+    color: '#FBC6B2',
     includeFontPadding: false,
+    ...SKY_TEXT_SHADOW,
   },
-  pinCardActions: {
+  passDate: {
+    marginTop: 2,
+    fontSize: 22,
+    lineHeight: 28,
+    fontFamily: 'Poppins_700Bold',
+    color: COLORS.white,
+    includeFontPadding: false,
+    ...SKY_TEXT_SHADOW,
+  },
+  // Morning / Afternoon / Evening: soft tiles; a free one is just dashed.
+  passSlots: {
     flexDirection: 'row',
     gap: SIZES.spacing_sm,
+    marginTop: SIZES.spacing_base,
   },
-  pinCardButton: {
+  passSlot: {
     flex: 1,
+    minHeight: 54,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    backgroundColor: 'rgba(255,255,255,0.16)',
+  },
+  passSlotFree: {
+    backgroundColor: 'transparent',
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255,255,255,0.4)',
+  },
+  passSlotName: {
+    fontSize: 11,
+    fontFamily: 'Poppins_600SemiBold',
+    letterSpacing: 0.8,
+    color: 'rgba(255,255,255,0.78)',
+    includeFontPadding: false,
+    ...SKY_TEXT_SHADOW,
+  },
+  passSlotCount: {
+    marginTop: 2,
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.white,
+    includeFontPadding: false,
+    ...SKY_TEXT_SHADOW,
+  },
+  passSlotCountFree: {
+    fontFamily: 'Poppins_500Medium',
+    color: 'rgba(255,255,255,0.85)',
+  },
+  // "First up": a white card on the sky, like a stop in the plan.
+  firstUp: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: SIZES.spacing_md,
+    marginTop: SIZES.spacing_md,
+    paddingVertical: 10,
+    paddingLeft: 10,
+    paddingRight: SIZES.spacing_md,
+    borderRadius: 16,
+    backgroundColor: COLORS.white,
+  },
+  firstUpTile: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 9,
-    borderRadius: SIZES.radius_full,
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
+    alignItems: 'center',
   },
-  pinCardButtonText: {
-    fontSize: SIZES.sm,
+  firstUpLabel: {
+    fontSize: 11,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.primary,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-  mapExtraLabel: {
-    fontSize: SIZES.xs,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    letterSpacing: 0.8,
+    color: COLORS.textMuted,
     includeFontPadding: false,
   },
-  mapExtraTitle: {
+  firstUpTitle: {
+    marginTop: 1,
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
-  // Matches the trip screen's section cards.
+  // Nothing planned: say so, and one way in.
+  blank: {
+    marginTop: SIZES.spacing_base,
+  },
+  blankTitle: {
+    fontSize: SIZES.lg,
+    fontFamily: 'Poppins_700Bold',
+    color: COLORS.white,
+    includeFontPadding: false,
+    ...SKY_TEXT_SHADOW,
+  },
+  blankText: {
+    marginTop: 4,
+    fontSize: SIZES.md,
+    lineHeight: 20,
+    fontFamily: 'Poppins_400Regular',
+    color: 'rgba(255,255,255,0.88)',
+    includeFontPadding: false,
+    ...SKY_TEXT_SHADOW,
+  },
+  blankButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 48,
+    marginTop: SIZES.spacing_base,
+    borderRadius: 16,
+    backgroundColor: COLORS.white,
+  },
+  blankButtonText: {
+    fontSize: SIZES.base,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentDeep,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+  },
+  passFoot: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: SIZES.spacing_md,
+    rowGap: 2,
+    marginTop: SIZES.spacing_md,
+  },
+  passFootText: {
+    flexShrink: 1,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_500Medium',
+    color: 'rgba(255,255,255,0.88)',
+    includeFontPadding: false,
+    ...SKY_TEXT_SHADOW,
+  },
+  // Google's credit: the phone's own font, small and light, so it reads apart.
+  weatherCreditText: {
+    marginLeft: 'auto',
+    fontSize: 11,
+    fontWeight: '400',
+    fontStyle: 'italic',
+    color: 'rgba(255,255,255,0.65)',
+    letterSpacing: 0.2,
+    ...SKY_TEXT_SHADOW,
+  },
+  // More room above "Your day" than below it: it belongs to the plan under it.
+  toolsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SIZES.spacing_sm,
+    marginTop: SIZES.spacing_lg,
+    minHeight: 32,
+  },
+  // The section's name: the same heading as the other tabs' sections
+  // (Checklist's sectionTitle); the parts of the day are small labels under it.
+  count: {
+    flexShrink: 1,
+    fontSize: SIZES.xl,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.primary,
+    includeFontPadding: false,
+  },
+  hint: {
+    marginTop: SIZES.spacing_md,
+    textAlign: 'center',
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+
+  // A part of the day
+  // Open on the page (no panel); outlined only as a drop target.
+  // Parts of the day touch (no margin), so the line through them is unbroken;
+  // the room between them is padding.
+  slot: {
+    marginHorizontal: -SIZES.spacing_sm,
+    padding: SIZES.spacing_sm,
+    paddingTop: SIZES.spacing_lg,
+    borderRadius: SIZES.radius_xl,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  slotHover: {
+    borderColor: COLORS.accent,
+    backgroundColor: '#FDF4F1',
+  },
+  // Right under "Your day" (its padding is the gap).
+  slotFirst: {
+    paddingTop: SIZES.spacing_sm,
+  },
+  // Same x as the stops' spine (see spineLine), inside the slot's 2px border.
+  slotSpine: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: SIZES.spacing_sm + SPINE_W / 2 - 1 - 4,
+    width: 2,
+    backgroundColor: PALETTE.slatePale,
+  },
+  // The part of the day's icon sits on the line.
+  slotHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    paddingLeft: SPINE_W / 2 - 4 - 15,
+    marginBottom: SIZES.spacing_md,
+  },
+  slotIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  slotTitle: {
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_700Bold',
+    letterSpacing: 1.2,
+    color: COLORS.primary,
+    includeFontPadding: false,
+  },
+  slotCount: {
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textMuted,
+  },
+  slotButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+  },
+  pollLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_sm,
+    minHeight: 44,
+    marginLeft: SPINE_W,
+    paddingHorizontal: SIZES.spacing_md,
+    borderRadius: 14,
+    backgroundColor: '#FDEFEA',
+  },
+  pollLineAfter: {
+    marginTop: SIZES.spacing_sm,
+  },
+  pollLineText: {
+    flex: 1,
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  pollLineLabel: {
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.accentDeep,
+  },
+  slotNothing: {
+    marginLeft: SPINE_W,
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+  addSlot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 52,
+    marginLeft: SPINE_W, // right of the day's line
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#C5D0DA',
+    backgroundColor: 'rgba(255,255,255,0.55)',
+  },
+  addSlotAfter: {
+    marginTop: SIZES.spacing_sm,
+  },
+  addSlotHover: {
+    borderColor: COLORS.accent,
+    backgroundColor: '#FDF4F1',
+  },
+  addSlotText: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.primaryLight,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+  },
+  addSlotTextHover: {
+    color: COLORS.accentDeep,
+  },
+
+  // A stop
+  stopRow: {
+    flexDirection: 'row',
+  },
+  spine: {
+    width: SPINE_W,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spineLine: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: SPINE_W / 2 - 1 - 4,
+    width: 2,
+    backgroundColor: PALETTE.slatePale,
+  },
+  spineLineFirst: {
+    top: '50%',
+  },
+  spineLineLast: {
+    bottom: '50%',
+  },
+  spineDot: {
+    width: 28,
+    height: 28,
+    marginRight: 8,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: PALETTE.slatePale,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+  },
+  spineDotStart: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  spineNoStart: {
+    color: COLORS.white,
+  },
+  spineNo: {
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_700Bold',
+    color: COLORS.primaryLight,
+    includeFontPadding: false,
+  },
+  spinePlain: {
+    width: 12,
+    height: 12,
+    marginRight: 8,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: PALETTE.slateLight,
+    backgroundColor: COLORS.backgroundWarm,
+  },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    minHeight: 76,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: COLORS.white,
+    ...cardShadow,
+  },
+  itemMain: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    paddingVertical: SIZES.spacing_md,
+    paddingLeft: SIZES.spacing_md,
+  },
+  tile: {
+    width: 44,
+    height: 44,
+    borderRadius: 13,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  itemText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  itemTitle: {
+    fontSize: SIZES.base,
+    lineHeight: 21,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  itemMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_sm,
+    marginTop: 4,
+  },
+  timePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: PALETTE.orangeTint,
+  },
+  timePillText: {
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentDeep,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+  },
+  itemMeta: {
+    flexShrink: 1,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_600SemiBold',
+    includeFontPadding: false,
+  },
+  itemNote: {
+    marginTop: 3,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
+  },
+  handle: {
+    width: 52,
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  itemDragging: {
+    opacity: 0.3,
+  },
+  itemSaving: {
+    opacity: 0.6,
+  },
+  // Tonight's stay: a quiet line above "Your day"
+  tonightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 32,
+    marginTop: 2,
+  },
+  tonightText: {
+    flexShrink: 1,
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
+  },
+  tonightName: {
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+  },
+  tonightAdd: {
+    marginLeft: 'auto',
+    paddingLeft: SIZES.spacing_md,
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentDeep,
+    includeFontPadding: false,
+  },
+  // Where a dragged stop will land
+  placeholder: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 64,
+    marginVertical: SIZES.spacing_sm,
+    marginLeft: SPINE_W,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: COLORS.accent,
+    backgroundColor: '#FDF4F1',
+  },
+  placeholderText: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentDeep,
+    includeFontPadding: false,
+  },
+  // Between stops
+  gapSpace: {
+    height: SIZES.spacing_md,
+  },
+  gapRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_sm,
+    paddingLeft: SPINE_W - 12,
+    height: 38,
+  },
+  gapLine: {
+    position: 'absolute',
+    left: SPINE_W / 2 - 1 - 4,
+    top: 0,
+    bottom: 0,
+    width: 2,
+    borderRadius: 1,
+    backgroundColor: '#CFDAE5',
+  },
+  gapChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginLeft: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: COLORS.white,
+    flexShrink: 1,
+  },
+  gapText: {
+    flexShrink: 1,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
+  },
+
+  // Cards / states
   card: {
     backgroundColor: COLORS.white,
     borderRadius: SIZES.radius_xl,
     padding: SIZES.spacing_base,
     marginBottom: SIZES.spacing_md,
-    borderWidth: 1,
-    borderColor: '#E9EDF1',
-    shadowColor: '#2B3F51',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 2,
+    ...cardShadow,
   },
   center: {
     alignItems: 'center',
@@ -1996,701 +2466,21 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: SIZES.spacing_sm,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SIZES.spacing_sm,
-  },
-  headerIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  title: {
-    fontSize: SIZES.lg,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.primary,
-    includeFontPadding: false,
-  },
   cardTitle: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
     includeFontPadding: false,
   },
-  count: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textMuted,
-    includeFontPadding: false,
+  outsideCard: {
+    marginTop: SIZES.spacing_base,
   },
-  subText: {
-    marginTop: 2,
-    marginBottom: SIZES.spacing_sm,
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
-  hint: {
-    marginTop: SIZES.spacing_xs,
-    fontSize: SIZES.xs,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textMuted,
-    includeFontPadding: false,
-  },
-
-  // Date + day strip (rounded day squares, like a calendar)
-  longDate: {
-    fontSize: SIZES.lg,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
-  dayMetaRow: {
+  outsideHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: SIZES.spacing_sm,
-    marginTop: 2,
-  },
-  dayMeta: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
-  dayStrip: {
-    gap: 10,
-    paddingTop: SIZES.spacing_md,
-    paddingBottom: 4,
-    paddingHorizontal: 2,
-  },
-  dayPill: {
-    width: 56,
-    alignItems: 'center',
-    paddingTop: 10,
-    paddingBottom: 6,
-    borderRadius: 18,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: '#EDF1F4',
-    shadowColor: '#2B3F51',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  dayPillActive: {
-    backgroundColor: COLORS.primaryLight,
-    borderColor: COLORS.primaryLight,
-    shadowOpacity: 0.25,
-  },
-  dayPillWeek: {
-    fontSize: 11,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textMuted,
-    letterSpacing: 0.4,
-    includeFontPadding: false,
-  },
-  dayPillRule: {
-    width: 18,
-    height: 1,
-    marginVertical: 3,
-    backgroundColor: COLORS.border,
-  },
-  dayPillRuleActive: {
-    backgroundColor: 'rgba(255,255,255,0.5)',
-  },
-  dayPillDate: {
-    fontSize: SIZES.xl,
-    lineHeight: 26,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
-  dayPillMark: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    marginTop: 3,
-  },
-  dayPillTextActive: {
-    color: COLORS.white,
-  },
-  dayDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-
-  // Day
-  stopChip: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: SIZES.spacing_sm,
-    paddingVertical: 2,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.cardBackground,
-  },
-  stopChipText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-
-  flex: {
-    flex: 1,
-  },
-  slotTitle: {
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.primary,
-    includeFontPadding: false,
-  },
-  slotCount: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textMuted,
-    includeFontPadding: false,
-  },
-  // A part of the day: soft panel with a label, its stops in order.
-  slot: {
-    marginTop: SIZES.spacing_md,
-    padding: SIZES.spacing_sm,
-    borderRadius: SIZES.radius_lg,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-    backgroundColor: '#F8F9F9',
-    gap: 6,
-  },
-  slotHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-  },
-  slotEmpty: {
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#DBE3EA',
-  },
-  slotHover: {
-    borderColor: COLORS.accent,
-    borderStyle: 'dashed',
-    backgroundColor: '#FDF4F1',
-  },
-  slotPoll: {
-    marginTop: SIZES.spacing_sm,
-  },
-  slotAdd: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: '#E2E8EE',
-  },
-  slotEmptyHover: {
-    borderColor: COLORS.accent,
-    backgroundColor: '#FDF4F1',
-  },
-  slotEmptyText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textMuted,
-    includeFontPadding: false,
-  },
-  slotEmptyTextHover: {
-    color: COLORS.accentDeep,
-    fontFamily: 'Poppins_600SemiBold',
-    includeFontPadding: false,
-  },
-  // Between stops: how far the next one is, and free time.
-  gapRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingLeft: 22,
-    paddingVertical: 1,
-  },
-  gapLine: {
-    width: 2,
-    height: 16,
-    borderRadius: 1,
-    marginRight: 6,
-    backgroundColor: '#CFDAE5',
-  },
-  gapText: {
-    flexShrink: 1,
-    fontSize: 11,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textMuted,
-    includeFontPadding: false,
-  },
-  gapFrom: {
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
-  // Travel/free time next to the stop name: never shrinks, so it's never cut off.
-  gapInfo: {
-    flexShrink: 0,
-    fontSize: 11,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textMuted,
-    includeFontPadding: false,
-  },
-  // Card: number circle (matches the map pin), title, time pill + type.
-  stopNo: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  stopNoText: {
-    fontSize: 12,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.white,
-    includeFontPadding: false,
-  },
-  itemMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 1,
-  },
-  timePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: '#EBF0F5',
-  },
-  timePillText: {
-    fontSize: 11,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.primary,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-  dropLine: {
-    height: 3,
-    borderRadius: 2,
-    marginVertical: 2,
-    backgroundColor: COLORS.accent,
-  },
-
-  // Item cards: photo first, side colour by type
-  itemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SIZES.spacing_sm,
-    paddingVertical: 7,
-    paddingLeft: 10,
-    paddingRight: 8,
-  },
-  itemPhoto: {
-    width: 64,
-    height: 64,
-    borderRadius: 12,
-  },
-  itemIconTile: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  itemText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  // Lines up with the title (row padding 10 + stop number 26 + gap 8).
-  itemTickets: {
-    marginLeft: 44,
-    marginTop: -2,
-    marginBottom: 8,
-  },
-  itemTitle: {
-    fontSize: SIZES.md,
-    lineHeight: 19,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
-  itemWhenRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  itemMeta: {
-    flexShrink: 1,
-    fontSize: SIZES.xs,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
-  pillRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 1,
-  },
-  typePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: SIZES.radius_full,
-  },
-  typeDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  typePillText: {
-    fontSize: 11,
-    fontFamily: 'Poppins_600SemiBold',
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-  notePill: {
-    flexShrink: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: '#F2F5F7',
-  },
-  notePillText: {
-    flexShrink: 1,
-    fontSize: 11,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-  item: {
-    flexDirection: 'row',
-    borderRadius: 12,
-    overflow: 'hidden',
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: '#EEF2F5',
-    shadowColor: '#2B3F51',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.07,
-    shadowRadius: 10,
-    elevation: 3,
-  },
-  itemOpen: {
-    borderColor: '#DAE4ED',
-  },
-  itemBar: {
-    width: 4,
-  },
-  itemMore: {
-    alignSelf: 'center',
-  },
-  itemSaving: {
-    opacity: 0.7,
-  },
-  itemDragging: {
-    opacity: 0.35,
-  },
-
-  // Open item
-  editor: {
-    paddingHorizontal: SIZES.spacing_md,
-    paddingBottom: SIZES.spacing_md,
-    gap: SIZES.spacing_sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: COLORS.border,
-    paddingTop: SIZES.spacing_sm,
-  },
-  editorTitle: {
-    fontSize: SIZES.base,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
-    paddingVertical: 6,
-    paddingHorizontal: SIZES.spacing_sm,
-    borderRadius: SIZES.radius_sm || 8,
-    backgroundColor: COLORS.cardBackground,
-    includeFontPadding: false,
-  },
-  editorLabel: {
-    fontSize: SIZES.xs,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    includeFontPadding: false,
-  },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: SIZES.spacing_md,
-    paddingVertical: 6,
-    borderRadius: SIZES.radius_full,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
-  },
-  chipOn: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
-  chipText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-  chipTextOn: {
-    color: COLORS.white,
-  },
-  pickerBox: {
-    borderRadius: SIZES.radius_md,
-    backgroundColor: COLORS.cardBackground,
-    paddingBottom: SIZES.spacing_sm,
-    alignItems: 'center',
-  },
-  picker: {
-    height: 160,
-    alignSelf: 'stretch',
-  },
-  pickerDone: {
-    paddingHorizontal: SIZES.spacing_lg,
-    paddingVertical: 8,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
-  },
-  pickerDoneText: {
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.white,
-    includeFontPadding: false,
-  },
-  notesInput: {
-    minHeight: 40,
-    paddingHorizontal: SIZES.spacing_md,
-    paddingVertical: 8,
-    borderRadius: SIZES.radius_md,
-    backgroundColor: COLORS.cardBackground,
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textPrimary,
-    textAlignVertical: 'top',
-    includeFontPadding: false,
-  },
-  removeButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    paddingVertical: 4,
-  },
-  removeText: {
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.error,
-    includeFontPadding: false,
-  },
-
-  // Inline add
-  addRow: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SIZES.spacing_sm,
-    paddingLeft: SIZES.spacing_md,
-    paddingRight: SIZES.spacing_sm,
-    borderRadius: 16,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.primaryLight,
-  },
-  addInput: {
-    flex: 1,
-    paddingVertical: 10,
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
-
-  // Tray
-  countBadge: {
-    minWidth: 24,
-    paddingHorizontal: 7,
-    paddingVertical: 1,
-    borderRadius: SIZES.radius_full,
-    alignItems: 'center',
-    backgroundColor: '#FDEFEA',
-  },
-  countBadgeText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.accentDeep,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-  trayGroup: {
-    marginTop: SIZES.spacing_sm,
+    justifyContent: 'space-between',
     gap: SIZES.spacing_sm,
   },
-  trayGroupHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
-  },
-  trayGroupTitle: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
-  trayGroupCount: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textMuted,
-    includeFontPadding: false,
-  },
-  trayRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SIZES.spacing_sm,
-    padding: 6,
-    borderRadius: 12,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: '#EEF2F5',
-  },
-  trayRowPicked: {
-    borderColor: COLORS.accent,
-  },
-  trayPhoto: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-  },
-  trayInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  trayPlace: {
-    fontSize: SIZES.md,
-    lineHeight: 19,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
-  traySub: {
-    marginTop: 1,
-    fontSize: SIZES.xs,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
-  planButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    minWidth: 72,
-    justifyContent: 'center',
-    paddingHorizontal: SIZES.spacing_md,
-    paddingVertical: 7,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
-  },
-  planButtonOn: {
-    backgroundColor: COLORS.accentDeep,
-  },
-  planButtonText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.accentDeep,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-  planButtonTextOn: {
-    color: COLORS.white,
-  },
-  pickRow: {
-    marginTop: 6,
-    marginLeft: 8,
-    padding: SIZES.spacing_md,
-    borderRadius: SIZES.radius_md,
-    backgroundColor: '#FDF4F1',
-    gap: SIZES.spacing_sm,
-  },
-  thumbEmpty: {
-    backgroundColor: COLORS.cardBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  pickText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
-  pickChips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  pickChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: SIZES.spacing_md,
-    paddingVertical: 7,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: '#F9D3C8',
-  },
-  pickChipText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.primary,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-
-  // Outside the trip
   clearText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
@@ -2710,62 +2500,52 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     left: 0,
-    width: 240,
+    width: 300,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SIZES.spacing_sm,
-    padding: SIZES.spacing_sm,
-    paddingLeft: SIZES.spacing_md,
-    borderRadius: 16,
-    overflow: 'hidden',
+    gap: SIZES.spacing_md,
+    padding: SIZES.spacing_md,
+    borderRadius: 18,
     backgroundColor: COLORS.white,
     shadowColor: '#2B3F51',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    elevation: 14,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.28,
+    shadowRadius: 18,
+    elevation: 16,
   },
-  ghostBar: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 4,
-  },
-  ghostThumb: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
+  ghostTile: {
+    width: 44,
+    height: 44,
+    borderRadius: 13,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   ghostTitle: {
     flex: 1,
-    fontSize: SIZES.md,
+    fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     includeFontPadding: false,
-  },
-  dockTextOn: {
-    color: COLORS.white,
   },
   dockBin: {
     position: 'absolute',
     left: SIZES.spacing_base,
     right: SIZES.spacing_base,
+    height: BIN_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: SIZES.radius_lg,
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: '#F0BDB7',
+    backgroundColor: '#FDF7F7',
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: -2 },
     shadowOpacity: 0.15,
     shadowRadius: 12,
     elevation: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: SIZES.radius_md,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: '#F0BDB7',
-    backgroundColor: '#FDF7F7',
   },
   dockBinOn: {
     backgroundColor: COLORS.error,
@@ -2773,10 +2553,13 @@ const styles = StyleSheet.create({
     borderStyle: 'solid',
   },
   dockBinText: {
-    fontSize: SIZES.md,
+    fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.error,
     includeFontPadding: false,
+  },
+  dockTextOn: {
+    color: COLORS.white,
   },
   toast: {
     position: 'absolute',

@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useNavigation } from '@react-navigation/native';
 import { COLORS, SIZES } from '../constants';
-import ActivityOfferCard, { ACTIVITY_CARD_WIDTH } from './ActivityOfferCard';
+import ActivityOfferCard, { ACTIVITY_CARD_WIDTH, ACTIVITY_CARD_COMPACT_WIDTH, COMPACT_PHOTO_HEIGHT } from './ActivityOfferCard';
 import Skeleton from './Skeleton';
 import {
   getDestinationActivities,
@@ -59,10 +59,16 @@ export function OffersDisclosure({ style }) {
  * @param {number} [inset]  side padding of the row ('plain'), so cards line up with the page
  * @param {object} [titleStyle]  heading style ('plain'), to match the page's section titles
  * @param {object} [style]
+ * @param {boolean} [pending]  the place's coordinates are still on their way: show
+ *   the loading row already (no jump when the tours come)
+ * @param {boolean} [compact]  smaller cards (Create trip: the row fits on screen)
+ * @param {(offer) => void} [onPressOffer]  instead of opening the tour's page in the app
+ *   (e.g. from Create trip, which sits above the tabs): here, Viator's own page
  */
-export default function BookableActivities({ source, title, variant = 'card', inset = 0, titleStyle, style }) {
+export default function BookableActivities({ source, title, variant = 'card', inset = 0, titleStyle, style, onPressOffer, compact = false, pending = false }) {
   const navigation = useNavigation();
-  const { result, loading } = useActivityOffers(source);
+  const { result, loading: fetching } = useActivityOffers(source);
+  const loading = fetching || (pending && result === undefined);
   const items = result?.items || [];
   if (!loading && items.length === 0) return null;
 
@@ -89,8 +95,8 @@ export default function BookableActivities({ source, title, variant = 'card', in
     >
       {loading
         ? [0, 1, 2].map((i) => (
-          <View key={i} style={styles.skeletonCard}>
-            <Skeleton height={136} radius={0} />
+          <View key={i} style={[styles.skeletonCard, compact && { width: ACTIVITY_CARD_COMPACT_WIDTH }]}>
+            <Skeleton height={compact ? COMPACT_PHOTO_HEIGHT : 136} radius={0} />
             <View style={styles.skeletonBody}>
               <Skeleton height={14} width="90%" />
               <Skeleton height={14} width="60%" />
@@ -102,13 +108,14 @@ export default function BookableActivities({ source, title, variant = 'card', in
           <ActivityOfferCard
             key={offer.id}
             offer={offer}
-            onPress={() => navigation.navigate('ActivityDetail', { offer, areaName: result?.areaName })}
+            compact={compact}
+            onPress={() => (onPressOffer ? onPressOffer(offer) : navigation.navigate('ActivityDetail', { offer, areaName: result?.areaName }))}
             onBook={() => open(offer.bookingUrl)}
           />
         ))}
       {!loading && !!result?.seeAllUrl && (
         <TouchableOpacity
-          style={[styles.seeAll, !mosaic && styles.seeAllPlain]}
+          style={[styles.seeAll, !mosaic && styles.seeAllPlain, compact && styles.seeAllCompact]}
           activeOpacity={0.85}
           onPress={() => open(result.seeAllUrl)}
           accessibilityRole="link"
@@ -146,7 +153,7 @@ export default function BookableActivities({ source, title, variant = 'card', in
   if (variant === 'plain') {
     return (
       <View style={style}>
-        <Text style={[styles.plainTitle, { paddingHorizontal: inset }, titleStyle]} numberOfLines={1}>{loading ? 'Things to book' : heading}</Text>
+        <Text style={[styles.plainTitle, { paddingHorizontal: inset }, titleStyle]} numberOfLines={1}>{loading && !title ? 'Things to book' : heading}</Text>
         {row}
         <OffersDisclosure style={{ paddingHorizontal: inset }} />
       </View>
@@ -249,6 +256,9 @@ const styles = StyleSheet.create({
   },
   // A soft warm tint (the brand orange, very light), so it reads as the
   // row's "more" card without photos.
+  seeAllCompact: {
+    width: 136,
+  },
   seeAllPlain: {
     backgroundColor: '#FDF1EC',
     borderWidth: 1,

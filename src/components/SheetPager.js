@@ -102,9 +102,72 @@ export default function SheetPager({ viewKey, rootKey = 'main', onMeasured, fram
   );
 }
 
+/**
+ * Steps inside a sheet of fixed height, any number deep (a list, then a
+ * form, then another): forward slides the next one in from the right as the
+ * current one eases out left; back reverses it.
+ *
+ * Which way is up to the caller: set `direction.value` to 1 (forward) or -1
+ * (back) just before changing `stepKey`. The leaving step reads it as it
+ * goes, so it knows which way to leave.
+ *
+ * @param {string} stepKey
+ * @param {{ value: number }} direction   a shared value (useSharedValue(1))
+ */
+export function StepPager({ stepKey, direction, style, children }) {
+  const firstRender = useRef(true);
+  useEffect(() => { firstRender.current = false; }, []);
+
+  const entering = useRef(() => {
+    'worklet';
+    const d = direction.value;
+    return {
+      initialValues: { opacity: 0, transform: [{ translateX: d > 0 ? SHIFT : -SHIFT * 0.6 }] },
+      animations: {
+        opacity: withTiming(1, { duration: FADE_MS }),
+        transform: [{ translateX: withTiming(0, { duration: MOVE_MS, easing: EASE }) }],
+      },
+    };
+  }).current;
+  const exiting = useRef(() => {
+    'worklet';
+    const d = direction.value;
+    return {
+      initialValues: { opacity: 1, transform: [{ translateX: 0 }] },
+      animations: {
+        opacity: withTiming(0, { duration: FADE_MS * 0.8 }),
+        transform: [{ translateX: withTiming(d > 0 ? -SHIFT * 0.6 : SHIFT, { duration: MOVE_MS, easing: EASE }) }],
+      },
+    };
+  }).current;
+
+  return (
+    <Animated.View style={[styles.frame, styles.stepFrame, style]}>
+      <Animated.View
+        key={stepKey}
+        style={styles.step}
+        entering={firstRender.current ? undefined : entering}
+        exiting={exiting}
+      >
+        {children}
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   frame: {
     overflow: 'hidden',
+  },
+  stepFrame: {
+    flex: 1,
+  },
+  step: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   page: {
     position: 'absolute',

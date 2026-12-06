@@ -264,18 +264,21 @@ export default function WelcomeScreen({ navigation }) {
           >
             <View style={styles.sheetHandle} />
 
-            <TouchableOpacity
-              style={styles.sheetBackButton}
-              onPress={handleCloseSheet}
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-            >
-              <Ionicons name="arrow-back" size={24} color={COLORS.textSecondary} />
-            </TouchableOpacity>
-
-            <Text style={styles.sheetTitle}>
-              {sheetMode === 'signin' ? 'Welcome back' : "What's your email?"}
-            </Text>
+            {/* Back and the title on one line, so the title isn't pushed down. */}
+            <View style={styles.sheetHeader}>
+              <TouchableOpacity
+                style={styles.sheetBackButton}
+                onPress={handleCloseSheet}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+              >
+                <Ionicons name="arrow-back" size={24} color={COLORS.textSecondary} />
+              </TouchableOpacity>
+              <Text style={styles.sheetTitle} numberOfLines={1} accessibilityRole="header">
+                {sheetMode === 'signin' ? 'Welcome back' : "What's your email?"}
+              </Text>
+            </View>
             <Text style={styles.sheetSubtitle}>
               {sheetMode === 'signin'
                 ? 'Enter your email and we\'ll take you to your account.'
@@ -507,15 +510,20 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginBottom: SIZES.spacing_base,
   },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    marginBottom: SIZES.spacing_sm,
+  },
   sheetBackButton: {
-    alignSelf: 'flex-start',
-    marginBottom: SIZES.spacing_lg,
+    marginLeft: -2,
   },
   sheetTitle: {
+    flexShrink: 1,
     fontSize: SIZES.xxl,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
-    marginBottom: SIZES.spacing_sm,
     includeFontPadding: false,
   },
   sheetSubtitle: {
@@ -526,7 +534,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   inputContainer: {
-    marginBottom: SIZES.spacing_base,
+    marginBottom: SIZES.spacing_xl,
   },
   emailInput: {
     borderWidth: 1.5,

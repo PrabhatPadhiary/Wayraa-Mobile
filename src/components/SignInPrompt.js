@@ -13,6 +13,8 @@ import { COLORS, SIZES } from '../constants';
  * @param {() => void} onSignIn - navigate to the Login screen
  * @param {string} [buttonLabel]
  * @param {string} [note] - small line under the button (e.g. "Free, takes a minute")
+ * @param {string} [secondaryLabel] - a quieter text button under it (e.g. "I already have an account")
+ * @param {() => void} [onSecondary]
  */
 export default function SignInPrompt({
   icon = 'lock-closed-outline',
@@ -21,6 +23,8 @@ export default function SignInPrompt({
   onSignIn,
   buttonLabel = 'Sign in',
   note,
+  secondaryLabel,
+  onSecondary,
 }) {
   return (
     <View style={styles.container}>
@@ -33,11 +37,26 @@ export default function SignInPrompt({
         <Text style={styles.buttonText}>{buttonLabel}</Text>
       </TouchableOpacity>
       {!!note && <Text style={styles.note}>{note}</Text>}
+      {!!secondaryLabel && (
+        <TouchableOpacity style={styles.secondary} onPress={onSecondary} hitSlop={8} accessibilityRole="button">
+          <Text style={styles.secondaryText}>{secondaryLabel}</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  secondary: {
+    marginTop: SIZES.spacing_lg,
+    paddingVertical: SIZES.spacing_xs,
+  },
+  secondaryText: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentDeep,
+    includeFontPadding: false,
+  },
   container: {
     flex: 1,
     justifyContent: 'center',

@@ -9,7 +9,9 @@ import { fallbackGradientFor } from './PlaceTile';
 import { formatDuration } from '../utils/itinerary';
 
 export const ACTIVITY_CARD_WIDTH = 228;
+export const ACTIVITY_CARD_COMPACT_WIDTH = 196;
 const PHOTO_HEIGHT = 136;
+export const COMPACT_PHOTO_HEIGHT = 96;
 
 /** 9468 INR -> "₹9,468" (Indian grouping); other currencies by code. */
 export function formatOfferPrice(amount, currency = 'INR') {
@@ -51,8 +53,10 @@ export function formatOfferDuration(from, to) {
  * @param {() => void} onPress  open the details
  * @param {() => void} [onBook]  book now (defaults to onPress)
  * @param {number} [width]
+ * @param {boolean} [compact]  smaller: shorter photo, no duration line (Create trip,
+ *   where the row has to fit on screen with the ticket)
  */
-export default function ActivityOfferCard({ offer, onPress, onBook, width = ACTIVITY_CARD_WIDTH }) {
+export default function ActivityOfferCard({ offer, onPress, onBook, compact = false, width = compact ? ACTIVITY_CARD_COMPACT_WIDTH : ACTIVITY_CARD_WIDTH }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [offer.imageUrl]);
 
@@ -69,7 +73,7 @@ export default function ActivityOfferCard({ offer, onPress, onBook, width = ACTI
       accessibilityLabel={[offer.title, price && `from ${price}`].filter(Boolean).join(', ')}
       accessibilityHint="Shows the details"
     >
-      <View style={styles.photoWrap}>
+      <View style={[styles.photoWrap, compact && styles.photoWrapCompact]}>
         {showImage ? (
           <Image
             source={{ uri: offer.imageUrl }}
@@ -89,9 +93,9 @@ export default function ActivityOfferCard({ offer, onPress, onBook, width = ACTI
         )}
       </View>
 
-      <View style={styles.body}>
-        <Text style={styles.title} numberOfLines={2}>{offer.title}</Text>
-        <View style={styles.metaRow}>
+      <View style={[styles.body, compact && styles.bodyCompact]}>
+        <Text style={[styles.title, compact && styles.titleCompact]} numberOfLines={2}>{offer.title}</Text>
+        {!compact && <View style={styles.metaRow}>
           {!!duration && (
             <View style={styles.meta}>
               <Feather name="clock" size={12} color={COLORS.textMuted} />
@@ -104,7 +108,7 @@ export default function ActivityOfferCard({ offer, onPress, onBook, width = ACTI
               <Text style={[styles.metaText, { color: COLORS.success }]} numberOfLines={1}>Free cancellation</Text>
             </View>
           )}
-        </View>
+        </View>}
         <View style={styles.footer}>
           {price ? (
             <Text style={styles.price} numberOfLines={1}>
@@ -142,6 +146,9 @@ const styles = StyleSheet.create({
     height: PHOTO_HEIGHT,
     backgroundColor: COLORS.sand,
   },
+  photoWrapCompact: {
+    height: COMPACT_PHOTO_HEIGHT,
+  },
   photo: {
     position: 'absolute',
     top: 0,
@@ -167,6 +174,15 @@ const styles = StyleSheet.create({
     padding: SIZES.spacing_md,
     gap: 6,
     flex: 1,
+  },
+  bodyCompact: {
+    padding: SIZES.spacing_sm + 2,
+    gap: 4,
+  },
+  titleCompact: {
+    fontSize: SIZES.sm,
+    lineHeight: 17,
+    minHeight: 34,
   },
   title: {
     fontSize: SIZES.md,

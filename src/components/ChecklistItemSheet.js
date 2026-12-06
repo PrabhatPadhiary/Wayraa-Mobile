@@ -6,12 +6,12 @@ import {
   TouchableOpacity,
   TextInput,
   ScrollView,
-  Modal,
   Pressable,
   ActivityIndicator,
   Keyboard,
   useWindowDimensions,
 } from 'react-native';
+import SheetModal from './SheetModal';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SIZES } from '../constants';
@@ -224,44 +224,42 @@ export default function ChecklistItemSheet({
   );
 
   return (
-    <Modal visible={!!item} transparent animationType="slide" onRequestClose={view === 'main' ? onClose : () => setView('main')}>
-      <View style={styles.backdrop}>
-        <Pressable style={styles.backdropTap} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { marginBottom: keyboardHeight, paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_base }]}>
-          <View style={styles.grabber} />
-          <SheetPager viewKey={view} frameStyle={{ height: pageH }}>
-          {view === 'main' && <View style={{ height: pageH }}>{main}</View>}
-          {view === 'who' && (
-            <View style={{ height: pageH }}>
-            <ChecklistWhoPanel
-              fill
-              value={who}
-              people={everyone}
-              myUserId={myUserId}
-              items={items.filter((i) => i.id !== item?.id)}
-              itemTitle={title.trim()}
-              onBack={() => setView('main')}
-              onDone={(v) => { setWho(v); setView('main'); }}
-            />
-            </View>
-          )}
-          {view === 'due' && (
-            <View style={{ height: pageH }}>
-            <ChecklistDuePanel
-              fill
-              value={due}
-              tripStartDate={tripStartDate}
-              tripEndDate={tripEndDate}
-              onBack={() => setView('main')}
-              onDone={(v) => { setDue(v); setView('main'); }}
-            />
-            </View>
-          )}
-          </SheetPager>
-        </View>
+    <SheetModal visible={!!item} onRequestClose={view === 'main' ? onClose : () => setView('main')} style={styles.backdrop}>
+      <Pressable style={styles.backdropTap} onPress={onClose} accessibilityLabel="Close" />
+      <View style={[styles.sheet, { marginBottom: keyboardHeight, paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_base }]}>
+        <View style={styles.grabber} />
+        <SheetPager viewKey={view} frameStyle={{ height: pageH }}>
+        {view === 'main' && <View style={{ height: pageH }}>{main}</View>}
+        {view === 'who' && (
+          <View style={{ height: pageH }}>
+          <ChecklistWhoPanel
+            fill
+            value={who}
+            people={everyone}
+            myUserId={myUserId}
+            items={items.filter((i) => i.id !== item?.id)}
+            itemTitle={title.trim()}
+            onBack={() => setView('main')}
+            onDone={(v) => { setWho(v); setView('main'); }}
+          />
+          </View>
+        )}
+        {view === 'due' && (
+          <View style={{ height: pageH }}>
+          <ChecklistDuePanel
+            fill
+            value={due}
+            tripStartDate={tripStartDate}
+            tripEndDate={tripEndDate}
+            onBack={() => setView('main')}
+            onDone={(v) => { setDue(v); setView('main'); }}
+          />
+          </View>
+        )}
+        </SheetPager>
       </View>
       <AppDialogHost />
-    </Modal>
+    </SheetModal>
   );
 }
 

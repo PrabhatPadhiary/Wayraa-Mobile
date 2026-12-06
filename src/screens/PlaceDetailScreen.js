@@ -43,8 +43,9 @@ import { areaFromAddress as areaOf, formatCentreDistance } from '../utils/addres
 import { distanceKm } from '../utils/itinerary';
 import { useTip } from '../components/Tips';
 import * as Haptics from 'expo-haptics';
-import { PopOnTrue } from '../components/Motion';
+import { PopOnTrue, SwapIcon, RevealImage } from '../components/Motion';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
+import { showSignIn } from '../components/SignInHost';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const HERO_HEIGHT = Math.round(SCREEN_HEIGHT * 0.5);
@@ -185,6 +186,8 @@ export default function PlaceDetailScreen({ navigation, route }) {
       return () => { cancelled = true; };
     }, [placeId])
   );
+  // For finishing a save after signing in (the sheet calls back later).
+  const toggleFavouriteRef = useRef(null);
   const toggleFavourite = useCallback(async () => {
     if (favPending) return;
     setFavPending(true);
@@ -204,11 +207,19 @@ export default function PlaceDetailScreen({ navigation, route }) {
       }
     } catch (e) {
       setIsFaved(wasFaved);
-      if (e instanceof AuthRequiredError) navigation.navigate('Welcome');
+      if (e instanceof AuthRequiredError) {
+        // Sign in on a sheet right here, then the place is saved.
+        showSignIn({
+          title: 'Sign in to save places',
+          subtitle: 'Create a free account or sign in to keep favourites.',
+          onSignedIn: () => { if (!wasFaved) toggleFavouriteRef.current?.(); },
+        });
+      }
     } finally {
       setFavPending(false);
     }
   }, [favPending, isFaved, placeId, displayName, category, navigation]);
+  toggleFavouriteRef.current = toggleFavourite;
 
   // ── Add to trip ──────────────────────────────────────────────────────────
   const [tripSheetOpen, setTripSheetOpen] = useState(false);
@@ -458,7 +469,7 @@ export default function PlaceDetailScreen({ navigation, route }) {
     >
       {/* The heart pops in when you save. */}
       <PopOnTrue active={icon === 'heart'}>
-        <Ionicons name={icon} size={20} color={active ? COLORS.accent : COLORS.white} />
+        <SwapIcon name={icon} size={20} color={active ? COLORS.accent : COLORS.white} />
       </PopOnTrue>
     </TouchableOpacity>
   );
@@ -486,7 +497,7 @@ export default function PlaceDetailScreen({ navigation, route }) {
           accessibilityLabel={isFaved ? 'Remove from favourites' : 'Save to favourites'}
         >
           <PopOnTrue active={isFaved}>
-            <Ionicons name={isFaved ? 'heart' : 'heart-outline'} size={20} color={isFaved ? COLORS.accent : COLORS.textPrimary} />
+            <SwapIcon name={isFaved ? 'heart' : 'heart-outline'} size={20} color={isFaved ? COLORS.accent : COLORS.textPrimary} />
           </PopOnTrue>
         </TouchableOpacity>
       </Animated.View>
@@ -532,7 +543,7 @@ export default function PlaceDetailScreen({ navigation, route }) {
                   accessibilityLabel={`Photo ${real + 1} of ${heroCount}, open full screen`}
                 >
                   {heroShown(url, real) && (
-                    <Image source={{ uri: url }} style={styles.heroImage} contentFit="cover" transition={200} />
+                    <RevealImage source={{ uri: url }} style={styles.heroImage} contentFit="cover" />
                   )}
                 </Pressable>
               ))}
@@ -862,7 +873,11 @@ export default function PlaceDetailScreen({ navigation, route }) {
         place={tripSheetPlace}
         preselect={pickForTrip}
         onClose={() => setTripSheetOpen(false)}
-        onSignIn={() => { setTripSheetOpen(false); navigation.navigate('Welcome'); }}
+        onSignIn={() => {
+          setTripSheetOpen(false);
+          // Then back to the sheet, signed in.
+          showSignIn({ afterClose: true, title: 'Sign in to plan trips', onSignedIn: () => setTripSheetOpen(true) });
+        }}
         onCreateTrip={(category) => {
           const params = createTripParamsForPlace(tripSheetPlace, category);
           setTripSheetOpen(false);

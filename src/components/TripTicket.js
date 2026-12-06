@@ -1,5 +1,6 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, Platform, Dimensions } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { Image } from 'expo-image';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
@@ -7,6 +8,12 @@ import { COLORS, SIZES } from '../constants';
 import { dayCount, daysUntil } from '../utils/tripDates';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { tripPhase } from './TripBoardingPass';
+import { ticketColours } from '../utils/ticketColours';
+
+// The stub's text: the ticket's own ink, green while you're on the trip,
+// grey once it's over.
+const LIVE_INK = '#2E7D4F';
+const DONE_INK = '#5E6B77';
 
 export const TICKET_HEIGHT = 164;
 const STUB_WIDTH = 100;
@@ -16,6 +23,7 @@ const STUB_INSET = 8;
 /** How far the tear line (before the stub) is from the right edge. */
 export const TICKET_TEAR_FROM_RIGHT = STUB_WIDTH + STUB_INSET * 2 + 1;
 const NOTCH = 20;
+const RADIUS = 20;
 const AVATAR = 26;
 const MAX_AVATARS = 3;
 const QR = 54;
@@ -63,7 +71,19 @@ function stubState(trip) {
 }
 
 /**
- * The trip's ticket, as a boarding pass: its route (one stop's name, or
+ * The ticket's outline: rounded, with half circles really cut out of the top
+ * and bottom edges where the tear line runs (none at the bottom when it's
+ * flat: a section attaches there).
+ */
+function passPath(w, h, nx, flatBottom, r = NOTCH / 2, R = RADIUS) {
+  const top = `M${R},0 H${nx - r} A${r},${r} 0 0 0 ${nx + r},0 H${w - R} A${R},${R} 0 0 1 ${w},${R}`;
+  if (flatBottom) return `${top} V${h} H0 V${R} A${R},${R} 0 0 1 ${R},0 Z`;
+  return `${top} V${h - R} A${R},${R} 0 0 1 ${w - R},${h} H${nx + r} A${r},${r} 0 0 0 ${nx - r},${h} H${R} A${R},${R} 0 0 1 0,${h - R} V${R} A${R},${R} 0 0 1 ${R},0 Z`;
+}
+
+/**
+ * The trip's ticket, as a boarding pass, in the pastel ticket style of
+ * Create trip (same colour for the same place): its route (one stop's name, or
  * first → last stop with "+2 stops" between), the dates, stops, spots and
  * crew as fields, and a stub with what changes (IN 12 DAYS / DAY 1/4 / ✓
  * DONE) and, for people who can invite, a QR code a friend scans to join.
@@ -79,7 +99,7 @@ function stubState(trip) {
  * @param {() => void} [onPressCrew]
  * @param {() => void} [onPressQr]
  * @param {boolean} [flatBottom]     square bottom (a section attaches below)
- * @param {string} [notchColor]
+ * @param {string} [notchColor]     no longer used: the notches are real cut-outs
  */
 export default function TripTicket({
   trip,
@@ -96,10 +116,16 @@ export default function TripTicket({
   notchColor,
 }) {
   const stub = stubState(trip);
+  // Coloured by the trip's main destination, like its My Trips pass.
+  const { front } = ticketColours(trip?.primaryDestination || (places || [])[0]);
+  const ink = front.ink;
+  const stubInk = stub.done ? DONE_INK : stub.live ? LIVE_INK : ink;
+  // The usual width to start with (the screen less the page's side padding),
+  // so the notches are cut from the first frame; corrected if different.
+  const [w, setW] = useState(() => Math.round(Dimensions.get('window').width - SIZES.spacing_base * 2));
   const shown = members.slice(0, MAX_AVATARS);
   const crew = Math.max(memberCount || 0, members.length, 1);
   const extra = Math.max(0, crew - shown.length);
-  const notch = notchColor ? { backgroundColor: notchColor } : null;
 
   const route = ticketRoute(places);
   const days = dayCount(trip.startDate, trip.endDate);
@@ -109,21 +135,32 @@ export default function TripTicket({
   const plane = (via) => (
     <View style={styles.plane}>
       {!!via && <Text style={styles.via} numberOfLines={1}>{via}</Text>}
-      <Ionicons name="airplane" size={16} color={COLORS.accent} />
+      <Ionicons name="airplane" size={15} color={ink} />
     </View>
   );
 
   return (
-    <View style={[styles.shadow, flatBottom && styles.flat]}>
-      <View style={[styles.ticket, flatBottom && styles.flat]}>
+    <View style={styles.shadow} onLayout={(e) => { const nw = Math.round(e.nativeEvent.layout.width); if (nw !== w) setW(nw); }}>
+      {/* The card, drawn with its notches cut out (until measured: a plain one). */}
+      {w ? (
+        <Svg width={w} height={TICKET_HEIGHT} style={styles.outline} pointerEvents="none">
+          <Path d={passPath(w, TICKET_HEIGHT, w - TICKET_TEAR_FROM_RIGHT + 0.5, flatBottom)} fill={front.bg} />
+        </Svg>
+      ) : (
+        <View style={[styles.outline, styles.plain, flatBottom && styles.flat, { backgroundColor: front.bg }]} />
+      )}
+      <View style={styles.ticket}>
         <View style={styles.main}>
           <View>
             {/* Route: the stop's name, or first → last stop. */}
             {route.only ? (
               <View accessible accessibilityLabel={`Trip to ${route.only}`}>
-                <Text style={styles.routeLabel}>TRIP TO</Text>
+                <Text style={[styles.routeLabel, { color: ink }]}>TRIP TO</Text>
                 <View style={styles.route}>
-                  <Text style={styles.placeOnly} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{route.only}</Text>
+                  {/* The name on a black label, stuck on at an angle. */}
+                  <View style={styles.nameTag}>
+                    <Text style={styles.placeOnly} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{route.only}</Text>
+                  </View>
                   {plane(null)}
                 </View>
               </View>
@@ -132,11 +169,15 @@ export default function TripTicket({
                 accessible
                 accessibilityLabel={`${route.from} to ${route.to}${route.via ? `, ${route.via} more ${route.via === 1 ? 'stop' : 'stops'} between` : ''}`}
               >
-                <Text style={styles.routeLabel}>ROUTE</Text>
+                <Text style={[styles.routeLabel, { color: ink }]}>ROUTE</Text>
                 <View style={styles.route}>
-                  <Text style={styles.place} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{route.from}</Text>
+                  <View style={[styles.nameTag, styles.nameTagShrink]}>
+                    <Text style={styles.place} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{route.from}</Text>
+                  </View>
                   {plane(route.via ? `+${route.via}` : null)}
-                  <Text style={styles.place} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{route.to}</Text>
+                  <View style={[styles.nameTag, styles.nameTagShrink, styles.nameTagOther]}>
+                    <Text style={styles.place} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{route.to}</Text>
+                  </View>
                 </View>
               </View>
             )}
@@ -155,18 +196,18 @@ export default function TripTicket({
                 {dates}
                 {days ? <Text style={styles.datesDays}>{`  ·  ${days} ${days === 1 ? 'day' : 'days'}`}</Text> : null}
               </Text>
-              {!!onPressDates && <MaterialCommunityIcons name="pencil" size={15} color={COLORS.accent} />}
+              {!!onPressDates && <MaterialCommunityIcons name="pencil" size={14} color={ink} />}
             </TouchableOpacity>
           </View>
 
           {/* Fields */}
           <View style={styles.fields}>
             <View style={styles.field}>
-              <Text style={styles.label}>STOPS</Text>
+              <Text style={[styles.label, { color: ink }]}>STOPS</Text>
               <Text style={styles.value}>{stops}</Text>
             </View>
             <View style={styles.field}>
-              <Text style={styles.label}>SPOTS</Text>
+              <Text style={[styles.label, { color: ink }]}>SPOTS</Text>
               <Text style={styles.value}>{spots}</Text>
             </View>
             <TouchableOpacity
@@ -177,12 +218,12 @@ export default function TripTicket({
               accessibilityRole={onPressCrew ? 'button' : undefined}
               accessibilityLabel={`${crew} ${crew === 1 ? 'traveller' : 'travellers'}`}
             >
-              <Text style={styles.label}>CREW</Text>
+              <Text style={[styles.label, { color: ink }]}>CREW</Text>
               <View style={styles.avatars}>
                 {shown.length ? shown.map((m, i) => (
                   <View
                     key={m.userId || i}
-                    style={[styles.avatar, { backgroundColor: avatarColorFor(m.name), marginLeft: i ? -7 : 0, zIndex: MAX_AVATARS - i }]}
+                    style={[styles.avatar, { backgroundColor: avatarColorFor(m.name), borderColor: front.bg, marginLeft: i ? -7 : 0, zIndex: MAX_AVATARS - i }]}
                   >
                     {m.photoUrl
                       ? <Image source={{ uri: m.photoUrl }} style={styles.avatarImg} contentFit="cover" />
@@ -197,20 +238,21 @@ export default function TripTicket({
 
         {/* Tear line */}
         <View style={styles.tear} pointerEvents="none">
-          {Array.from({ length: 9 }).map((_, i) => <View key={i} style={styles.tearDot} />)}
+          {Array.from({ length: 9 }).map((_, i) => <View key={i} style={[styles.tearDot, { backgroundColor: ink }]} />)}
         </View>
 
-        {/* Stub: what changes, and the invite QR */}
-        <View style={[styles.stub, stub.live && styles.stubLive, stub.done && styles.stubDone]}>
+        {/* Stub: the same paper past the tear line (a light tint), with
+            what changes printed in the ticket's ink, and the invite QR. */}
+        <View style={styles.stub}>
           {/* An ended trip's stub is just the QR: no "TRIP ✓ DONE" above it. */}
           {!(stub.done && qrValue) && (
           <View style={styles.stateWrap} accessible accessibilityLabel={`${stub.top} ${stub.big} ${stub.bottom}`}>
             <View style={styles.stateTopRow}>
               {stub.live && <View style={styles.liveDot} />}
-              <Text style={styles.stateTop}>{stub.top}</Text>
+              <Text style={[styles.stateTop, { color: stubInk }]}>{stub.top}</Text>
             </View>
-            <Text style={[styles.stateBig, !qrValue && styles.stateBigLarge]} numberOfLines={1} adjustsFontSizeToFit>{stub.big}</Text>
-            <Text style={styles.stateBottom}>{stub.bottom}</Text>
+            <Text style={[styles.stateBig, { color: stubInk }, !qrValue && styles.stateBigLarge]} numberOfLines={1} adjustsFontSizeToFit>{stub.big}</Text>
+            <Text style={[styles.stateBottom, { color: stubInk }]}>{stub.bottom}</Text>
           </View>
           )}
           {!!qrValue && (
@@ -224,39 +266,58 @@ export default function TripTicket({
               <View style={styles.qr}>
                 <QRCode value={qrValue} size={QR - 8} color={COLORS.textPrimary} backgroundColor={COLORS.white} ecl="L" />
               </View>
-              <Text style={styles.qrLabel}>scan to join</Text>
+              <Text style={[styles.qrLabel, { color: ink }]}>scan to join</Text>
             </Pressable>
           )}
         </View>
 
-        <View style={[styles.notch, styles.notchTop, notch]} pointerEvents="none" />
-        {!flatBottom && <View style={[styles.notch, styles.notchBottom, notch]} pointerEvents="none" />}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  shadow: {
-    borderRadius: 20,
-    shadowColor: '#1C2833',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 2,
+  // No background of its own: on iPhone the shadow follows the drawn
+  // outline, notches and all (Android's needs a solid box, so none there).
+  shadow: Platform.select({
+    ios: {
+      shadowColor: '#1C2833',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.08,
+      shadowRadius: 10,
+    },
+    default: {},
+  }),
+  outline: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+  },
+  plain: {
+    right: 0,
+    height: TICKET_HEIGHT,
+    borderRadius: RADIUS,
   },
   flat: {
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
-    shadowOpacity: 0,
-    elevation: 0,
   },
   ticket: {
     height: TICKET_HEIGHT,
     flexDirection: 'row',
-    borderRadius: 20,
-    backgroundColor: COLORS.white,
-    overflow: 'hidden',
+  },
+  nameTag: {
+    paddingHorizontal: 9,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: '#14171A',
+    transform: [{ rotate: '-2deg' }],
+  },
+  nameTagShrink: {
+    flexShrink: 1,
+  },
+  nameTagOther: {
+    transform: [{ rotate: '1.5deg' }],
   },
   main: {
     flex: 1,
@@ -284,46 +345,44 @@ const styles = StyleSheet.create({
   },
   datesText: {
     flexShrink: 1,
-    fontSize: SIZES.base + 1,
-    fontFamily: 'Poppins_600SemiBold',
+    fontSize: SIZES.base,
+    fontFamily: 'DMMono_500Medium',
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
   datesDays: {
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textMuted,
+    fontFamily: 'DMMono_400Regular',
+    color: 'rgba(20,23,26,0.55)',
     includeFontPadding: false,
   },
   routeLabel: {
     fontSize: 9,
     lineHeight: 12,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textLight,
-    letterSpacing: 1,
+    marginBottom: 3,
+    fontFamily: 'DMMono_500Medium',
+    letterSpacing: 1.5,
     includeFontPadding: false,
   },
   place: {
-    flexShrink: 1,
-    fontSize: 20,
-    lineHeight: 26,
+    fontSize: 17,
+    lineHeight: 24,
     fontFamily: 'Poppins_700Bold',
-    color: COLORS.primary,
+    color: COLORS.white,
     includeFontPadding: false,
   },
   // A one-stop trip: just its name, bigger.
   placeOnly: {
-    flexShrink: 1,
-    fontSize: 26,
-    lineHeight: 32,
+    fontSize: 22,
+    lineHeight: 30,
     fontFamily: 'Poppins_700Bold',
-    color: COLORS.primary,
+    color: COLORS.white,
     includeFontPadding: false,
   },
   via: {
     fontSize: 9,
     lineHeight: 11,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.accentDeep,
+    fontFamily: 'DMMono_500Medium',
+    color: COLORS.textPrimary,
     marginBottom: -1,
     includeFontPadding: false,
   },
@@ -335,16 +394,15 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 10,
     lineHeight: 13,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textLight,
-    letterSpacing: 1,
+    fontFamily: 'DMMono_500Medium',
+    letterSpacing: 1.5,
     includeFontPadding: false,
   },
   value: {
     fontSize: SIZES.lg,
     lineHeight: AVATAR,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.primary,
+    fontFamily: 'DMMono_500Medium',
+    color: COLORS.textPrimary,
     includeFontPadding: false,
   },
   avatars: {
@@ -357,7 +415,6 @@ const styles = StyleSheet.create({
     height: AVATAR,
     borderRadius: AVATAR / 2,
     borderWidth: 1.5,
-    borderColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -372,8 +429,8 @@ const styles = StyleSheet.create({
   extra: {
     marginLeft: 4,
     fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textMuted,
+    fontFamily: 'DMMono_500Medium',
+    color: 'rgba(20,23,26,0.6)',
     includeFontPadding: false,
   },
   tear: {
@@ -387,22 +444,19 @@ const styles = StyleSheet.create({
     width: 1.5,
     height: 5,
     borderRadius: 1,
-    backgroundColor: COLORS.border,
+    opacity: 0.4,
   },
-  // The stub: dark slate, green while you're on the trip, grey once done.
+  // The stub: the same paper past the tear line, a light tint of it.
   stub: {
     width: STUB_WIDTH,
     margin: STUB_INSET,
     borderRadius: 14,
-    backgroundColor: COLORS.primary,
+    backgroundColor: 'rgba(255,255,255,0.4)',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
     paddingVertical: 6,
-    overflow: 'hidden',
   },
-  stubLive: { backgroundColor: '#1F3B2D' },
-  stubDone: { backgroundColor: '#5E6B77' },
   stateWrap: { alignItems: 'center' },
   stateTopRow: {
     flexDirection: 'row',
@@ -413,20 +467,18 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#7FD8A6',
+    backgroundColor: LIVE_INK,
   },
   stateTop: {
     fontSize: 9,
-    fontFamily: 'Poppins_600SemiBold',
+    fontFamily: 'DMMono_500Medium',
     letterSpacing: 1,
-    color: 'rgba(255,255,255,0.75)',
     includeFontPadding: false,
   },
   stateBig: {
     fontSize: 20,
     lineHeight: 24,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.white,
+    fontFamily: 'DMMono_500Medium',
     includeFontPadding: false,
     maxWidth: STUB_WIDTH - 12,
   },
@@ -436,9 +488,8 @@ const styles = StyleSheet.create({
   },
   stateBottom: {
     fontSize: 9,
-    fontFamily: 'Poppins_600SemiBold',
+    fontFamily: 'DMMono_500Medium',
     letterSpacing: 1,
-    color: 'rgba(255,255,255,0.75)',
     includeFontPadding: false,
   },
   qrWrap: { alignItems: 'center' },
@@ -453,20 +504,8 @@ const styles = StyleSheet.create({
   qrLabel: {
     marginTop: 2,
     fontSize: 8,
-    fontFamily: 'Poppins_600SemiBold',
+    fontFamily: 'DMMono_500Medium',
     letterSpacing: 0.6,
-    color: 'rgba(255,255,255,0.75)',
     includeFontPadding: false,
   },
-  notch: {
-    position: 'absolute',
-    width: NOTCH,
-    height: NOTCH,
-    borderRadius: NOTCH / 2,
-    backgroundColor: COLORS.backgroundWarm,
-    // Centred on the tear line.
-    right: TICKET_TEAR_FROM_RIGHT - 0.5 - NOTCH / 2,
-  },
-  notchTop: { top: -NOTCH / 2 },
-  notchBottom: { bottom: -NOTCH / 2 },
 });

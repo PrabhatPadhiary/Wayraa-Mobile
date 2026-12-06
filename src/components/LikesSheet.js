@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Modal, View, Text, StyleSheet, TouchableOpacity, Pressable, FlatList, ActivityIndicator, useWindowDimensions,
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, FlatList, ActivityIndicator, useWindowDimensions,
 } from 'react-native';
+import SheetModal from './SheetModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
@@ -56,52 +56,50 @@ export default function LikesSheet({ journalId, likedByMe, me, onOpenPerson, onC
   };
 
   return (
-    <Modal visible={!!journalId} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { maxHeight: height * 0.7, paddingBottom: insets.bottom + SIZES.spacing_base }]}>
-          <View style={styles.grabber} />
-          <View style={styles.header}>
-            <Text style={styles.title} accessibilityRole="header">Likes</Text>
-            <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Close" hitSlop={8}>
-              <Feather name="x" size={20} color={COLORS.textPrimary} />
-            </TouchableOpacity>
-          </View>
-
-          {error ? (
-            <Text style={styles.state}>{error}</Text>
-          ) : !people ? (
-            <ActivityIndicator style={styles.loader} color={COLORS.accent} />
-          ) : rows.length === 0 ? (
-            <Text style={styles.state}>No likes yet.</Text>
-          ) : (
-            <FlatList
-              data={rows}
-              keyExtractor={(p) => String(p.id)}
-              renderItem={({ item: p }) => (
-                <TouchableOpacity
-                  style={styles.row}
-                  onPress={() => open(p)}
-                  disabled={p.isMe}
-                  activeOpacity={0.7}
-                  accessibilityRole={p.isMe ? 'text' : 'link'}
-                  accessibilityLabel={p.isMe ? 'You' : `${p.name || 'Traveller'}'s profile`}
-                >
-                  <View style={[styles.avatar, { backgroundColor: avatarColorFor(p.name) }]}>
-                    {p.photoUrl
-                      ? <Image source={{ uri: cloudinarySized(p.photoUrl, IMAGE_WIDTH.AVATAR) }} style={styles.avatarImage} contentFit="cover" />
-                      : <Text style={styles.avatarText}>{initialsFor(p.name)}</Text>}
-                  </View>
-                  <Text style={styles.name} numberOfLines={1}>{p.isMe ? 'You' : (p.name || 'Traveller')}</Text>
-                  {!p.isMe && <Feather name="chevron-right" size={18} color={COLORS.textMuted} />}
-                </TouchableOpacity>
-              )}
-              showsVerticalScrollIndicator={false}
-            />
-          )}
+    <SheetModal visible={!!journalId} onRequestClose={onClose} style={styles.backdrop}>
+      <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Close" />
+      <View style={[styles.sheet, { maxHeight: height * 0.7, paddingBottom: insets.bottom + SIZES.spacing_base }]}>
+        <View style={styles.grabber} />
+        <View style={styles.header}>
+          <Text style={styles.title} accessibilityRole="header">Likes</Text>
+          <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Close" hitSlop={8}>
+            <Feather name="x" size={20} color={COLORS.textPrimary} />
+          </TouchableOpacity>
         </View>
+
+        {error ? (
+          <Text style={styles.state}>{error}</Text>
+        ) : !people ? (
+          <ActivityIndicator style={styles.loader} color={COLORS.accent} />
+        ) : rows.length === 0 ? (
+          <Text style={styles.state}>No likes yet.</Text>
+        ) : (
+          <FlatList
+            data={rows}
+            keyExtractor={(p) => String(p.id)}
+            renderItem={({ item: p }) => (
+              <TouchableOpacity
+                style={styles.row}
+                onPress={() => open(p)}
+                disabled={p.isMe}
+                activeOpacity={0.7}
+                accessibilityRole={p.isMe ? 'text' : 'link'}
+                accessibilityLabel={p.isMe ? 'You' : `${p.name || 'Traveller'}'s profile`}
+              >
+                <View style={[styles.avatar, { backgroundColor: avatarColorFor(p.name) }]}>
+                  {p.photoUrl
+                    ? <Image source={{ uri: cloudinarySized(p.photoUrl, IMAGE_WIDTH.AVATAR) }} style={styles.avatarImage} contentFit="cover" />
+                    : <Text style={styles.avatarText}>{initialsFor(p.name)}</Text>}
+                </View>
+                <Text style={styles.name} numberOfLines={1}>{p.isMe ? 'You' : (p.name || 'Traveller')}</Text>
+                {!p.isMe && <Feather name="chevron-right" size={18} color={COLORS.textMuted} />}
+              </TouchableOpacity>
+            )}
+            showsVerticalScrollIndicator={false}
+          />
+        )}
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

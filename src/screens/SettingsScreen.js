@@ -7,13 +7,13 @@ import {
   ScrollView,
   StatusBar,
   ActivityIndicator,
-  Modal,
   Pressable,
   TextInput,
   Linking,
   Platform,
   Share,
 } from 'react-native';
+import SheetModal from '../components/SheetModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather, Ionicons } from '@expo/vector-icons';
@@ -37,6 +37,7 @@ import { openPrivacyPolicy, openTerms, openAbout, DOWNLOAD_URL, SUPPORT_EMAIL } 
 import { resetTips } from '../components/Tips';
 import { LoaderOverlay } from '../components/WayraaLoader';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
+import { showSignIn } from '../components/SignInHost';
 
 /** One row in a settings-style group. */
 function Row({ icon, label, value, onPress, danger, last }) {
@@ -315,7 +316,7 @@ export default function SettingsScreen({ navigation }) {
             icon="person-circle-outline"
             title="Not signed in"
             subtitle="Sign in to manage your account."
-            onSignIn={() => navigation.navigate('Welcome')}
+            onSignIn={() => showSignIn()}
           />
         )}
         <Text style={styles.version}>Wayraa {appConfig?.expo?.version ? `v${appConfig.expo.version}` : ''}</Text>
@@ -324,60 +325,58 @@ export default function SettingsScreen({ navigation }) {
       {header}
 
       {/* Delete account: explains what happens, then needs "DELETE" typed. */}
-      <Modal visible={deleteOpen} transparent animationType="slide" onRequestClose={() => !deleting && setDeleteOpen(false)}>
-        <View style={styles.backdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => !deleting && setDeleteOpen(false)} accessibilityLabel="Close" />
-          <View style={[styles.sheet, { marginBottom: keyboardHeight, paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_lg }]}>
-            <View style={styles.grabber} />
-            <View style={styles.deleteIcon}>
-              <Feather name="alert-triangle" size={22} color={COLORS.error} />
-            </View>
-            <Text style={styles.sheetTitle}>Delete your account?</Text>
-            <Text style={styles.sheetHint}>This can't be undone. Here's what happens:</Text>
-            {[
-              'Your profile, sign-in, favourites and journals are deleted.',
-              'Trips only you are on are deleted.',
-              'Trips shared with friends stay with them; the longest-standing editor becomes the owner.',
-              'Expenses you paid on shared trips stay, shown as "Former traveller".',
-            ].map((line) => (
-              <View key={line} style={styles.deletePoint}>
-                <View style={styles.deleteBullet} />
-                <Text style={styles.deletePointText}>{line}</Text>
-              </View>
-            ))}
-            <Text style={styles.deleteType}>Type DELETE to confirm</Text>
-            <TextInput
-              style={styles.input}
-              value={deleteText}
-              onChangeText={(t) => { setDeleteText(t); setDeleteError(''); }}
-              placeholder="DELETE"
-              placeholderTextColor={COLORS.textMuted}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              editable={!deleting}
-              accessibilityLabel="Type DELETE to confirm"
-            />
-            {!!deleteError && <Text style={styles.nameError}>{deleteError}</Text>}
-            <TouchableOpacity
-              style={[styles.deleteButton, (deleting || deleteText.trim().toUpperCase() !== 'DELETE') && styles.saveButtonDisabled]}
-              onPress={confirmDelete}
-              disabled={deleting || deleteText.trim().toUpperCase() !== 'DELETE'}
-              activeOpacity={0.9}
-              accessibilityRole="button"
-            >
-              {deleting ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.saveText}>Delete my account</Text>}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.cancelButton}
-              onPress={() => setDeleteOpen(false)}
-              disabled={deleting}
-              accessibilityRole="button"
-            >
-              <Text style={styles.cancelText}>Keep my account</Text>
-            </TouchableOpacity>
+      <SheetModal visible={deleteOpen} onRequestClose={() => !deleting && setDeleteOpen(false)} style={styles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => !deleting && setDeleteOpen(false)} accessibilityLabel="Close" />
+        <View style={[styles.sheet, { marginBottom: keyboardHeight, paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_lg }]}>
+          <View style={styles.grabber} />
+          <View style={styles.deleteIcon}>
+            <Feather name="alert-triangle" size={22} color={COLORS.error} />
           </View>
+          <Text style={styles.sheetTitle}>Delete your account?</Text>
+          <Text style={styles.sheetHint}>This can't be undone. Here's what happens:</Text>
+          {[
+            'Your profile, sign-in, favourites and journals are deleted.',
+            'Trips only you are on are deleted.',
+            'Trips shared with friends stay with them; the longest-standing editor becomes the owner.',
+            'Expenses you paid on shared trips stay, shown as "Former traveller".',
+          ].map((line) => (
+            <View key={line} style={styles.deletePoint}>
+              <View style={styles.deleteBullet} />
+              <Text style={styles.deletePointText}>{line}</Text>
+            </View>
+          ))}
+          <Text style={styles.deleteType}>Type DELETE to confirm</Text>
+          <TextInput
+            style={styles.input}
+            value={deleteText}
+            onChangeText={(t) => { setDeleteText(t); setDeleteError(''); }}
+            placeholder="DELETE"
+            placeholderTextColor={COLORS.textMuted}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            editable={!deleting}
+            accessibilityLabel="Type DELETE to confirm"
+          />
+          {!!deleteError && <Text style={styles.nameError}>{deleteError}</Text>}
+          <TouchableOpacity
+            style={[styles.deleteButton, (deleting || deleteText.trim().toUpperCase() !== 'DELETE') && styles.saveButtonDisabled]}
+            onPress={confirmDelete}
+            disabled={deleting || deleteText.trim().toUpperCase() !== 'DELETE'}
+            activeOpacity={0.9}
+            accessibilityRole="button"
+          >
+            {deleting ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.saveText}>Delete my account</Text>}
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.cancelButton}
+            onPress={() => setDeleteOpen(false)}
+            disabled={deleting}
+            accessibilityRole="button"
+          >
+            <Text style={styles.cancelText}>Keep my account</Text>
+          </TouchableOpacity>
         </View>
-      </Modal>
+      </SheetModal>
 
       <LoaderOverlay visible={loggingOut} message="Logging out…" />
     </View>

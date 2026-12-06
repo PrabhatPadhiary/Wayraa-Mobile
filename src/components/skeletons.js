@@ -395,10 +395,11 @@ export function RowListSkeleton({ count = 5, thumb = 56, round = false, label = 
 }
 
 /** Opening a journal: cover photo, title, author line and paragraphs. */
-export function JournalDetailSkeleton() {
+/** @param {React.ReactNode} [cover]  shown in place of the cover placeholder (the photo you tapped) */
+export function JournalDetailSkeleton({ cover } = {}) {
   return (
     <Group label="Opening the story">
-      <Skeleton width="100%" height={TRIP_HERO_HEIGHT} radius={0} />
+      {cover || <Skeleton width="100%" height={TRIP_HERO_HEIGHT} radius={0} />}
       <View style={styles.journalBody}>
         <Skeleton width="80%" height={26} />
         <View style={[styles.row, styles.gapMd]}>

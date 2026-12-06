@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Modal,
   View,
   Text,
   StyleSheet,
@@ -9,9 +8,9 @@ import {
   TextInput,
   Dimensions,
   ActivityIndicator,
-  KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import SheetModal from './SheetModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
@@ -72,71 +71,69 @@ export default function DuplicateTripSheet({ visible, trip, onClose, onDone }) {
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.sheet, dated && { height: SHEET_HEIGHT }, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
-          <View style={styles.grabber} />
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text style={styles.title}>Use this plan again</Text>
-              <Text style={styles.subtitle}>
-                Copies the stops, saved places, checklist{dated ? ' and day plans' : ''}. Expenses and people stay with the original.
-              </Text>
-            </View>
-            <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Close" hitSlop={8}>
-              <Ionicons name="close" size={20} color={COLORS.textPrimary} />
-            </TouchableOpacity>
+    <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop} keyboardBehavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Close" />
+      <View style={[styles.sheet, dated && { height: SHEET_HEIGHT }, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
+        <View style={styles.grabber} />
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text style={styles.title}>Use this plan again</Text>
+            <Text style={styles.subtitle}>
+              Copies the stops, saved places, checklist{dated ? ' and day plans' : ''}. Expenses and people stay with the original.
+            </Text>
           </View>
-
-          <Text style={styles.label}>NAME</Text>
-          <TextInput
-            style={styles.input}
-            value={name}
-            onChangeText={setName}
-            placeholder="Trip name"
-            placeholderTextColor={COLORS.textLight}
-            maxLength={120}
-            returnKeyType="done"
-            accessibilityLabel="Name of the new trip"
-          />
-
-          {dated && (
-            <>
-              <View style={styles.dateHead}>
-                <Text style={styles.label}>NEW START DATE</Text>
-                <Text style={styles.dateValue} numberOfLines={1}>
-                  {start ? formatDateRange(start, end) : `Pick a day · ${length || 1} ${length === 1 ? 'day' : 'days'}, like before`}
-                </Text>
-              </View>
-              <View style={styles.calendar}>
-                <DateRangeCalendar
-                  startDate={start}
-                  endDate={end}
-                  onChange={(r) => setStart(r.startDate)}
-                />
-              </View>
-              {!start && <Text style={styles.note}>Without a start date, the copy has no dates and its day plans aren't copied.</Text>}
-            </>
-          )}
-
-          {!!error && <Text style={styles.error}>{error}</Text>}
-
-          <TouchableOpacity
-            style={[styles.primary, (!name.trim() || saving) && styles.primaryOff]}
-            onPress={save}
-            disabled={!name.trim() || saving}
-            activeOpacity={0.9}
-            accessibilityRole="button"
-            accessibilityLabel="Create the copy"
-          >
-            {saving
-              ? <ActivityIndicator color={COLORS.white} />
-              : <Text style={styles.primaryText}>Create copy</Text>}
+          <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Close" hitSlop={8}>
+            <Ionicons name="close" size={20} color={COLORS.textPrimary} />
           </TouchableOpacity>
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+
+        <Text style={styles.label}>NAME</Text>
+        <TextInput
+          style={styles.input}
+          value={name}
+          onChangeText={setName}
+          placeholder="Trip name"
+          placeholderTextColor={COLORS.textLight}
+          maxLength={120}
+          returnKeyType="done"
+          accessibilityLabel="Name of the new trip"
+        />
+
+        {dated && (
+          <>
+            <View style={styles.dateHead}>
+              <Text style={styles.label}>NEW START DATE</Text>
+              <Text style={styles.dateValue} numberOfLines={1}>
+                {start ? formatDateRange(start, end) : `Pick a day · ${length || 1} ${length === 1 ? 'day' : 'days'}, like before`}
+              </Text>
+            </View>
+            <View style={styles.calendar}>
+              <DateRangeCalendar
+                startDate={start}
+                endDate={end}
+                onChange={(r) => setStart(r.startDate)}
+              />
+            </View>
+            {!start && <Text style={styles.note}>Without a start date, the copy has no dates and its day plans aren't copied.</Text>}
+          </>
+        )}
+
+        {!!error && <Text style={styles.error}>{error}</Text>}
+
+        <TouchableOpacity
+          style={[styles.primary, (!name.trim() || saving) && styles.primaryOff]}
+          onPress={save}
+          disabled={!name.trim() || saving}
+          activeOpacity={0.9}
+          accessibilityRole="button"
+          accessibilityLabel="Create the copy"
+        >
+          {saving
+            ? <ActivityIndicator color={COLORS.white} />
+            : <Text style={styles.primaryText}>Create copy</Text>}
+        </TouchableOpacity>
+      </View>
+    </SheetModal>
   );
 }
 

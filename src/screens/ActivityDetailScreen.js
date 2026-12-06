@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { Image } from 'expo-image';
+import { RevealImage } from '../components/Motion';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -126,7 +126,7 @@ export default function ActivityDetailScreen({ navigation, route }) {
             >
               {photos.map((url, i) => (
                 Math.abs(i - page) <= 2
-                  ? <Image key={url + i} source={{ uri: url }} style={styles.heroImage} contentFit="cover" transition={200} cachePolicy="memory-disk" />
+                  ? <RevealImage key={url + i} source={{ uri: url }} style={styles.heroImage} contentFit="cover" cachePolicy="memory-disk" />
                   : <View key={url + i} style={[styles.heroImage, { backgroundColor: COLORS.primary }]} />
               ))}
             </ScrollView>

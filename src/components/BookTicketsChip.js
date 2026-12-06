@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Modal, Pressable, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import SheetModal from './SheetModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -56,44 +57,42 @@ export function ActivityOffersSheet({ visible, onClose, title, result }) {
   const items = result?.items || [];
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text style={styles.title} numberOfLines={1}>Tours & tickets</Text>
-              <Text style={styles.subtitle} numberOfLines={1}>{title}</Text>
-            </View>
-            <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Close" hitSlop={8}>
-              <Feather name="x" size={20} color={COLORS.textPrimary} />
-            </TouchableOpacity>
+    <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop}>
+      <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Close" />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text style={styles.title} numberOfLines={1}>Tours & tickets</Text>
+            <Text style={styles.subtitle} numberOfLines={1}>{title}</Text>
           </View>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
-            {items.map((offer) => (
-              <ActivityOfferCard
-                key={offer.id}
-                offer={offer}
-                width={cardWidth}
-                onPress={() => {
-                  // Close the sheet, then show the tour's page.
-                  onClose();
-                  navigation.navigate('ActivityDetail', { offer, areaName: result?.areaName });
-                }}
-                onBook={() => { Haptics.selectionAsync().catch(() => {}); openOffer(offer.bookingUrl); }}
-              />
-            ))}
-            {!!result?.seeAllUrl && (
-              <TouchableOpacity style={styles.seeAll} onPress={() => openOffer(result.seeAllUrl)} activeOpacity={0.85} accessibilityRole="link">
-                <Text style={styles.seeAllText}>See all tours in {result.areaName || 'this area'} on Viator</Text>
-                <Feather name="arrow-up-right" size={15} color={COLORS.accentDeep} />
-              </TouchableOpacity>
-            )}
-            <OffersDisclosure style={styles.disclosure} />
-          </ScrollView>
+          <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Close" hitSlop={8}>
+            <Feather name="x" size={20} color={COLORS.textPrimary} />
+          </TouchableOpacity>
         </View>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.list}>
+          {items.map((offer) => (
+            <ActivityOfferCard
+              key={offer.id}
+              offer={offer}
+              width={cardWidth}
+              onPress={() => {
+                // Close the sheet, then show the tour's page.
+                onClose();
+                navigation.navigate('ActivityDetail', { offer, areaName: result?.areaName });
+              }}
+              onBook={() => { Haptics.selectionAsync().catch(() => {}); openOffer(offer.bookingUrl); }}
+            />
+          ))}
+          {!!result?.seeAllUrl && (
+            <TouchableOpacity style={styles.seeAll} onPress={() => openOffer(result.seeAllUrl)} activeOpacity={0.85} accessibilityRole="link">
+              <Text style={styles.seeAllText}>See all tours in {result.areaName || 'this area'} on Viator</Text>
+              <Feather name="arrow-up-right" size={15} color={COLORS.accentDeep} />
+            </TouchableOpacity>
+          )}
+          <OffersDisclosure style={styles.disclosure} />
+        </ScrollView>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

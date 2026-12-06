@@ -6,39 +6,46 @@ import {
   TouchableOpacity,
   StatusBar,
   ScrollView,
-  TextInput,
   Keyboard,
   KeyboardAvoidingView,
   ActivityIndicator,
-  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, SIZES } from '../constants';
-import { SignInPrompt, DateRangeSheet, DateRangeField } from '../components';
-import TravellerStepper from '../components/TravellerStepper';
+import { useIsFocused } from '@react-navigation/native';
+import Reanimated, { FadeIn, useSharedValue, useAnimatedStyle, withTiming, Easing, interpolate, runOnJS } from 'react-native-reanimated';
+import { Image as PlainImage } from 'expo-image';
+import { DateRangeSheet } from '../components';
 import PlaceSearchField from '../components/PlaceSearchField';
-import Image from '../components/PlaceImage';
-import PhotoCredit from '../components/PhotoCredit';
-import TravelScene from '../components/TravelScene';
 import useAuth from '../hooks/useAuth';
+import { auth } from '../config';
 import { createTrip, addPlaceToTrip, getPlaceDetails, placeCoords, findCityOf, AuthRequiredError } from '../services';
 import { showAlert } from '../components/AppDialog';
-import { showPassPrint } from '../components/PassPrintOverlay';
+import { showPassFlip } from '../components/PassFlipOverlay';
+import SignInSheet from '../components/SignInSheet';
+import DestinationPicker from '../components/DestinationPicker';
+import CreateTripTicket from '../components/CreateTripTicket';
+import BookableActivities from '../components/BookableActivities';
+import { openOffer } from '../services/offersService';
 
 import { formatDateRange } from '../utils/tripDates';
 import { getTripDraft, findTripDraftFor, saveTripDraft, clearTripDraft, clearTripDraftsFor, newDraftId } from '../services/tripDraft';
 
-// The destination photo's share of the screen height (status bar included),
-// close to the trip page (46%) and place page (50%).
-const HERO_SHARE = 0.42;
-// How far the form's white sheet overlaps the photo.
-const SHEET_OVERLAP = 24;
+// The sheet under the ticket: warm paper (also the ticket's notches).
+const SHEET_BG = '#F4F1EC';
 
 /**
  * CreateTripScreen - first step of trip creation, seeded from a destination.
  * Opens over the tabs (slides up), so a tab button can't drop it half done.
+ *
+ * One short form: where, when, how many, and a name (filled in for you).
+ * Opened with no destination (My Trips, Explore's button), it starts with a
+ * full-screen "Where to?" search instead; picking one opens the form.
+ *
+ * Guests can fill it in too: Create asks them to sign in (or sign up), then
+ * comes back here and creates the trip. Signing in is asked for once there's
+ * a trip worth saving, not before.
  *
  *  - Leaving with changes (✕, back, swipe down) asks "Discard this trip?".
  *  - What's filled in is saved on the phone as you go; next time, an
@@ -56,10 +63,7 @@ const defaultTripName = (destName) => (destName ? `Trip to ${destName}` : '');
 export default function CreateTripScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   // Scrolled past the photo: dark status bar on a white strip.
-  const [pastHero, setPastHero] = useState(false);
-  const { height: windowHeight } = useWindowDimensions();
-  const bottomPad = insets.bottom + SIZES.spacing_lg;
-  const heroHeight = Math.round(windowHeight * HERO_SHARE);
+  const bottomPad = insets.bottom + SIZES.spacing_sm;
   // The destination: from the route, or from an unfinished trip you continue.
   const [dest, setDest] = useState(() => {
     const p = route.params || {};
@@ -73,11 +77,43 @@ export default function CreateTripScreen({ navigation, route }) {
   const [addPlace, setAddPlace] = useState(route.params?.addPlace || null);
   // Choosing another destination: the search field is open.
   const [changingDest, setChangingDest] = useState(!dest.placeId);
+  // No destination to start from: the full-screen "Where to?" step first.
+  // (Not while looking up a place's city, or continuing an unfinished trip.)
+  // A picked card's photo, flying into the hero (PhotoFlight).
+  const [flight, setFlight] = useState(null);
+  // Where it lands: the ticket's photo window, on screen.
+  const [flightTo, setFlightTo] = useState(null);
+  // The flying photo stays over the window until the real one there has
+  // loaded too, then simply goes (same picture, same place: no gap).
+  const [landed, setLanded] = useState(false);
+  const [photoReady, setPhotoReady] = useState(false);
+  useEffect(() => { setPhotoReady(false); }, [photoUrl]);
+  useEffect(() => {
+    if (!flight) return undefined;
+    if (landed && photoReady) {
+      setFlight(null);
+      setLanded(false);
+      return undefined;
+    }
+    // If the window can't be found, or its photo won't load: stop waiting.
+    const t = setTimeout(() => { setFlight(null); setLanded(false); }, landed ? 1500 : 900);
+    return () => clearTimeout(t);
+  }, [flight, flightTo, landed, photoReady]);
+  // The form was reached from "Where to?": back goes there, not out.
+  const [fromPicker, setFromPicker] = useState(false);
+  const [picking, setPicking] = useState(
+    !dest.placeId && !route.params?.cityOf && !route.params?.resumeDraftId,
+  );
+  // Must come after `picking`: only the form (not "Where to?") goes back there.
+  const fromPickerRef = useRef(false);
+  fromPickerRef.current = fromPicker && !picking;
   const latestPlaceId = useRef(dest.placeId);
   latestPlaceId.current = dest.placeId;
   // Looking up the city of the place you came from (cityOf).
   const [findingCity, setFindingCity] = useState(!!route.params?.cityOf && !route.params?.resumeDraftId);
   const [destMissing, setDestMissing] = useState(false);
+  // Looking up the chosen place's coordinates (the tours wait for them).
+  const [coordsPending, setCoordsPending] = useState(false);
   // The picked destination's details (photo, coordinates) while they load.
   const destDetails = useRef(null);
 
@@ -92,28 +128,14 @@ export default function CreateTripScreen({ navigation, route }) {
   const [error, setError] = useState('');
   // Missing name: shown under the name field (red border), which gets focus.
   const [nameMissing, setNameMissing] = useState(false);
-  const nameRef = useRef(null);
-  // The description grows as you type: keep its last line above the keyboard.
-  const scrollRef = useRef(null);
-  const scrollY = useRef(0);
-  const descriptionRef = useRef(null);
-  const keepDescriptionVisible = useCallback(() => {
-    const scroll = scrollRef.current;
-    const input = descriptionRef.current;
-    if (!scroll || !input?.isFocused?.()) return;
-    // After the new line has been laid out.
-    requestAnimationFrame(() => {
-      scroll.measureInWindow((sx, sy, sw, sh) => {
-        input.measureInWindow((ix, iy, iw, ih) => {
-          // Whichever is higher: the bottom of the scroll area or the keyboard's top.
-          const keyboardTop = Keyboard.metrics()?.screenY;
-          const visibleBottom = keyboardTop ? Math.min(sy + sh, keyboardTop) : sy + sh;
-          const overflow = iy + ih + SIZES.spacing_base - visibleBottom;
-          if (overflow > 0) scroll.scrollTo({ y: scrollY.current + overflow, animated: true });
-        });
-      });
-    });
-  }, []);
+  const ticketRef = useRef(null);
+  // Create: the ticket is flipping over (a copy, above everything): hide this one.
+  const [flipping, setFlipping] = useState(false);
+  // A guest tapped Create: the sign-in sheet, over the form.
+  const [signInOpen, setSignInOpen] = useState(false);
+  // They went on to Login / Sign up (email): create the trip once they're back.
+  const createAfterSignIn = useRef(false);
+  const focused = useIsFocused();
 
   // Anything changed from a fresh form? (Only then is there something to save or lose.)
   const dirty = dest.placeId !== initialPlaceId.current
@@ -131,21 +153,23 @@ export default function CreateTripScreen({ navigation, route }) {
   // and bring back "Continue your trip" for a trip that exists.)
   const noMoreSaves = useRef(false);
   const [draftChecked, setDraftChecked] = useState(false);
+  // Fill the form from an unfinished trip.
+  const restore = (draft) => {
+    if (draft.dest?.name) {
+      setDest(draft.dest);
+      initialPlaceId.current = draft.dest.placeId;
+      setChangingDest(false);
+      setPicking(false);
+    }
+    if (draft.addPlace) setAddPlace(draft.addPlace);
+    setTripName(draft.tripName || '');
+    setStartDate(draft.startDate || null);
+    setEndDate(draft.endDate || null);
+    setTravelers(draft.travelers || 1);
+    setDescription(draft.description || '');
+  };
   useEffect(() => {
     let cancelled = false;
-    const restore = (draft) => {
-      if (draft.dest?.name) {
-        setDest(draft.dest);
-        initialPlaceId.current = draft.dest.placeId;
-        setChangingDest(false);
-      }
-      if (draft.addPlace) setAddPlace(draft.addPlace);
-      setTripName(draft.tripName || '');
-      setStartDate(draft.startDate || null);
-      setEndDate(draft.endDate || null);
-      setTravelers(draft.travelers || 1);
-      setDescription(draft.description || '');
-    };
     (async () => {
       try {
         // From an unfinished-trip row: you've already chosen to continue.
@@ -210,6 +234,8 @@ export default function CreateTripScreen({ navigation, route }) {
   dirtyRef.current = dirty;
   const submittingRef = useRef(submitting);
   submittingRef.current = submitting;
+  const signedInRef = useRef(isAuthenticated);
+  signedInRef.current = isAuthenticated;
   // The form as it is now, for "Save for later" (the listener is set up once).
   const latest = useRef(null);
   latest.current = { dest, tripName, startDate, endDate, travelers, description, addPlace };
@@ -220,7 +246,14 @@ export default function CreateTripScreen({ navigation, route }) {
       e.preventDefault();
       return;
     }
-    if (!dirtyRef.current) {
+    // On the form after "Where to?" (Android back, swipe): back to it.
+    if (fromPickerRef.current) {
+      e.preventDefault();
+      backToPickerRef.current();
+      return;
+    }
+    // No destination yet: nothing worth keeping, so no question either.
+    if (!dirtyRef.current || !latest.current.dest?.name) {
       // Closed on purpose without filling anything in: nothing to keep.
       clearDraft();
       return;
@@ -232,6 +265,14 @@ export default function CreateTripScreen({ navigation, route }) {
     };
     const f = latest.current;
     const summary = [f.tripName.trim() || 'Your trip', formatDateRange(f.startDate, f.endDate)].filter(Boolean).join(' · ');
+    // A guest's trip can't be kept for later (that needs an account).
+    if (!signedInRef.current && !auth.currentUser) {
+      showAlert('Discard this trip?', summary, [
+        { text: 'Keep editing', style: 'cancel' },
+        { text: 'Discard', style: 'destructive', onPress: leave },
+      ]);
+      return;
+    }
     showAlert('Leave this trip?', summary, [
       {
         text: 'Save for later',
@@ -260,23 +301,74 @@ export default function CreateTripScreen({ navigation, route }) {
 
   const close = useCallback(() => navigation.goBack(), [navigation]);
 
+  // Back from the form to "Where to?": the destination goes (and the
+  // unfinished trip saved for it), dates and travellers stay. A name you
+  // didn't change goes with the destination.
+  const resumedDraft = useRef(false);
+  // Where on "Where to?" the destination was picked (category, card), and
+  // whether it was a card: back there, the photo flies home into it.
+  const pickerSpot = useRef(null);
+  const pickedCardId = useRef(null);
+  const [returnFlight, setReturnFlight] = useState(null); // { from, uri, placeId }
+  const [returnTo, setReturnTo] = useState(null);
+  useEffect(() => {
+    if (!returnFlight || returnTo) return undefined;
+    const t = setTimeout(() => setReturnFlight(null), 900); // its card never showed
+    return () => clearTimeout(t);
+  }, [returnFlight, returnTo]);
+
+  const backToPicker = () => {
+    const uri = photoUrl;
+    const id = placeId;
+    if (pickedCardId.current && pickedCardId.current === id && uri && ticketRef.current?.measurePhoto) {
+      ticketRef.current.measurePhoto((rect) => leaveForPicker(rect ? { from: rect, uri, placeId: id } : null));
+    } else {
+      leaveForPicker(null);
+    }
+  };
+  const leaveForPicker = (flightHome) => {
+    Keyboard.dismiss();
+    setReturnTo(null);
+    setReturnFlight(flightHome);
+    // A trip picked just now: forget what was saved for it. An unfinished
+    // trip you continued stays unfinished (it's listed on the picker).
+    if (!resumedDraft.current) clearDraft();
+    resumedDraft.current = false;
+    draftId.current = newDraftId();
+    setTripName((t) => (t.trim() === defaultTripName(name) ? '' : t));
+    setDest({});
+    initialPlaceId.current = undefined;
+    destDetails.current = null;
+    setAddPlace(null);
+    setChangingDest(true);
+    setDestMissing(false);
+    setNameMissing(false);
+    setError('');
+    setPicking(true);
+  };
+  const backToPickerRef = useRef(backToPicker);
+  backToPickerRef.current = backToPicker;
+
   // A new destination from the search: shown straight away, with its photo
   // and coordinates filled in when the details arrive. A trip name you
   // haven't changed follows it ("Trip to Goa" -> "Trip to Jaipur").
   const chooseDestination = (result) => {
-    const next = { placeId: result.placeId, name: result.name, secondary: result.secondary };
+    // A curated card brings its own photo: kept (Google's is only a fallback).
+    const next = { placeId: result.placeId, name: result.name, secondary: result.secondary, photoUrl: result.photoUrl };
     setTripName((t) => (t.trim() === defaultTripName(name) || !t.trim() ? defaultTripName(result.name) : t));
     if (nameMissing) setNameMissing(false);
     setDest(next);
     setChangingDest(false);
     setDestMissing(false);
+    setCoordsPending(true);
     const loading = getPlaceDetails(result.placeId).then((details) => {
       const c = placeCoords(details);
-      const filled = { ...next, photoUrl: details?.photoUrl || undefined, lat: c?.lat, lng: c?.lng };
+      const filled = { ...next, photoUrl: next.photoUrl || details?.photoUrl || undefined, lat: c?.lat, lng: c?.lng };
       // Only if it's still the one chosen.
       setDest((d) => (d.placeId === next.placeId ? filled : d));
       return filled;
     }).catch(() => next);
+    loading.finally(() => setCoordsPending(false));
     destDetails.current = { placeId: next.placeId, loading };
   };
 
@@ -311,7 +403,16 @@ export default function CreateTripScreen({ navigation, route }) {
     }
     if (!tripName.trim()) {
       setNameMissing(true);
-      nameRef.current?.focus();
+      ticketRef.current?.focusName();
+      return;
+    }
+
+    // A guest: the trip is ready, so now ask them to sign in to save it, in
+    // a sheet over the form (SignInSheet, below); the trip is created as
+    // soon as they're in. (Firebase's own answer too: the hook's state can
+    // lag a moment behind.)
+    if (!isAuthenticated && !auth.currentUser) {
+      setSignInOpen(true);
       return;
     }
 
@@ -324,18 +425,28 @@ export default function CreateTripScreen({ navigation, route }) {
     // and always plays in full; it waits near the end until the trip is saved.
     let settle;
     const saving = new Promise((resolve, reject) => { settle = { resolve, reject }; });
-    saving.catch(() => {}); // handled below and by the print
-    const printed = showPassPrint({
-      trip: { id: `new-${placeId}`, name: tripName.trim() },
-      // The new trip's ticket, as its page will show it (no invite QR yet).
-      ticket: {
-        trip: { startDate: startIso, endDate: endIso },
-        places: [dest?.name],
-        stops: 1,
-        spots: addPlace ? 1 : 0,
+    saving.catch(() => {}); // handled below and by the flip
+    // Where the ticket is, for the flip (a copy is drawn there; the real one hides).
+    const frontRect = await new Promise((resolve) => {
+      if (!ticketRef.current?.measure) { resolve(null); return; }
+      ticketRef.current.measure(resolve);
+    });
+    if (frontRect) setFlipping(true);
+    const printed = showPassFlip({
+      front: frontRect ? <CreateTripTicket {...ticketProps} bare /> : null,
+      frontRect,
+      // The back: the new trip's pass, exactly as the trip page and My Trips show it.
+      pass: {
+        id: `new-${placeId}`,
+        name: tripName.trim(),
+        primaryDestination: dest?.name,
+        startDate: startIso,
+        endDate: endIso,
+        travelersCount: travelers,
         members: [],
         memberCount: travelers,
       },
+      trip: { id: `new-${placeId}`, name: tripName.trim() },
       ready: saving,
     });
     try {
@@ -374,7 +485,7 @@ export default function CreateTripScreen({ navigation, route }) {
       // And any other unfinished trip to the same place: it's planned now.
       clearTripDraftsFor(target.placeId);
       settle.resolve();
-      // Open the trip now, under the print: it loads while the pass finishes,
+      // Open the trip now, under the flip: it loads while the pass finishes,
       // then the pass flies onto its first card (printLanding). Going to Main
       // closes this form (it sits on top) and opens the new trip in My Trips;
       // `initial: false` keeps the My Trips list underneath, so back goes to
@@ -394,8 +505,9 @@ export default function CreateTripScreen({ navigation, route }) {
       if (placeNote) showAlert('Trip created', placeNote);
     } catch (e) {
       noMoreSaves.current = false; // not created: keep saving what you change
-      settle.reject(e); // closes the print
+      settle.reject(e); // closes the flip
       await printed;
+      setFlipping(false); // the form's own ticket again
       if (e instanceof AuthRequiredError) {
         setError('Your session expired. Please sign in again.');
       } else {
@@ -406,111 +518,116 @@ export default function CreateTripScreen({ navigation, route }) {
     }
   };
 
-  const renderHeader = () => (
-    <View style={styles.header}>
-      <TouchableOpacity
-        style={styles.backButton}
-        onPress={close}
-        accessibilityLabel="Close"
-        activeOpacity={0.8}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-      >
-        <Ionicons name="close" size={22} color={COLORS.textPrimary} />
-      </TouchableOpacity>
-      <Text style={styles.headerTitle}>Create a trip</Text>
-    </View>
-  );
+  // Back from signing in (a guest tapped Create): create the trip now. Back
+  // without signing in (closed it, or "Explore as a guest"): the form's still
+  // here, as they left it.
+  useEffect(() => {
+    if (!focused || !createAfterSignIn.current) return;
+    createAfterSignIn.current = false;
+    if (isAuthenticated || auth.currentUser) handleSubmit();
+  }, [focused, isAuthenticated]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (isAuthReady && !isAuthenticated) {
+  // The ticket's fields (shared by the form and the copy that flips on Create).
+  const ticketProps = {
+    seed: placeId,
+    name,
+    secondary,
+    tripName,
+    onChangeTripName: (t) => {
+      setTripName(t);
+      if (nameMissing && t.trim()) setNameMissing(false);
+    },
+    namePlaceholder: 'Name your trip',
+    nameMissing,
+    startDate,
+    endDate,
+    onPressDates: () => setDatesOpen(true),
+    travelers,
+    onChangeTravelers: setTravelers,
+    onChangeDestination: fromPicker ? backToPicker : () => setChangingDest(true),
+    photoUrl,
+  };
+
+  // ── "Where to?": the first step when there's no destination yet ──
+  if (picking) {
     return (
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
-        {renderHeader()}
-        <SignInPrompt
-          icon="map-outline"
-          title="Plan trips together"
-          subtitle="Build a day-by-day itinerary, split expenses and share a packing checklist, with friends or on your own."
-          buttonLabel="Sign in or create account"
-          note="Free. Your trips stay in sync on all your devices."
-          onSignIn={() => navigation.navigate('Welcome')}
+      <View style={styles.flex}>
+      <DestinationPicker
+        onClose={close}
+        initialIndex={pickerSpot.current?.index}
+        returningPlaceId={returnFlight?.placeId}
+        onReturnTarget={(rect) => (rect ? setReturnTo(rect) : setReturnFlight(null))}
+        onPick={(result, from, spot) => {
+          pickerSpot.current = spot || null;
+          pickedCardId.current = from ? result.placeId : null;
+          setReturnFlight(null);
+          chooseDestination(result);
+          // A card: its photo grows from where it sat into the hero.
+          if (from) setFlight(from);
+          setFromPicker(true);
+          setPicking(false);
+        }}
+        onResume={(draft) => {
+          draftId.current = draft.id;
+          resumedDraft.current = true;
+          restore(draft);
+          setFromPicker(true);
+        }}
+      />
+      {/* Back from the form: the ticket's photo flies home into its card. */}
+      {!!returnFlight && !!returnTo && (
+        <PhotoFlight
+          from={{ ...returnFlight.from, uri: returnFlight.uri }}
+          to={returnTo}
+          fromRadius={18}
+          toRadius={24}
+          onDone={() => { setReturnFlight(null); setReturnTo(null); }}
         />
-      </SafeAreaView>
+      )}
+      </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <StatusBar
-        // Dark over the drawn scene's light sky (and once scrolled past the top).
-        barStyle={pastHero || !photoUrl ? 'dark-content' : 'light-content'}
-        translucent
-        backgroundColor="transparent"
-        animated
-      />
+      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" animated />
+
+      {/* Header: close (or back to "Where to?" after picking there) and the title. */}
+      <View style={[styles.header, { paddingTop: insets.top + SIZES.spacing_sm }]}>
+        <TouchableOpacity
+          style={styles.headerButton}
+          onPress={fromPicker ? backToPicker : close}
+          accessibilityLabel={fromPicker ? 'Back to destinations' : 'Close'}
+          accessibilityRole="button"
+          activeOpacity={0.8}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name={fromPicker ? 'chevron-back' : 'close'} size={22} color={COLORS.textPrimary} />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle} accessibilityRole="header">New trip</Text>
+        <View style={styles.headerButtonSpace} />
+      </View>
 
       <KeyboardAvoidingView
         style={styles.flex}
         behavior="padding"
       >
         <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={{ paddingBottom: bottomPad }}
+          contentContainerStyle={[styles.scrollGrow, { paddingBottom: SIZES.spacing_sm }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onScroll={(e) => {
-            scrollY.current = e.nativeEvent.contentOffset.y;
-            const past = e.nativeEvent.contentOffset.y > heroHeight - insets.top - 40;
-            if (past !== pastHero) setPastHero(past);
-          }}
         >
-          {/* Where you're going: the place's photo, edge to edge, under the status bar. */}
-          <View
-            style={[styles.destinationCard, { height: heroHeight, paddingTop: insets.top + 64 }]}
+          {/* The form, on a white sheet that overlaps the photo. Order:
+              where, when, how many, then the name (filled in for you). The
+              description went: it's added on the trip page, if wanted. */}
+          {/* The ticket, then ideas for the trip under it; Create stays
+              pinned at the bottom (below), so the page is full either way. */}
+          <Reanimated.View
+            entering={FadeIn.duration(260)}
+            style={styles.formSheet}
           >
-            {photoUrl ? (
-              <>
-                <Image source={{ uri: photoUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                <LinearGradient
-                  colors={['rgba(0,0,0,0.25)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.7)']}
-                  locations={[0, 0.35, 1]}
-                  style={StyleSheet.absoluteFill}
-                />
-              </>
-            ) : (
-              // No destination (or no photo) yet: a drawn travel scene, with a
-              // soft fade at the bottom for the white text.
-              <>
-                <TravelScene style={StyleSheet.absoluteFill} />
-                <LinearGradient
-                  colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0)', 'rgba(0,0,0,0.45)']}
-                  locations={[0, 0.55, 1]}
-                  style={StyleSheet.absoluteFill}
-                />
-              </>
-            )}
-            <View
-              style={styles.destinationText}
-              accessible
-              accessibilityLabel={`Destination: ${[name, secondary].filter(Boolean).join(', ') || 'not set'}`}
-            >
-              <Text style={styles.destinationKicker}>{name ? 'Plan a trip to' : 'Plan a trip'}</Text>
-              <Text style={styles.destinationName} numberOfLines={1}>{name || 'Where to?'}</Text>
-              {!!secondary && (
-                <View style={styles.destinationPlaceRow}>
-                  <Ionicons name="location" size={14} color="rgba(255,255,255,0.9)" />
-                  <Text style={styles.destinationSecondary} numberOfLines={1}>{secondary}</Text>
-                </View>
-              )}
-            </View>
-            {!!photoUrl && <View style={styles.photoCredit}><PhotoCredit uri={photoUrl} /></View>}
-          </View>
 
-          {/* The form, on a white sheet that overlaps the photo. */}
-          <View style={styles.formSheet}>
-
-          {/* Destination: filled in from where you came from, changeable. */}
-          <Text style={styles.fieldLabel}>Destination</Text>
+          {/* Choosing (or changing) where to: the search, in place of the ticket. */}
           {findingCity && !placeId ? (
             <View style={styles.destRow} accessibilityLiveRegion="polite">
               <View style={styles.destIcon}>
@@ -518,8 +635,9 @@ export default function CreateTripScreen({ navigation, route }) {
               </View>
               <Text style={[styles.destSecondary, styles.destText]}>Finding the city…</Text>
             </View>
-          ) : changingDest ? (
+          ) : (changingDest || !placeId) ? (
             <>
+              <Text style={styles.fieldLabel}>Where to?</Text>
               <PlaceSearchField
                 onSelect={chooseDestination}
                 placeholder="Where to? e.g. Goa, Kyoto, Iceland"
@@ -539,22 +657,16 @@ export default function CreateTripScreen({ navigation, route }) {
               )}
             </>
           ) : (
-            <TouchableOpacity
-              style={styles.destRow}
-              onPress={() => setChangingDest(true)}
-              activeOpacity={0.75}
-              accessibilityRole="button"
-              accessibilityLabel={`Destination: ${name}. Change`}
-            >
-              <View style={styles.destIcon}>
-                <Ionicons name="location" size={17} color={COLORS.accentDeep} />
-              </View>
-              <View style={styles.destText}>
-                <Text style={styles.destName} numberOfLines={1}>{name}</Text>
-                {!!secondary && <Text style={styles.destSecondary} numberOfLines={1}>{secondary}</Text>}
-              </View>
-              <Text style={styles.changeText}>Change</Text>
-            </TouchableOpacity>
+            // The trip as a ticket: name, where, when, who.
+            <View style={flipping && styles.hidden}>
+              <CreateTripTicket
+                ref={ticketRef}
+                {...ticketProps}
+                photoHidden={!!flight}
+                onPhotoLayout={setFlightTo}
+                onPhotoLoad={() => setPhotoReady(true)}
+              />
+            </View>
           )}
           {!!addPlace && (
             <View style={styles.addPlaceNote}>
@@ -573,65 +685,30 @@ export default function CreateTripScreen({ navigation, route }) {
             </View>
           )}
 
-          {/* Trip name */}
-          <Text style={styles.fieldLabel}>Trip name</Text>
-          <TextInput
-            ref={nameRef}
-            style={[styles.input, nameMissing && styles.inputError]}
-            value={tripName}
-            onChangeText={(t) => {
-              setTripName(t);
-              if (nameMissing && t.trim()) setNameMissing(false);
-            }}
-            accessibilityLabel="Trip name"
-            accessibilityHint={nameMissing ? 'Required. Give your trip a name.' : undefined}
-            placeholder="e.g. Summer in Goa"
-            placeholderTextColor={COLORS.textMuted}
-            maxLength={100}
-            returnKeyType="next"
-          />
-          {nameMissing && (
-            <View style={styles.fieldError} accessibilityLiveRegion="polite">
-              <Ionicons name="alert-circle" size={15} color={COLORS.error} />
-              <Text style={styles.fieldErrorText}>Give your trip a name</Text>
-            </View>
-          )}
+            {/* Ideas for the trip: tours there you can book (Viator, their
+                own photos: nothing on the Google bill). Opens Viator's page in
+                the app's browser, so the form stays as it is. Hidden when the
+                place has none, or before its coordinates are known. */}
+            {!!placeId && !changingDest && (
+              <View style={styles.ideas}>
+                <BookableActivities
+                  source={{ kind: 'destination', name, lat, lng }}
+                  variant="plain"
+                  compact
+                  pending={coordsPending}
+                  inset={SIZES.spacing_lg}
+                  title={() => `While you're in ${name}…`}
+                  titleStyle={styles.ideasTitle}
+                  onPressOffer={(offer) => openOffer(offer.bookingUrl)}
+                />
+              </View>
+            )}
+          </Reanimated.View>
+        </ScrollView>
 
-          {/* Description (optional) */}
-          <Text style={styles.fieldLabel}>
-            Description <Text style={styles.optional}>(optional)</Text>
-          </Text>
-          <TextInput
-            ref={descriptionRef}
-            style={[styles.input, styles.multiline]}
-            value={description}
-            onChangeText={setDescription}
-            onContentSizeChange={keepDescriptionVisible}
-            onFocus={() => setTimeout(keepDescriptionVisible, 300)}
-            placeholder="What's the plan? e.g. Beaches, seafood and a day trip to the islands"
-            placeholderTextColor={COLORS.textMuted}
-            multiline
-            maxLength={500}
-            accessibilityLabel="Description, optional"
-          />
-
-          {/* Dates */}
-          <Text style={styles.fieldLabel}>Dates</Text>
-          <DateRangeField
-            startDate={startDate}
-            endDate={endDate}
-            startLabel="Start"
-            endLabel="End"
-            onPress={() => setDatesOpen(true)}
-          />
-          <Text style={styles.hint}>Dates are optional. A trip without dates is saved as a draft.</Text>
-
-          {/* Travellers */}
-          <Text style={styles.fieldLabel}>Travellers</Text>
-          <TravellerStepper value={travelers} onChange={setTravelers} />
-
-          {!!error && <Text style={styles.error}>{error}</Text>}
-
+        {/* Create: pinned to the bottom, above the keyboard when it's up. */}
+        <View style={[styles.footer, { paddingBottom: bottomPad }]}>
+          {!!error && <Text style={styles.footerError}>{error}</Text>}
             <TouchableOpacity
               style={[styles.submitButton, submitting && styles.submitButtonDisabled]}
               onPress={handleSubmit}
@@ -645,26 +722,38 @@ export default function CreateTripScreen({ navigation, route }) {
                 <Text style={styles.submitText}>Create trip</Text>
               )}
             </TouchableOpacity>
-          </View>
-        </ScrollView>
+            {!isAuthenticated && isAuthReady && (
+              <Text style={styles.guestNote}>Free. You'll sign in to save it.</Text>
+            )}
+        </View>
       </KeyboardAvoidingView>
 
-      {/* Once the photo has scrolled away, a white strip keeps the status bar readable. */}
-      {pastHero && <View style={[styles.statusBackdrop, { height: insets.top }]} />}
 
-      {/* Close: a round button on the photo, like the trip and place pages. */}
-      <TouchableOpacity
-        style={[styles.heroClose, { top: insets.top + SIZES.spacing_sm }]}
-        onPress={close}
-        accessibilityLabel="Close"
-        accessibilityRole="button"
-        activeOpacity={0.8}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-      >
-        <Ionicons name="close" size={22} color={COLORS.white} />
-      </TouchableOpacity>
+      {/* A picked card's photo flying into the ticket's photo window. */}
+      {!!flight && !!flightTo && (
+        <PhotoFlight from={flight} to={flightTo} onDone={() => setLanded(true)} />
+      )}
 
       {/* While creating: the form stays in view, dimmed and locked. */}
+
+      {/* Guest saving the trip: sign in or sign up right here. */}
+      <SignInSheet
+        visible={signInOpen}
+        onClose={() => setSignInOpen(false)}
+        title="Save your trip"
+        subtitle="Create a free account or sign in. Your trip is saved the moment you're in, and you can plan it with friends."
+        preview={{
+          photoUrl,
+          title: tripName.trim() || defaultTripName(name) || 'Your trip',
+          meta: [name, formatDateRange(startDate, endDate), `${travelers} ${travelers === 1 ? 'traveller' : 'travellers'}`]
+            .filter(Boolean).join(' · '),
+        }}
+        onSignedIn={() => {
+          setSignInOpen(false);
+          // Once the sheet is away; the boarding pass prints over the form.
+          setTimeout(handleSubmit, 300);
+        }}
+      />
 
       <DateRangeSheet
         visible={datesOpen}
@@ -682,109 +771,108 @@ export default function CreateTripScreen({ navigation, route }) {
   );
 }
 
+/**
+ * A photo flying from one rectangle to another (a picked card into the
+ * trip's hero): position, size and corners move together on the iOS sheet
+ * curve, then it hands over to the real photo underneath (the same picture,
+ * already loaded) and goes.
+ */
+function PhotoFlight({ from, to, onDone, fromRadius = 24, toRadius = 18 }) {
+  const p = useSharedValue(0);
+  useEffect(() => {
+    p.value = withTiming(1, { duration: 480, easing: Easing.bezier(0.32, 0.72, 0, 1) }, (finished) => {
+      if (finished) runOnJS(onDone)();
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({
+    left: interpolate(p.value, [0, 1], [from.x, to.x]),
+    top: interpolate(p.value, [0, 1], [from.y, to.y]),
+    width: interpolate(p.value, [0, 1], [from.width, to.width]),
+    height: interpolate(p.value, [0, 1], [from.height, to.height]),
+    borderRadius: interpolate(p.value, [0, 1], [fromRadius, toRadius]),
+  }));
+  return (
+    <Reanimated.View pointerEvents="none" style={[styles.flight, style]}>
+      <PlainImage source={{ uri: from.uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
+    </Reanimated.View>
+  );
+}
+
 const styles = StyleSheet.create({
+  flight: {
+    position: 'absolute',
+    overflow: 'hidden',
+    zIndex: 10,
+  },
   container: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: SHEET_BG,
   },
   flex: {
     flex: 1,
   },
 
-  // Header
+
+  hidden: {
+    opacity: 0,
+  },
+  // Full width (past the form's side padding), lined up by the row's inset.
+  ideas: {
+    marginTop: SIZES.spacing_base,
+    marginHorizontal: -SIZES.spacing_lg,
+  },
+  ideasTitle: {
+    fontSize: SIZES.base,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  scrollGrow: {
+    flexGrow: 1,
+  },
+  // No strip of its own: the page fits above it, nothing scrolls under.
+  footer: {
+    paddingHorizontal: SIZES.spacing_lg,
+    paddingTop: SIZES.spacing_xs,
+  },
+  footerError: {
+    marginBottom: SIZES.spacing_sm,
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.error,
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  formSheet: {
+    padding: SIZES.spacing_lg,
+    paddingTop: SIZES.spacing_xs,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 54,
     paddingHorizontal: SIZES.spacing_lg,
-  },
-  backButton: {
-    position: 'absolute',
-    left: SIZES.spacing_lg,
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: COLORS.cardBackground,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingRight: 2,
+    paddingBottom: SIZES.spacing_sm,
+    backgroundColor: SHEET_BG,
   },
   headerTitle: {
-    fontSize: SIZES.xl,
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 20,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
-
-
-  // Destination photo, edge to edge at the top
-  destinationCard: {
-    justifyContent: 'flex-end',
-    paddingHorizontal: SIZES.spacing_lg,
-    paddingBottom: SIZES.spacing_xl + 24, // clears the sheet's rounded overlap
-    backgroundColor: COLORS.primary,
-    overflow: 'hidden',
+  headerButtonSpace: {
+    width: 40,
   },
-  destinationText: {},
-  // Its height is kept free, so nothing moves when the name arrives.
-  photoCredit: {
-    minHeight: 30,
-  },
-  destinationKicker: {
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_500Medium',
-    color: 'rgba(255,255,255,0.85)',
-    includeFontPadding: false,
-  },
-  destinationName: {
-    fontSize: 34,
-    lineHeight: 42,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.white,
-    includeFontPadding: false,
-  },
-  destinationPlaceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  destinationSecondary: {
-    flexShrink: 1,
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_500Medium',
-    color: 'rgba(255,255,255,0.9)',
-    includeFontPadding: false,
-  },
-  // White sheet holding the form, overlapping the photo's bottom edge
-  formSheet: {
-    marginTop: -SHEET_OVERLAP,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    backgroundColor: COLORS.white,
-    padding: SIZES.spacing_lg,
-    paddingTop: SIZES.spacing_sm,
-  },
-  heroClose: {
-    position: 'absolute',
-    left: SIZES.spacing_lg,
+  headerButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(43, 63, 81, 0.55)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.35)',
-  },
-  statusBackdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
     backgroundColor: COLORS.white,
   },
-
   // Form
   fieldLabel: {
     fontSize: SIZES.md,
@@ -804,17 +892,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
     backgroundColor: COLORS.white,
-    includeFontPadding: false,
-  },
-  multiline: {
-    minHeight: 64,
-    // Past about six lines it scrolls inside itself instead of growing.
-    maxHeight: 160,
-    textAlignVertical: 'top',
-  },
-  optional: {
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textMuted,
     includeFontPadding: false,
   },
   inputError: {
@@ -908,16 +985,8 @@ const styles = StyleSheet.create({
   },
 
 
-  error: {
-    marginTop: SIZES.spacing_lg,
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.error,
-    includeFontPadding: false,
-  },
 
   submitButton: {
-    marginTop: SIZES.spacing_lg,
     backgroundColor: COLORS.accent,
     paddingVertical: SIZES.spacing_base,
     borderRadius: SIZES.radius_full,
@@ -925,6 +994,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minHeight: 54,
   },
+  guestNote: {
+    marginTop: SIZES.spacing_sm,
+    textAlign: 'center',
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+
   submitButtonDisabled: {
     opacity: 0.7,
   },

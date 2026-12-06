@@ -1,6 +1,6 @@
 import { Dimensions } from 'react-native';
 
-export { COLORS, FONTS, SIZES } from './theme';
+export { COLORS, FONTS, SIZES, PALETTE } from './theme';
 
 /**
  * Height of the cover photo on the trip detail screen (and its skeleton):

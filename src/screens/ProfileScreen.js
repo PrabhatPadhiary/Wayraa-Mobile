@@ -7,13 +7,14 @@ import {
   Animated,
   StatusBar,
   ActivityIndicator,
-  Modal,
   Pressable,
   TextInput,
   Platform,
   RefreshControl,
   useWindowDimensions,
 } from 'react-native';
+import SheetModal from '../components/SheetModal';
+import { SaveLabel, useSaveConfirm } from '../components/Motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import Image from '../components/PlaceImage';
@@ -58,6 +59,7 @@ import { rankFromProfile } from '../utils/ranks';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { useOnReconnect } from '../hooks/useNetwork';
 import { useStoryPlaces, TravelStyle, WhereBeen, StoryGrid, placesOf } from '../components/TravellerSections';
+import { showSignIn } from '../components/SignInHost';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
   'August', 'September', 'October', 'November', 'December'];
@@ -125,6 +127,8 @@ export default function ProfileScreen({ navigation }) {
   const [editingBio, setEditingBio] = useState(false);
   const [bioDraft, setBioDraft] = useState('');
   const [savingBio, setSavingBio] = useState(false);
+  const [nameSaved, confirmName] = useSaveConfirm();
+  const [bioSaved, confirmBio] = useSaveConfirm();
   const [bioError, setBioError] = useState('');
 
   // Your public stories (what others see on your profile): travel style,
@@ -171,6 +175,8 @@ export default function ProfileScreen({ navigation }) {
         setLoading(false);
         return;
       }
+      // Signed in (maybe just now, on the sheet): the prompt goes.
+      setNeedsAuth(false);
       load();
     }, [isAuthReady, isAuthenticated, load])
   );
@@ -335,6 +341,7 @@ export default function ProfileScreen({ navigation }) {
   };
 
   const saveName = async () => {
+    if (savingName || nameSaved) return;
     const trimmed = nameDraft.trim();
     if (!trimmed) {
       setNameError('Please enter your name.');
@@ -345,7 +352,7 @@ export default function ProfileScreen({ navigation }) {
     try {
       const updated = await updateMyName(trimmed);
       setProfile((p) => ({ ...(p || {}), name: updated.name }));
-      setEditingName(false);
+      confirmName(() => setEditingName(false));
     } catch (e) {
       setNameError(e?.message || 'Could not save. Please try again.');
     } finally {
@@ -365,7 +372,7 @@ export default function ProfileScreen({ navigation }) {
     try {
       const saved = await updateMyBio(bioDraft.trim());
       setProfile((p) => ({ ...(p || {}), bio: saved }));
-      setEditingBio(false);
+      confirmBio(() => setEditingBio(false));
     } catch (e) {
       setBioError(e?.message || 'Could not save. Please try again.');
     } finally {
@@ -390,7 +397,7 @@ export default function ProfileScreen({ navigation }) {
           icon="person-circle-outline"
           title="Your traveller profile"
           subtitle="Sign in to see your trips, stats and account settings."
-          onSignIn={() => navigation.navigate('Welcome')}
+          onSignIn={() => showSignIn()}
         />
       </View>
     );
@@ -735,74 +742,70 @@ export default function ProfileScreen({ navigation }) {
         onCancel={() => setCropping(null)}
       />
 
-      <Modal visible={editingName} transparent animationType="slide" onRequestClose={() => setEditingName(false)}>
-        <View style={styles.backdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditingName(false)} accessibilityLabel="Close" />
-          <View style={[styles.sheet, { marginBottom: keyboardHeight, paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_lg }]}>
-            <View style={styles.grabber} />
-            <Text style={styles.sheetTitle}>Your name</Text>
-            <Text style={styles.sheetHint}>This is what other travellers see on shared trips.</Text>
-            <TextInput
-              style={styles.input}
-              value={nameDraft}
-              onChangeText={(t) => { setNameDraft(t); setNameError(''); }}
-              placeholder="Your name"
-              placeholderTextColor={COLORS.textMuted}
-              maxLength={MAX_NAME}
-              autoFocus
-              autoCapitalize="words"
-              returnKeyType="done"
-              onSubmitEditing={saveName}
-              accessibilityLabel="Your name"
-            />
-            {!!nameError && <Text style={styles.nameError}>{nameError}</Text>}
-            <TouchableOpacity
-              style={[styles.saveButton, (savingName || !nameDraft.trim()) && styles.saveButtonDisabled]}
-              onPress={saveName}
-              disabled={savingName || !nameDraft.trim()}
-              activeOpacity={0.9}
-              accessibilityRole="button"
-            >
-              {savingName ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.saveText}>Save</Text>}
-            </TouchableOpacity>
-          </View>
+      <SheetModal visible={editingName} onRequestClose={() => setEditingName(false)} style={styles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditingName(false)} accessibilityLabel="Close" />
+        <View style={[styles.sheet, { marginBottom: keyboardHeight, paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_lg }]}>
+          <View style={styles.grabber} />
+          <Text style={styles.sheetTitle}>Your name</Text>
+          <Text style={styles.sheetHint}>This is what other travellers see on shared trips.</Text>
+          <TextInput
+            style={styles.input}
+            value={nameDraft}
+            onChangeText={(t) => { setNameDraft(t); setNameError(''); }}
+            placeholder="Your name"
+            placeholderTextColor={COLORS.textMuted}
+            maxLength={MAX_NAME}
+            autoFocus
+            autoCapitalize="words"
+            returnKeyType="done"
+            onSubmitEditing={saveName}
+            accessibilityLabel="Your name"
+          />
+          {!!nameError && <Text style={styles.nameError}>{nameError}</Text>}
+          <TouchableOpacity
+            style={[styles.saveButton, (savingName || !nameDraft.trim()) && styles.saveButtonDisabled]}
+            onPress={saveName}
+            disabled={savingName || nameSaved || !nameDraft.trim()}
+            activeOpacity={0.9}
+            accessibilityRole="button"
+          >
+            <SaveLabel saving={savingName} saved={nameSaved} label="Save" textStyle={styles.saveText} />
+          </TouchableOpacity>
         </View>
-      </Modal>
+      </SheetModal>
 
       {/* Edit bio */}
-      <Modal visible={editingBio} transparent animationType="slide" onRequestClose={() => setEditingBio(false)}>
-        <View style={styles.backdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditingBio(false)} accessibilityLabel="Close" />
-          <View style={[styles.sheet, { marginBottom: keyboardHeight, paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_lg }]}>
-            <View style={styles.grabber} />
-            <Text style={styles.sheetTitle}>Your bio</Text>
-            <Text style={styles.sheetHint}>A line or two about you and how you travel. Shown on your profile to other travellers.</Text>
-            <TextInput
-              style={[styles.input, styles.bioInput]}
-              value={bioDraft}
-              onChangeText={(t) => { setBioDraft(t); setBioError(''); }}
-              placeholder="e.g. Slow travel, street food and early-morning walks."
-              placeholderTextColor={COLORS.textMuted}
-              maxLength={MAX_BIO}
-              multiline
-              autoFocus
-              textAlignVertical="top"
-              accessibilityLabel="Your bio"
-            />
-            <Text style={styles.bioCounter}>{bioDraft.length}/{MAX_BIO}</Text>
-            {!!bioError && <Text style={styles.nameError}>{bioError}</Text>}
-            <TouchableOpacity
-              style={[styles.saveButton, savingBio && styles.saveButtonDisabled]}
-              onPress={saveBio}
-              disabled={savingBio}
-              activeOpacity={0.9}
-              accessibilityRole="button"
-            >
-              {savingBio ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.saveText}>Save</Text>}
-            </TouchableOpacity>
-          </View>
+      <SheetModal visible={editingBio} onRequestClose={() => setEditingBio(false)} style={styles.backdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditingBio(false)} accessibilityLabel="Close" />
+        <View style={[styles.sheet, { marginBottom: keyboardHeight, paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_lg }]}>
+          <View style={styles.grabber} />
+          <Text style={styles.sheetTitle}>Your bio</Text>
+          <Text style={styles.sheetHint}>A line or two about you and how you travel. Shown on your profile to other travellers.</Text>
+          <TextInput
+            style={[styles.input, styles.bioInput]}
+            value={bioDraft}
+            onChangeText={(t) => { setBioDraft(t); setBioError(''); }}
+            placeholder="e.g. Slow travel, street food and early-morning walks."
+            placeholderTextColor={COLORS.textMuted}
+            maxLength={MAX_BIO}
+            multiline
+            autoFocus
+            textAlignVertical="top"
+            accessibilityLabel="Your bio"
+          />
+          <Text style={styles.bioCounter}>{bioDraft.length}/{MAX_BIO}</Text>
+          {!!bioError && <Text style={styles.nameError}>{bioError}</Text>}
+          <TouchableOpacity
+            style={[styles.saveButton, savingBio && styles.saveButtonDisabled]}
+            onPress={saveBio}
+            disabled={savingBio || bioSaved}
+            activeOpacity={0.9}
+            accessibilityRole="button"
+          >
+            <SaveLabel saving={savingBio} saved={bioSaved} label="Save" textStyle={styles.saveText} />
+          </TouchableOpacity>
         </View>
-      </Modal>
+      </SheetModal>
 
       {/* iPhone: the refresh spinner, below the status bar (see RefreshSpinner). */}
       <RefreshSpinner refreshing={refreshing} top={insets.top} />

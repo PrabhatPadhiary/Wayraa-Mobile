@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Modal,
   View,
   Text,
   StyleSheet,
@@ -11,6 +10,7 @@ import {
   Dimensions,
   Share,
 } from 'react-native';
+import SheetModal from './SheetModal';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -236,282 +236,280 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { maxHeight: MAX_SHEET_HEIGHT, paddingBottom: insets.bottom + SIZES.spacing_base }]}>
-          <View style={styles.grabber} />
-          <View style={styles.header}>
-            <Text style={styles.title}>Travellers</Text>
-            <TouchableOpacity
-              style={styles.closeButton}
-              onPress={onClose}
-              accessibilityLabel="Close"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="close" size={20} color={COLORS.textPrimary} />
-            </TouchableOpacity>
-          </View>
+    <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      <View style={[styles.sheet, { maxHeight: MAX_SHEET_HEIGHT, paddingBottom: insets.bottom + SIZES.spacing_base }]}>
+        <View style={styles.grabber} />
+        <View style={styles.header}>
+          <Text style={styles.title}>Travellers</Text>
+          <TouchableOpacity
+            style={styles.closeButton}
+            onPress={onClose}
+            accessibilityLabel="Close"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="close" size={20} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+        </View>
 
-          <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
-            {/* Invite */}
-            {canInvite && (
-              <View style={styles.inviteCard}>
-                <Text style={styles.inviteTitle}>Invite friends</Text>
-                {/* Two ways in: send a link, or a friend next to you scans the code. */}
-                <View style={styles.modeRow} accessibilityRole="tablist">
-                  {[['link', 'Invite with link', 'link-outline'], ['qr', 'Invite with QR', 'qr-code-outline']].map(([key, label, icon]) => {
-                    const on = inviteMode === key;
-                    return (
-                      <TouchableOpacity
-                        key={key}
-                        style={[styles.modeTab, on && styles.modeTabOn]}
-                        onPress={() => {
-                          setInviteMode(key);
-                          setError('');
-                          if (key === 'qr' && !links?.[inviteRole]) loadLinks().catch(() => {});
-                        }}
-                        activeOpacity={0.85}
-                        accessibilityRole="tab"
-                        accessibilityState={{ selected: on }}
-                      >
-                        <Ionicons name={icon} size={16} color={on ? COLORS.textPrimary : COLORS.textSecondary} />
-                        <Text style={[styles.modeText, on && styles.modeTextOn]} numberOfLines={1}>{label}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-                <Text style={styles.inviteHint}>
-                  {inviteMode === 'qr'
-                    ? 'Choose what they can do, then let them scan the code.'
-                    : 'Choose what they can do, then share the link.'}
-                </Text>
-
-                <View style={styles.roleRow} accessibilityRole="radiogroup">
-                  {['member', 'viewer'].map((role) => {
-                    const info = roleInfo(role);
-                    const on = inviteRole === role;
-                    return (
-                      <TouchableOpacity
-                        key={role}
-                        style={[styles.roleOption, on && styles.roleOptionOn]}
-                        onPress={() => setInviteRole(role)}
-                        activeOpacity={0.85}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: on }}
-                        accessibilityLabel={`${info.label}, ${info.hint}`}
-                      >
-                        <View style={styles.roleOptionTop}>
-                          <Ionicons name={info.icon} size={16} color={on ? COLORS.accentDeep : COLORS.textSecondary} />
-                          <Text style={[styles.roleOptionLabel, on && styles.roleOptionLabelOn]}>{info.label}</Text>
-                          <Ionicons
-                            name={on ? 'radio-button-on' : 'radio-button-off'}
-                            size={16}
-                            color={on ? COLORS.accent : COLORS.textMuted}
-                            style={styles.roleRadio}
-                          />
-                        </View>
-                        <Text style={styles.roleOptionHint}>{info.hint}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                {/* Both are laid out (the other one invisible), so the card is the
-                    taller one's height from the start and switching never resizes it. */}
-                <View style={[styles.modeBody, { minHeight: modeHeight }]}>
-                <View
-                  style={inviteMode === 'qr' ? null : styles.modeHidden}
-                  pointerEvents={inviteMode === 'qr' ? 'auto' : 'none'}
-                  importantForAccessibility={inviteMode === 'qr' ? 'auto' : 'no-hide-descendants'}
-                  accessibilityElementsHidden={inviteMode !== 'qr'}
-                  onLayout={measureMode}
-                >
-                  <View style={styles.qrBlock}>
-                    <View
-                      style={styles.qrFrame}
-                      accessible
-                      accessibilityLabel={`QR code to join ${trip?.name || 'the trip'} as ${roleInfo(inviteRole).label}`}
-                    >
-                      {links?.[inviteRole]?.link ? (
-                        <QRCode value={links[inviteRole].link} size={132} color={COLORS.textPrimary} backgroundColor={COLORS.white} ecl="M" />
-                      ) : linksBusy || linksLoading ? (
-                        <ActivityIndicator color={COLORS.accent} />
-                      ) : (
-                        <Text style={styles.qrMissing}>Invite code not available. Check your connection.</Text>
-                      )}
-                    </View>
-                    <View style={styles.qrSide}>
-                      <Text style={styles.qrSideTitle}>Scan to join</Text>
-                      <Text style={styles.qrSideText}>
-                        {`Point a phone camera at the code. They'll join as ${/^[aeiou]/.test(roleLabel) ? 'an' : 'a'} ${roleLabel}.`}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-                <View
-                  style={inviteMode === 'link' ? null : styles.modeHidden}
-                  pointerEvents={inviteMode === 'link' ? 'auto' : 'none'}
-                  importantForAccessibility={inviteMode === 'link' ? 'auto' : 'no-hide-descendants'}
-                  accessibilityElementsHidden={inviteMode !== 'link'}
-                  onLayout={measureMode}
-                >
-                {/* The link itself (press and hold to copy). */}
-                <View style={styles.linkPreview}>
-                  <Ionicons name="link-outline" size={16} color={COLORS.textSecondary} />
-                  <Text style={styles.linkPreviewText} numberOfLines={1} selectable>
-                    {links?.[inviteRole]?.link
-                      ? links[inviteRole].link.replace(/^https?:\/\//, '')
-                      : 'Getting the link…'}
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  style={[styles.shareButton, creating && styles.shareButtonBusy]}
-                  onPress={handleInvite}
-                  disabled={creating}
-                  activeOpacity={0.9}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Share an invite link as ${roleInfo(inviteRole).label}`}
-                >
-                  {creating ? (
-                    <ActivityIndicator color={COLORS.white} />
-                  ) : (
-                    <>
-                      <Ionicons name="share-outline" size={18} color={COLORS.white} />
-                      <Text style={styles.shareButtonText}>Share invite link</Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-                <Text style={styles.inviteFoot}>
-                  {`One link for the whole group: anyone with it joins as ${/^[aeiou]/.test(roleLabel) ? 'an' : 'a'} ${roleLabel}.`}
-                </Text>
-                {isOwner && links?.[inviteRole] && (
-                  <View style={styles.linkActions}>
-                    {linksBusy ? (
-                      <ActivityIndicator size="small" color={COLORS.accent} />
-                    ) : (
-                      <TouchableOpacity onPress={handleResetLink} accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                        <Text style={styles.linkAction}>Reset {roleLabel} link</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                )}
-                </View>
-                </View>
-                {!!error && <Text style={styles.error}>{error}</Text>}
-              </View>
-            )}
-
-            {/* Members */}
-            <Text style={styles.sectionLabel}>
-              On this trip · {members.length}
-            </Text>
-            {members.map((m) => {
-              const role = (m.role || '').toLowerCase();
-              const info = roleInfo(role);
-              const isMe = myUserId && m.userId === myUserId;
-              const manageable = isOwner && role !== 'owner' && !isMe;
-              return (
-                <View key={m.userId} style={styles.memberRow}>
-                  <View style={[styles.avatar, { backgroundColor: avatarColorFor(m.name) }]}>
-                    {m.photoUrl
-                      ? <Image source={{ uri: cloudinarySized(m.photoUrl, IMAGE_WIDTH.AVATAR) }} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} contentFit="cover" />
-                      : <Text style={styles.avatarText}>{initialsFor(m.name)}</Text>}
-                  </View>
-                  <View style={styles.memberText}>
-                    <Text style={styles.memberName} numberOfLines={1}>
-                      {m.name || 'Traveller'}{isMe ? ' (you)' : ''}
-                    </Text>
-                    {!!m.email && <Text style={styles.memberEmail} numberOfLines={1}>{m.email}</Text>}
-                  </View>
-                  <View style={[styles.roleBadge, { backgroundColor: info.bg }]}>
-                    <Text style={[styles.roleBadgeText, { color: info.color }]}>{info.label}</Text>
-                  </View>
-                  {busyId === m.userId ? (
-                    <ActivityIndicator size="small" color={COLORS.accent} style={styles.memberMore} />
-                  ) : manageable ? (
-                    <TouchableOpacity
-                      style={styles.memberMore}
-                      onPress={() => openMemberMenu(m)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Options for ${m.name || 'this traveller'}`}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.textSecondary} />
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-              );
-            })}
-            {notJoined > 0 && (
-              <Text style={styles.notJoined}>
-                {notJoined} more {notJoined === 1 ? 'traveller hasn\'t' : 'travellers haven\'t'} joined the trip yet.
-              </Text>
-            )}
-
-            {/* Pending invites */}
-            {canInvite && pending.length > 0 && (
-              <>
-                <Text style={styles.sectionLabel}>Pending invites · {pending.length}</Text>
-                {pending.map((invite) => {
-                  const info = roleInfo(invite.role);
+        <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+          {/* Invite */}
+          {canInvite && (
+            <View style={styles.inviteCard}>
+              <Text style={styles.inviteTitle}>Invite friends</Text>
+              {/* Two ways in: send a link, or a friend next to you scans the code. */}
+              <View style={styles.modeRow} accessibilityRole="tablist">
+                {[['link', 'Invite with link', 'link-outline'], ['qr', 'Invite with QR', 'qr-code-outline']].map(([key, label, icon]) => {
+                  const on = inviteMode === key;
                   return (
-                    <View key={invite.id} style={styles.inviteRow}>
-                      <View style={styles.inviteIcon}>
-                        <Ionicons name="link" size={16} color={COLORS.primaryLight} />
-                      </View>
-                      <View style={styles.memberText}>
-                        <Text style={styles.memberName}>{info.label} invite</Text>
-                        <Text style={styles.memberEmail}>Expires {timeLeft(invite.expiresAt)}</Text>
-                      </View>
-                      {busyId === invite.id ? (
-                        <ActivityIndicator size="small" color={COLORS.accent} />
-                      ) : (
-                        <>
-                          <TouchableOpacity
-                            style={styles.inviteAction}
-                            onPress={() => shareInvite(trip.name, invite).catch(() => {})}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Share ${info.label} invite again`}
-                            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                          >
-                            <Ionicons name="share-outline" size={17} color={COLORS.primary} />
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={styles.inviteAction}
-                            onPress={() => handleRevoke(invite)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Revoke ${info.label} invite`}
-                            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                          >
-                            <Ionicons name="close" size={18} color={COLORS.error} />
-                          </TouchableOpacity>
-                        </>
-                      )}
-                    </View>
+                    <TouchableOpacity
+                      key={key}
+                      style={[styles.modeTab, on && styles.modeTabOn]}
+                      onPress={() => {
+                        setInviteMode(key);
+                        setError('');
+                        if (key === 'qr' && !links?.[inviteRole]) loadLinks().catch(() => {});
+                      }}
+                      activeOpacity={0.85}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: on }}
+                    >
+                      <Ionicons name={icon} size={16} color={on ? COLORS.textPrimary : COLORS.textSecondary} />
+                      <Text style={[styles.modeText, on && styles.modeTextOn]} numberOfLines={1}>{label}</Text>
+                    </TouchableOpacity>
                   );
                 })}
-              </>
-            )}
+              </View>
+              <Text style={styles.inviteHint}>
+                {inviteMode === 'qr'
+                  ? 'Choose what they can do, then let them scan the code.'
+                  : 'Choose what they can do, then share the link.'}
+              </Text>
 
-            {/* Someone who joined can leave (the owner deletes the trip instead). */}
-            {!isOwner && !!myRole && onLeave && (
-              <TouchableOpacity
-                style={styles.leaveButton}
-                onPress={onLeave}
-                activeOpacity={0.8}
-                accessibilityRole="button"
+              <View style={styles.roleRow} accessibilityRole="radiogroup">
+                {['member', 'viewer'].map((role) => {
+                  const info = roleInfo(role);
+                  const on = inviteRole === role;
+                  return (
+                    <TouchableOpacity
+                      key={role}
+                      style={[styles.roleOption, on && styles.roleOptionOn]}
+                      onPress={() => setInviteRole(role)}
+                      activeOpacity={0.85}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={`${info.label}, ${info.hint}`}
+                    >
+                      <View style={styles.roleOptionTop}>
+                        <Ionicons name={info.icon} size={16} color={on ? COLORS.accentDeep : COLORS.textSecondary} />
+                        <Text style={[styles.roleOptionLabel, on && styles.roleOptionLabelOn]}>{info.label}</Text>
+                        <Ionicons
+                          name={on ? 'radio-button-on' : 'radio-button-off'}
+                          size={16}
+                          color={on ? COLORS.accent : COLORS.textMuted}
+                          style={styles.roleRadio}
+                        />
+                      </View>
+                      <Text style={styles.roleOptionHint}>{info.hint}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Both are laid out (the other one invisible), so the card is the
+                  taller one's height from the start and switching never resizes it. */}
+              <View style={[styles.modeBody, { minHeight: modeHeight }]}>
+              <View
+                style={inviteMode === 'qr' ? null : styles.modeHidden}
+                pointerEvents={inviteMode === 'qr' ? 'auto' : 'none'}
+                importantForAccessibility={inviteMode === 'qr' ? 'auto' : 'no-hide-descendants'}
+                accessibilityElementsHidden={inviteMode !== 'qr'}
+                onLayout={measureMode}
               >
-                <Ionicons name="exit-outline" size={18} color="#D33F2F" />
-                <Text style={styles.leaveText}>Leave trip</Text>
+                <View style={styles.qrBlock}>
+                  <View
+                    style={styles.qrFrame}
+                    accessible
+                    accessibilityLabel={`QR code to join ${trip?.name || 'the trip'} as ${roleInfo(inviteRole).label}`}
+                  >
+                    {links?.[inviteRole]?.link ? (
+                      <QRCode value={links[inviteRole].link} size={132} color={COLORS.textPrimary} backgroundColor={COLORS.white} ecl="M" />
+                    ) : linksBusy || linksLoading ? (
+                      <ActivityIndicator color={COLORS.accent} />
+                    ) : (
+                      <Text style={styles.qrMissing}>Invite code not available. Check your connection.</Text>
+                    )}
+                  </View>
+                  <View style={styles.qrSide}>
+                    <Text style={styles.qrSideTitle}>Scan to join</Text>
+                    <Text style={styles.qrSideText}>
+                      {`Point a phone camera at the code. They'll join as ${/^[aeiou]/.test(roleLabel) ? 'an' : 'a'} ${roleLabel}.`}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+              <View
+                style={inviteMode === 'link' ? null : styles.modeHidden}
+                pointerEvents={inviteMode === 'link' ? 'auto' : 'none'}
+                importantForAccessibility={inviteMode === 'link' ? 'auto' : 'no-hide-descendants'}
+                accessibilityElementsHidden={inviteMode !== 'link'}
+                onLayout={measureMode}
+              >
+              {/* The link itself (press and hold to copy). */}
+              <View style={styles.linkPreview}>
+                <Ionicons name="link-outline" size={16} color={COLORS.textSecondary} />
+                <Text style={styles.linkPreviewText} numberOfLines={1} selectable>
+                  {links?.[inviteRole]?.link
+                    ? links[inviteRole].link.replace(/^https?:\/\//, '')
+                    : 'Getting the link…'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={[styles.shareButton, creating && styles.shareButtonBusy]}
+                onPress={handleInvite}
+                disabled={creating}
+                activeOpacity={0.9}
+                accessibilityRole="button"
+                accessibilityLabel={`Share an invite link as ${roleInfo(inviteRole).label}`}
+              >
+                {creating ? (
+                  <ActivityIndicator color={COLORS.white} />
+                ) : (
+                  <>
+                    <Ionicons name="share-outline" size={18} color={COLORS.white} />
+                    <Text style={styles.shareButtonText}>Share invite link</Text>
+                  </>
+                )}
               </TouchableOpacity>
-            )}
-          </ScrollView>
-        </View>
+              <Text style={styles.inviteFoot}>
+                {`One link for the whole group: anyone with it joins as ${/^[aeiou]/.test(roleLabel) ? 'an' : 'a'} ${roleLabel}.`}
+              </Text>
+              {isOwner && links?.[inviteRole] && (
+                <View style={styles.linkActions}>
+                  {linksBusy ? (
+                    <ActivityIndicator size="small" color={COLORS.accent} />
+                  ) : (
+                    <TouchableOpacity onPress={handleResetLink} accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                      <Text style={styles.linkAction}>Reset {roleLabel} link</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+              </View>
+              </View>
+              {!!error && <Text style={styles.error}>{error}</Text>}
+            </View>
+          )}
+
+          {/* Members */}
+          <Text style={styles.sectionLabel}>
+            On this trip · {members.length}
+          </Text>
+          {members.map((m) => {
+            const role = (m.role || '').toLowerCase();
+            const info = roleInfo(role);
+            const isMe = myUserId && m.userId === myUserId;
+            const manageable = isOwner && role !== 'owner' && !isMe;
+            return (
+              <View key={m.userId} style={styles.memberRow}>
+                <View style={[styles.avatar, { backgroundColor: avatarColorFor(m.name) }]}>
+                  {m.photoUrl
+                    ? <Image source={{ uri: cloudinarySized(m.photoUrl, IMAGE_WIDTH.AVATAR) }} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} contentFit="cover" />
+                    : <Text style={styles.avatarText}>{initialsFor(m.name)}</Text>}
+                </View>
+                <View style={styles.memberText}>
+                  <Text style={styles.memberName} numberOfLines={1}>
+                    {m.name || 'Traveller'}{isMe ? ' (you)' : ''}
+                  </Text>
+                  {!!m.email && <Text style={styles.memberEmail} numberOfLines={1}>{m.email}</Text>}
+                </View>
+                <View style={[styles.roleBadge, { backgroundColor: info.bg }]}>
+                  <Text style={[styles.roleBadgeText, { color: info.color }]}>{info.label}</Text>
+                </View>
+                {busyId === m.userId ? (
+                  <ActivityIndicator size="small" color={COLORS.accent} style={styles.memberMore} />
+                ) : manageable ? (
+                  <TouchableOpacity
+                    style={styles.memberMore}
+                    onPress={() => openMemberMenu(m)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Options for ${m.name || 'this traveller'}`}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.textSecondary} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            );
+          })}
+          {notJoined > 0 && (
+            <Text style={styles.notJoined}>
+              {notJoined} more {notJoined === 1 ? 'traveller hasn\'t' : 'travellers haven\'t'} joined the trip yet.
+            </Text>
+          )}
+
+          {/* Pending invites */}
+          {canInvite && pending.length > 0 && (
+            <>
+              <Text style={styles.sectionLabel}>Pending invites · {pending.length}</Text>
+              {pending.map((invite) => {
+                const info = roleInfo(invite.role);
+                return (
+                  <View key={invite.id} style={styles.inviteRow}>
+                    <View style={styles.inviteIcon}>
+                      <Ionicons name="link" size={16} color={COLORS.primaryLight} />
+                    </View>
+                    <View style={styles.memberText}>
+                      <Text style={styles.memberName}>{info.label} invite</Text>
+                      <Text style={styles.memberEmail}>Expires {timeLeft(invite.expiresAt)}</Text>
+                    </View>
+                    {busyId === invite.id ? (
+                      <ActivityIndicator size="small" color={COLORS.accent} />
+                    ) : (
+                      <>
+                        <TouchableOpacity
+                          style={styles.inviteAction}
+                          onPress={() => shareInvite(trip.name, invite).catch(() => {})}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Share ${info.label} invite again`}
+                          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                        >
+                          <Ionicons name="share-outline" size={17} color={COLORS.primary} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.inviteAction}
+                          onPress={() => handleRevoke(invite)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Revoke ${info.label} invite`}
+                          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                        >
+                          <Ionicons name="close" size={18} color={COLORS.error} />
+                        </TouchableOpacity>
+                      </>
+                    )}
+                  </View>
+                );
+              })}
+            </>
+          )}
+
+          {/* Someone who joined can leave (the owner deletes the trip instead). */}
+          {!isOwner && !!myRole && onLeave && (
+            <TouchableOpacity
+              style={styles.leaveButton}
+              onPress={onLeave}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+            >
+              <Ionicons name="exit-outline" size={18} color="#D33F2F" />
+              <Text style={styles.leaveText}>Leave trip</Text>
+            </TouchableOpacity>
+          )}
+        </ScrollView>
       </View>
       {/* Alerts from this sheet open inside its modal (see AppDialog). */}
       <AppDialogHost />
-    </Modal>
+    </SheetModal>
   );
 }
 

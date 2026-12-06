@@ -7,6 +7,8 @@ import {
   Poppins_600SemiBold,
   Poppins_700Bold,
 } from '@expo-google-fonts/poppins';
+// Ticket details on Create trip (dates, labels, the stamp).
+import { DMMono_400Regular, DMMono_500Medium } from '@expo-google-fonts/dm-mono';
 import { View, Text, StyleSheet, LogBox } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -21,8 +23,10 @@ import { clearSavedPlacePhotos } from './src/services/placePhotoStore';
 import OfflineBanner from './src/components/OfflineBanner';
 import './src/config/offlineFetch';
 import { AppDialogHost } from './src/components/AppDialog';
+import { SignInHost } from './src/components/SignInHost';
 import { AppToastHost } from './src/components/AppToast';
-import { PassPrintHost } from './src/components/PassPrintOverlay';
+import { PassFlipHost } from './src/components/PassFlipOverlay';
+import { TicketHomeHost } from './src/components/TicketHomeOverlay';
 import { TicketRipHost } from './src/components/TicketRipOverlay';
 import { TipsHost } from './src/components/Tips';
 import WayraaLoader from './src/components/WayraaLoader';
@@ -201,6 +205,8 @@ export default function App() {
     Poppins_500Medium,
     Poppins_600SemiBold,
     Poppins_700Bold,
+    DMMono_400Regular,
+    DMMono_500Medium,
     // The icon fonts too, up front: otherwise each loads the first time a
     // screen uses it (icons pop in late; in a dev build that's a download
     // from Metro, which fails offline).
@@ -321,12 +327,16 @@ export default function App() {
         <OfflineBanner />
         {/* One-time tips (useTip): a spotlight on a button, above the screens. */}
         <TipsHost />
-        {/* A new trip's boarding pass printing (showPassPrint), over the screens. */}
-        <PassPrintHost />
+        {/* A new, joined or copied trip's ticket flipping into its pass (showPassFlip). */}
+        <PassFlipHost />
+        {/* Back from a trip page: its ticket shrinks onto its My Trips pass. */}
+        <TicketHomeHost />
         {/* A deleted trip's ticket ripping in half (ripTicket). */}
         <TicketRipHost />
         {/* Short notes like "Saved to drafts" (showAppToast), over the screens. */}
         <AppToastHost />
+        {/* Sign in on a sheet over the page you're on (showSignIn). */}
+        <SignInHost />
         {/* Wayraa's own alerts and menus (showAlert), above everything. */}
         <AppDialogHost />
       </BottomBarProvider>

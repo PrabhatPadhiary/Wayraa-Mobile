@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, TouchableOpacity, Pressable, Animated, FlatList
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
+import { SwapIcon } from './Motion';
+import { AnimatedImage, storyPhotoTag, storyPhotoTransition } from './StoryTransition';
 import { COLORS, SIZES } from '../constants';
 import { fallbackGradientFor } from './PlaceTile';
 import PagerDots from './PagerDots';
@@ -105,7 +107,8 @@ const TAP_SLOP = 10;
  * the card reaches the photo; only the author, heart and ⋯ are buttons.
  *
  * @param {object} journal       a feed item (vibes already an array)
- * @param {() => void} onPress
+ * @param {(from?: { photo: string, photoIndex: number }) => void} onPress
+ *   open the story; `from` is the photo on show (it grows into the story's)
  * @param {() => void} onToggleLike
  * @param {() => void} [onDoubleTapLike]  like (never unlike) from a double tap
  * @param {() => void} [onLongPress]
@@ -129,6 +132,8 @@ export default function JournalCard({ journal, onPress, onToggleLike, onDoubleTa
     .map((p) => cloudinarySized(p?.url, IMAGE_WIDTH.COVER))
     .filter(Boolean);
   const photoKey = photos.join('|');
+  // Open the story, saying which photo is on show (it grows into the story's).
+  const open = () => onPress?.(photos[index] && !failed[photos[index]] ? { photo: photos[index], photoIndex: index } : undefined);
   // Another story in this row (list recycling) or edited photos: start over.
   useEffect(() => { setIndex(0); setFailed({}); }, [photoKey]);
 
@@ -175,7 +180,7 @@ export default function JournalCard({ journal, onPress, onToggleLike, onDoubleTa
     lastTap.current = now;
     singleTapTimer.current = setTimeout(() => {
       lastTap.current = 0;
-      onPress?.();
+      open();
     }, DOUBLE_TAP_MS);
   };
 
@@ -216,7 +221,7 @@ export default function JournalCard({ journal, onPress, onToggleLike, onDoubleTa
     />
   );
 
-  const renderPhoto = ({ item }) => (
+  const renderPhoto = ({ item, index: i }) => (
     <Pressable
       style={{ width, height: '100%' }}
       onTouchStart={onPhotoTouchStart}
@@ -227,13 +232,16 @@ export default function JournalCard({ journal, onPress, onToggleLike, onDoubleTa
       accessible={false}
     >
       {failed[item] ? gradient : (
-        <Image
+        <AnimatedImage
           source={{ uri: item }}
           style={styles.fill}
           contentFit="cover"
           cachePolicy="memory-disk"
           transition={200}
           recyclingKey={item}
+          // Only the photo on show flies into the story.
+          sharedTransitionTag={i === index ? storyPhotoTag(journal.id) : undefined}
+          sharedTransitionStyle={storyPhotoTransition}
           onError={() => setFailed((prev) => ({ ...prev, [item]: true }))}
         />
       )}
@@ -243,7 +251,7 @@ export default function JournalCard({ journal, onPress, onToggleLike, onDoubleTa
   return (
     <TouchableOpacity
       style={styles.card}
-      onPress={onPress}
+      onPress={open}
       onLongPress={onLongPress}
       delayLongPress={350}
       activeOpacity={1}
@@ -266,6 +274,7 @@ export default function JournalCard({ journal, onPress, onToggleLike, onDoubleTa
           data={photos}
           keyExtractor={(uri, i) => `${i}:${uri}`}
           renderItem={renderPhoto}
+          extraData={[index, failed]}
           horizontal
           pagingEnabled
           // iPhone: a little stretch past the first / last photo shows it's the end.
@@ -316,7 +325,7 @@ export default function JournalCard({ journal, onPress, onToggleLike, onDoubleTa
       <View style={styles.top} pointerEvents="box-none">
         <Pressable
           style={styles.authorLink}
-          onPress={onAuthorPress || onPress}
+          onPress={onAuthorPress || open}
           disabled={!onAuthorPress && !onPress}
           hitSlop={{ top: 6, bottom: 6 }}
           accessibilityRole={onAuthorPress ? 'link' : undefined}
@@ -397,7 +406,7 @@ export default function JournalCard({ journal, onPress, onToggleLike, onDoubleTa
             accessibilityState={{ selected: !!likes.isLiked }}
             accessibilityLabel={`${likes.isLiked ? 'Unlike' : 'Like'}, ${likes.likesCount || 0} likes`}
           >
-            <Ionicons
+            <SwapIcon
               name={likes.isLiked ? 'heart' : 'heart-outline'}
               size={21}
               color={likes.isLiked ? LIKE_RED : COLORS.white}

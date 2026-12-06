@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Animated, Platform } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
-import { ticketPath } from '../utils/ticketShape';
 import useHoldPress, { HOLD_MS } from '../hooks/useHoldPress';
 import Image from './PlaceImage';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import MaskedView from '@react-native-masked-view/masked-view';
+import Svg, { Path } from 'react-native-svg';
+import { ticketPath } from '../utils/ticketShape';
 import { COLORS, SIZES } from '../constants';
 import { dayCount, daysUntil } from '../utils/tripDates';
 import { formatMoney } from '../utils/money';
@@ -18,7 +19,7 @@ import { getItinerary, peekItinerary } from '../services/itineraryService';
 const PHOTO_HEIGHT = 136;
 const NOTCH = 20;
 const RADIUS = 26;
-/** The card's outline, for a tip's spotlight: its corners and its side notches. */
+/** The card's outline (also a tip's spotlight): its corners and its side notches. */
 export const FEATURED_TIP_SHAPE = {
   radius: RADIUS,
   notches: [
@@ -74,8 +75,6 @@ function tilesFor(trip, total) {
       key: 'itinerary',
       label: 'Itinerary',
       icon: 'calendar',
-      color: COLORS.accent,
-      tint: '#FDEFEA',
       sub: total ? `${Math.min(planned, total)}/${total} days` : 'Plan days',
       todo: !!total && planned < total,
     },
@@ -83,8 +82,6 @@ function tilesFor(trip, total) {
       key: 'budget',
       label: 'Expenses',
       icon: 'credit-card',
-      color: COLORS.primaryLight,
-      tint: '#EAF0F5',
       sub: spent > 0 ? formatMoney(spent, trip.currency) : budget ? `of ${formatMoney(budget, trip.currency)}` : 'Add costs',
       over: budget > 0 && spent > budget,
     },
@@ -92,8 +89,6 @@ function tilesFor(trip, total) {
       key: 'checklist',
       label: 'Packing',
       icon: 'check-square',
-      color: '#2F7A52',
-      tint: '#E7F4EC',
       sub: packTotal ? `${packDone || 0}/${packTotal} ${s.packingTotal ? 'packed' : 'done'}` : 'Start a list',
       todo: packTotal > 0 && (packDone || 0) < packTotal,
     },
@@ -103,7 +98,7 @@ function tilesFor(trip, total) {
 /**
  * The trip you're on (or the next one), at the top of My Trips, drawn as a
  * large boarding pass:
- *  - the photo, with where it stands ("On trip" / "Next trip"), who's going,
+ *  - the photo behind the whole card; on its top, where it stands ("On trip" / "Next trip"), who's going,
  *    the place code and name, and depart / return dates; on the trip, a
  *    track of its days with today lit
  *  - past the tear line, a countdown (or "Day 3 of 6") beside the plan for
@@ -125,9 +120,9 @@ export default function FeaturedTripPass({ trip, imageUri, onOpen, style, onLong
   // (shrinking only what's inside left a thin white line of the frame over
   // the photo), more the longer it's held, with a tick when the menu opens.
   const hold = useHoldPress();
-  const onHold = hold.held(onLongPress);
-  // The card's size, for its notched white background.
+  // The card's size, for the notched shape the photo is cut to.
   const [size, setSize] = useState(null);
+  const onHold = hold.held(onLongPress);
   const [items, setItems] = useState(() => peekItinerary(trip.id) || null);
   useEffect(() => { setFailed(false); }, [imageUri]);
   useEffect(() => {
@@ -177,15 +172,36 @@ export default function FeaturedTripPass({ trip, imageUri, onOpen, style, onLong
           if (!size || size.w !== w || size.h !== h) setSize({ w, h });
         }}
       >
-        {/* The white card, with its side notches cut out (see-through). Plain
-            white for the first frame, until its size is known. */}
-        {size ? (
-          <Svg width={size.w} height={size.h} style={styles.fill} pointerEvents="none">
-            <Path d={ticketPath(size.w, size.h, FEATURED_TIP_SHAPE)} fill={COLORS.white} />
-          </Svg>
-        ) : (
-          <View style={[styles.fill, styles.plainWhite]} pointerEvents="none" />
-        )}
+        {/* The place's photo behind the whole card, darkened towards the
+            bottom so the plan and the tiles read on it. Cut to the ticket's
+            shape: its side notches are real holes (the page shows through). */}
+        <MaskedView
+          style={styles.fill}
+          pointerEvents="none"
+          maskElement={size ? (
+            <Svg width={size.w} height={size.h}>
+              <Path d={ticketPath(size.w, size.h, FEATURED_TIP_SHAPE)} fill="#000" />
+            </Svg>
+          ) : <View style={[styles.fill, styles.maskPlain]} />}
+        >
+          {showImage ? (
+            <Image
+              source={{ uri: imageUri }}
+              style={styles.fill}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              transition={200}
+              onError={() => setFailed(true)}
+            />
+          ) : (
+            <LinearGradient colors={fallbackGradientFor(place)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fill} />
+          )}
+          <LinearGradient
+            colors={['rgba(16,24,32,0.45)', 'rgba(16,24,32,0.05)', 'rgba(16,24,32,0.5)', 'rgba(16,24,32,0.82)', 'rgba(16,24,32,0.88)']}
+            locations={[0, 0.2, 0.42, 0.6, 1]}
+            style={styles.fill}
+          />
+        </MaskedView>
         <PressScale
           scale={1}
           onPress={() => onOpen()}
@@ -196,26 +212,8 @@ export default function FeaturedTripPass({ trip, imageUri, onOpen, style, onLong
           accessibilityRole="button"
           accessibilityLabel={a11y}
         >
-          {/* Photo half */}
+          {/* Top: where it stands, who's going, the place and dates */}
           <View style={styles.photo}>
-            {showImage ? (
-              <Image
-                source={{ uri: imageUri }}
-                style={styles.fill}
-                contentFit="cover"
-                cachePolicy="memory-disk"
-                transition={200}
-                onError={() => setFailed(true)}
-              />
-            ) : (
-              <LinearGradient colors={fallbackGradientFor(place)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fill} />
-            )}
-            <LinearGradient
-              colors={['rgba(16,24,32,0.45)', 'rgba(16,24,32,0)', 'rgba(16,24,32,0.15)', 'rgba(16,24,32,0.85)']}
-              locations={[0, 0.3, 0.55, 1]}
-              style={styles.fill}
-            />
-
             <View style={styles.photoTop}>
               <View style={[styles.status, live && styles.statusLive]}>
                 {live ? <View style={styles.liveDot} /> : <Ionicons name="airplane" size={11} color={COLORS.white} />}
@@ -346,7 +344,7 @@ export default function FeaturedTripPass({ trip, imageUri, onOpen, style, onLong
             <PressScale
               key={t.key}
               containerStyle={styles.tileSlot}
-              style={[styles.tile, { backgroundColor: t.tint }]}
+              style={styles.tile}
               scale={0.95}
               haptic
               onPress={() => onOpen(t.key)}
@@ -356,7 +354,7 @@ export default function FeaturedTripPass({ trip, imageUri, onOpen, style, onLong
               accessibilityRole="button"
               accessibilityLabel={`${t.label}, ${t.sub}`}
             >
-              <Feather name={t.icon} size={15} color={t.color} />
+              <Feather name={t.icon} size={13} color={COLORS.white} />
               <View style={styles.tileText}>
                 <Text style={styles.tileLabel} numberOfLines={1}>{t.label}</Text>
                 <Text
@@ -411,11 +409,12 @@ const styles = StyleSheet.create({
   },
   card: {
     borderRadius: RADIUS,
-    // No fill: the notched white shape behind the content is the card.
+    // The photo behind is the card; clipped to its rounded corners.
     overflow: 'hidden',
   },
-  plainWhite: {
-    backgroundColor: COLORS.white,
+  maskPlain: {
+    backgroundColor: '#000',
+    borderRadius: RADIUS,
   },
   fill: {
     position: 'absolute',
@@ -578,10 +577,10 @@ const styles = StyleSheet.create({
     width: 6,
     height: 2,
     borderRadius: 1,
-    backgroundColor: COLORS.border,
+    backgroundColor: 'rgba(255,255,255,0.35)',
   },
 
-  // Countdown + plan
+  // Countdown + plan (white, on the darkened photo)
   body: {
     flexDirection: 'row',
     gap: SIZES.spacing_md,
@@ -592,30 +591,32 @@ const styles = StyleSheet.create({
     width: 58,
     paddingVertical: SIZES.spacing_sm,
     borderRadius: 14,
-    backgroundColor: COLORS.backgroundWarm,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'flex-start',
   },
-  countLive: { backgroundColor: '#1F3B2D' },
+  countLive: { backgroundColor: 'rgba(31,59,45,0.75)', borderColor: 'rgba(127,216,166,0.45)' },
   countTop: {
     fontSize: 9,
     fontFamily: 'Poppins_700Bold',
     letterSpacing: 1.2,
-    color: COLORS.textMuted,
+    color: 'rgba(255,255,255,0.7)',
     includeFontPadding: false,
   },
   countBig: {
     fontSize: 24,
     lineHeight: 28,
     fontFamily: 'Poppins_700Bold',
-    color: COLORS.primary,
+    color: COLORS.white,
     includeFontPadding: false,
   },
   countBottom: {
     fontSize: 11,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.textMuted,
+    color: 'rgba(255,255,255,0.7)',
     includeFontPadding: false,
   },
   countTextLive: { color: COLORS.white },
@@ -624,7 +625,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontFamily: 'Poppins_600SemiBold',
     letterSpacing: 1.2,
-    color: COLORS.textLight,
+    color: 'rgba(255,255,255,0.6)',
     marginBottom: 3,
     includeFontPadding: false,
   },
@@ -633,12 +634,12 @@ const styles = StyleSheet.create({
     height: 12,
     width: '80%',
     borderRadius: 6,
-    backgroundColor: COLORS.backgroundWarm,
+    backgroundColor: 'rgba(255,255,255,0.18)',
   },
   empty: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.textSecondary,
+    color: 'rgba(255,255,255,0.88)',
     includeFontPadding: false,
   },
   planIt: {
@@ -650,7 +651,7 @@ const styles = StyleSheet.create({
     height: 28,
     paddingHorizontal: 12,
     borderRadius: 14,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: COLORS.white,
   },
   planItText: {
     fontSize: SIZES.sm + 1,
@@ -673,8 +674,8 @@ const styles = StyleSheet.create({
     height: 9,
     borderRadius: 4.5,
     borderWidth: 2,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    borderColor: 'rgba(255,255,255,0.5)',
+    backgroundColor: 'transparent',
   },
   threadDotFirst: { borderColor: COLORS.accent },
   threadLine: {
@@ -682,7 +683,7 @@ const styles = StyleSheet.create({
     width: 2,
     marginVertical: 2,
     borderRadius: 1,
-    backgroundColor: COLORS.borderLight,
+    backgroundColor: 'rgba(255,255,255,0.25)',
   },
   planText: {
     flex: 1,
@@ -696,20 +697,20 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 19,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textMuted,
+    color: 'rgba(255,255,255,0.6)',
     includeFontPadding: false,
   },
   planTitle: {
     fontSize: SIZES.md,
     lineHeight: 19,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
+    color: COLORS.white,
     includeFontPadding: false,
   },
   more: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.textMuted,
+    color: 'rgba(255,255,255,0.6)',
     marginLeft: 20,
     marginTop: -2,
     includeFontPadding: false,
@@ -723,29 +724,33 @@ const styles = StyleSheet.create({
     paddingBottom: SIZES.spacing_sm + 2,
   },
   tileSlot: { flex: 1 },
+  // Frosted glass chips on the photo: small, white, see-through.
   tile: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    minHeight: 46,
-    borderRadius: 14,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+    gap: 6,
+    minHeight: 38,
+    borderRadius: 12,
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
   },
   tileLabel: {
-    fontSize: SIZES.sm,
-    lineHeight: 16,
+    fontSize: 11.5,
+    lineHeight: 15,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
+    color: COLORS.white,
     includeFontPadding: false,
   },
   tileSub: {
-    fontSize: 10.5,
-    lineHeight: 14,
+    fontSize: 10,
+    lineHeight: 13,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.textMuted,
+    color: 'rgba(255,255,255,0.7)',
     includeFontPadding: false,
   },
-  tileSubTodo: { color: COLORS.accentDeep },
-  tileSubOver: { color: COLORS.error },
+  tileSubTodo: { color: '#FFB79A' },
+  tileSubOver: { color: '#FF9B94' },
 });

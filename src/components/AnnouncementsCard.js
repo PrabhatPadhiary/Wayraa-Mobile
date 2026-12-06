@@ -4,11 +4,10 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Modal,
   Pressable,
   TextInput,
-  ActivityIndicator,
 } from 'react-native';
+import SheetModal from './SheetModal';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,7 +26,7 @@ import {
 } from '../services/announcementsService';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
 import { timeAgo } from '../utils/timeAgo';
-import { ArrivalGlow, useLiveArrivals } from './Motion';
+import { ArrivalGlow, useLiveArrivals, SaveLabel, useSaveConfirm } from './Motion';
 import { useOnReconnect } from '../hooks/useNetwork';
 
 /**
@@ -217,6 +216,7 @@ function Composer({ tripId, draft, onClose, onSaved }) {
   const keyboardHeight = useKeyboardHeight();
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
+  const [saved, confirmSaved] = useSaveConfirm();
   const [error, setError] = useState('');
   const isEdit = !!draft?.id;
 
@@ -237,10 +237,10 @@ function Composer({ tripId, draft, onClose, onSaved }) {
     setSaving(true);
     setError('');
     try {
-      const saved = isEdit
+      const result = isEdit
         ? await updateAnnouncement(tripId, draft.id, trimmed)
         : await postAnnouncement(tripId, trimmed);
-      onSaved(saved, !isEdit);
+      confirmSaved(() => onSaved(result, !isEdit));
     } catch (e) {
       setError(e?.message || 'Couldn\'t save it. Please try again.');
       setSaving(false);
@@ -248,49 +248,45 @@ function Composer({ tripId, draft, onClose, onSaved }) {
   };
 
   return (
-    <Modal visible={!!draft} transparent animationType="slide" onRequestClose={() => !saving && onClose()}>
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => !saving && onClose()} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { marginBottom: keyboardHeight, paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_lg }]}>
-          <View style={styles.grabber} />
-          <Text style={styles.sheetTitle}>{isEdit ? 'Edit announcement' : 'New announcement'}</Text>
-          <Text style={styles.sheetHint}>
-            {isEdit
-              ? 'Everyone sees the change. No new notification is sent.'
-              : 'Everyone on the trip gets a notification.'}
+    <SheetModal visible={!!draft} onRequestClose={() => !saving && onClose()} style={styles.backdrop}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => !saving && onClose()} accessibilityLabel="Close" />
+      <View style={[styles.sheet, { marginBottom: keyboardHeight, paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_lg }]}>
+        <View style={styles.grabber} />
+        <Text style={styles.sheetTitle}>{isEdit ? 'Edit announcement' : 'New announcement'}</Text>
+        <Text style={styles.sheetHint}>
+          {isEdit
+            ? 'Everyone sees the change. No new notification is sent.'
+            : 'Everyone on the trip gets a notification.'}
+        </Text>
+        <TextInput
+          style={styles.input}
+          value={text}
+          onChangeText={(t) => { setText(t); setError(''); }}
+          placeholder="e.g. Flight PNR AB123. Meet at Gate 4 by 6am."
+          placeholderTextColor={COLORS.textMuted}
+          multiline
+          autoFocus
+          textAlignVertical="top"
+          editable={!saving}
+          accessibilityLabel="Announcement"
+        />
+        <View style={styles.counterRow}>
+          {!!error && <Text style={styles.error} numberOfLines={2}>{error}</Text>}
+          <Text style={[styles.counter, tooLong && styles.counterOver]}>
+            {text.length}/{ANNOUNCEMENT_MAX_LENGTH}
           </Text>
-          <TextInput
-            style={styles.input}
-            value={text}
-            onChangeText={(t) => { setText(t); setError(''); }}
-            placeholder="e.g. Flight PNR AB123. Meet at Gate 4 by 6am."
-            placeholderTextColor={COLORS.textMuted}
-            multiline
-            autoFocus
-            textAlignVertical="top"
-            editable={!saving}
-            accessibilityLabel="Announcement"
-          />
-          <View style={styles.counterRow}>
-            {!!error && <Text style={styles.error} numberOfLines={2}>{error}</Text>}
-            <Text style={[styles.counter, tooLong && styles.counterOver]}>
-              {text.length}/{ANNOUNCEMENT_MAX_LENGTH}
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={[styles.saveButton, !canSave && styles.saveButtonDisabled]}
-            onPress={save}
-            disabled={!canSave}
-            activeOpacity={0.9}
-            accessibilityRole="button"
-          >
-            {saving
-              ? <ActivityIndicator color={COLORS.white} />
-              : <Text style={styles.saveText}>{isEdit ? 'Save' : 'Post to everyone'}</Text>}
-          </TouchableOpacity>
         </View>
+        <TouchableOpacity
+          style={[styles.saveButton, !canSave && !saved && styles.saveButtonDisabled]}
+          onPress={save}
+          disabled={!canSave}
+          activeOpacity={0.9}
+          accessibilityRole="button"
+        >
+          <SaveLabel saving={saving} saved={saved} label={isEdit ? 'Save' : 'Post to everyone'} savedLabel={isEdit ? 'Saved' : 'Posted'} textStyle={styles.saveText} />
+        </TouchableOpacity>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

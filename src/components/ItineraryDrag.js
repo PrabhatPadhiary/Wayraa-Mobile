@@ -15,11 +15,12 @@ export const LIFT_DELAY = 280;
  *
  * @param {object} payload       what is being dragged (passed back as is)
  * @param {boolean} enabled
+ * @param {number} [delay]       hold this long before it lifts (a handle: short)
  * @param {(payload, x, y) => void} onStart
  * @param {(x, y) => void} onMove
  * @param {(x, y, canceled) => void} onEnd
  */
-export function DragSource({ payload, enabled = true, onStart, onMove, onEnd, children, style }) {
+export function DragSource({ payload, enabled = true, delay = LIFT_DELAY, onStart, onMove, onEnd, children, style }) {
   // Latest callbacks/payload without rebuilding the gesture on every render.
   const ref = useRef({});
   ref.current = { payload, onStart, onMove, onEnd };
@@ -27,7 +28,7 @@ export function DragSource({ payload, enabled = true, onStart, onMove, onEnd, ch
   const pan = usePanGesture({
     runOnJS: true,
     enabled,
-    activateAfterLongPress: LIFT_DELAY,
+    activateAfterLongPress: delay,
     onActivate: (e) => ref.current.onStart?.(ref.current.payload, e.absoluteX, e.absoluteY),
     onUpdate: (e) => ref.current.onMove?.(e.absoluteX, e.absoluteY),
     onDeactivate: (e) => ref.current.onEnd?.(e.absoluteX, e.absoluteY, e.canceled),
@@ -42,7 +43,8 @@ export function DragSource({ payload, enabled = true, onStart, onMove, onEnd, ch
 
 /**
  * Drop targets measured in window coordinates when a drag starts.
- * Keys: "dock-bin", "item:<id>", "hour:<slot>:<hour>", "slot:<slot>".
+ * Keys: "dock-bin", "day:<day>", "item:<id>", "hour:<slot>:<hour>", "slot:<slot>",
+ * "placeholder" (the gap a drag opens; looked up with rect(), never hit).
  */
 export function createZones() {
   const rects = new Map();
@@ -94,7 +96,7 @@ export function createZones() {
       let slot = null;
       for (const [key, r] of rects) {
         if (!inside(r)) continue;
-        if (key.startsWith('dock')) return { key };
+        if (key.startsWith('dock') || key.startsWith('day:')) return { key };
         if (!visible) continue;
         if (key.startsWith('item:')) item = { key, after: y > r.y + r.h / 2 };
         else if (key.startsWith('hour:')) hour = { key };

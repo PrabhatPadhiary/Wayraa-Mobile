@@ -32,6 +32,8 @@ export {
   createTrip,
   getTripById,
   addPlaceToTrip,
+  addCustomStay,
+  updateStay,
   setTripPlaceCategory,
   removeTripPlace,
   addTripDestination,
@@ -155,3 +157,4 @@ export {
   peekPlaceActivities,
   openOffer,
 } from './offersService';
+export { getTripWeather, peekTripWeather } from './weatherService';

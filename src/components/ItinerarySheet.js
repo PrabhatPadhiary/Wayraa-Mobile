@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  Modal,
   View,
   Text,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
   Platform,
   Keyboard,
 } from 'react-native';
+import SheetModal from './SheetModal';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -241,270 +241,268 @@ export default function ItinerarySheet({
     : MAX_SHEET_HEIGHT;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        <View
-          style={[
-            styles.sheet,
-            { maxHeight: sheetMaxHeight, marginBottom: keyboardHeight },
-            { paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_base },
-          ]}
-        >
-          <View style={styles.grabber} />
-          <View style={styles.header}>
-            <Text style={styles.title}>{isEdit ? 'Edit plan' : 'Add to plan'}</Text>
-            <TouchableOpacity
-              style={styles.closeButton}
-              onPress={onClose}
-              accessibilityLabel="Close"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="close" size={20} color={COLORS.textPrimary} />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView
-            style={styles.body}
-            onScroll={checkPhotos}
-            onMomentumScrollEnd={checkPhotos}
-            onContentSizeChange={checkPhotos}
-            scrollEventThrottle={32}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            showsVerticalScrollIndicator={false}
+    <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      <View
+        style={[
+          styles.sheet,
+          { maxHeight: sheetMaxHeight, marginBottom: keyboardHeight },
+          { paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_base },
+        ]}
+      >
+        <View style={styles.grabber} />
+        <View style={styles.header}>
+          <Text style={styles.title}>{isEdit ? 'Edit plan' : 'Add to plan'}</Text>
+          <TouchableOpacity
+            style={styles.closeButton}
+            onPress={onClose}
+            accessibilityLabel="Close"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            {/* Day */}
-            <Text style={styles.label}>Day</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayRow}>
-              {days.map((d) => {
-                const active = d.day === day;
+            <Ionicons name="close" size={20} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView
+          style={styles.body}
+          onScroll={checkPhotos}
+          onMomentumScrollEnd={checkPhotos}
+          onContentSizeChange={checkPhotos}
+          scrollEventThrottle={32}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Day */}
+          <Text style={styles.label}>Day</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayRow}>
+            {days.map((d) => {
+              const active = d.day === day;
+              return (
+                <TouchableOpacity
+                  key={d.day}
+                  style={[styles.dayPill, active && styles.dayPillActive]}
+                  onPress={() => setDay(d.day)}
+                  activeOpacity={0.85}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={`Day ${d.index + 1}, ${dayLabel(d.day)}`}
+                >
+                  <Text style={[styles.dayPillTop, active && styles.dayPillTextActive]}>
+                    {weekdayOf(d.day)}
+                  </Text>
+                  <Text style={[styles.dayPillDate, active && styles.dayPillTextActive]}>{dateOf(d.day)}</Text>
+                  <View style={[styles.dayDot, { backgroundColor: d.color }]} />
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {/* Saved place / custom */}
+          {!isEdit && (
+            <View style={styles.modeRow}>
+              {[
+                { key: 'place', label: 'Saved place', icon: 'bookmark' },
+                { key: 'custom', label: 'Custom', icon: 'create' },
+              ].map((m) => {
+                const active = m.key === mode;
                 return (
                   <TouchableOpacity
-                    key={d.day}
-                    style={[styles.dayPill, active && styles.dayPillActive]}
-                    onPress={() => setDay(d.day)}
+                    key={m.key}
+                    style={[styles.modeButton, active && styles.modeButtonActive]}
+                    onPress={() => {
+                      setMode(m.key);
+                      setError('');
+                      if (m.key === 'custom') { setPlaceId(null); setTitle(''); setCategory('activity'); }
+                    }}
                     activeOpacity={0.85}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: active }}
-                    accessibilityLabel={`Day ${d.index + 1}, ${dayLabel(d.day)}`}
-                  >
-                    <Text style={[styles.dayPillTop, active && styles.dayPillTextActive]}>
-                      {weekdayOf(d.day)}
-                    </Text>
-                    <Text style={[styles.dayPillDate, active && styles.dayPillTextActive]}>{dateOf(d.day)}</Text>
-                    <View style={[styles.dayDot, { backgroundColor: d.color }]} />
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-
-            {/* Saved place / custom */}
-            {!isEdit && (
-              <View style={styles.modeRow}>
-                {[
-                  { key: 'place', label: 'Saved place', icon: 'bookmark' },
-                  { key: 'custom', label: 'Custom', icon: 'create' },
-                ].map((m) => {
-                  const active = m.key === mode;
-                  return (
-                    <TouchableOpacity
-                      key={m.key}
-                      style={[styles.modeButton, active && styles.modeButtonActive]}
-                      onPress={() => {
-                        setMode(m.key);
-                        setError('');
-                        if (m.key === 'custom') { setPlaceId(null); setTitle(''); setCategory('activity'); }
-                      }}
-                      activeOpacity={0.85}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Ionicons name={m.icon} size={15} color={active ? COLORS.white : COLORS.textSecondary} />
-                      <Text style={[styles.modeText, active && styles.modeTextActive]}>{m.label}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            )}
-
-            {mode === 'place' && !isEdit && (
-              stopPlaces.length === 0 ? (
-                <Text style={styles.hint}>
-                  No saved places in {stop?.name || 'this stop'} yet. Add some from Overview, or use Custom.
-                </Text>
-              ) : (
-                <LazyPhotoArea ref={photoArea} style={styles.placeList}>
-                  {stopPlaces.map((p) => {
-                    const active = p.id === placeId;
-                    const thumb = placePhotoUrl(p.placeId) || normalizePhotoUrl(p.photoUrl);
-                    return (
-                      <TouchableOpacity
-                        key={p.id}
-                        style={[styles.placeRow, active && styles.placeRowActive]}
-                        onPress={() => pickPlace(p)}
-                        activeOpacity={0.85}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: active }}
-                        accessibilityLabel={`${p.placeName}${p.planned ? ', already planned' : ''}`}
-                      >
-                        {thumb ? (
-                          <LazyPhoto uri={thumb} style={styles.placeThumb} />
-                        ) : (
-                          <View style={[styles.placeThumb, styles.placeThumbEmpty]}>
-                            <Ionicons name="image-outline" size={16} color={COLORS.textMuted} />
-                          </View>
-                        )}
-                        <Text style={styles.placeName} numberOfLines={1}>{p.placeName}</Text>
-                        {p.planned && <Text style={styles.plannedTag}>Planned</Text>}
-                        {active && <Ionicons name="checkmark-circle" size={20} color={COLORS.accent} />}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </LazyPhotoArea>
-              )
-            )}
-
-            {(mode === 'custom' || isEdit) && (
-              <>
-                <Text style={styles.label}>Title</Text>
-                <TextInput
-                  style={styles.input}
-                  value={title}
-                  onChangeText={setTitle}
-                  placeholder="e.g. Train to Tokyo"
-                  placeholderTextColor={COLORS.textMuted}
-                  maxLength={120}
-                  accessibilityLabel="Title"
-                />
-                <View style={[styles.chipWrap, styles.gapTop]}>
-                  {ITINERARY_CATEGORIES.map((c) => {
-                    const active = c.key === category;
-                    return (
-                      <TouchableOpacity
-                        key={c.key}
-                        style={[styles.chip, active && { backgroundColor: c.color, borderColor: c.color }]}
-                        onPress={() => setCategory(c.key)}
-                        activeOpacity={0.85}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: active }}
-                      >
-                        <Ionicons name={c.icon} size={13} color={active ? COLORS.white : c.color} />
-                        <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.label}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </>
-            )}
-
-            {/* Time */}
-            <Text style={styles.label}>Time</Text>
-            <View style={styles.chipWrap}>
-              {QUICK_SLOTS.map((s) => {
-                const active = s.key === slot;
-                return (
-                  <TouchableOpacity
-                    key={s.key}
-                    style={[styles.chip, active && styles.chipNavy]}
-                    onPress={() => pickSlot(s)}
-                    activeOpacity={0.85}
-                    accessibilityRole="radio"
+                    accessibilityRole="tab"
                     accessibilityState={{ selected: active }}
                   >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                      {s.start ? `${s.label} ${s.start}` : s.label}
-                    </Text>
+                    <Ionicons name={m.icon} size={15} color={active ? COLORS.white : COLORS.textSecondary} />
+                    <Text style={[styles.modeText, active && styles.modeTextActive]}>{m.label}</Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
-            {slot !== 'anytime' && (
-              <View style={styles.timeRow}>
-                {[
-                  { key: 'start', label: 'Start', value: startTime },
-                  { key: 'end', label: 'End', value: endTime },
-                ].map((f) => {
-                  const active = editingTime === f.key;
+          )}
+
+          {mode === 'place' && !isEdit && (
+            stopPlaces.length === 0 ? (
+              <Text style={styles.hint}>
+                No saved places in {stop?.name || 'this stop'} yet. Add some from Overview, or use Custom.
+              </Text>
+            ) : (
+              <LazyPhotoArea ref={photoArea} style={styles.placeList}>
+                {stopPlaces.map((p) => {
+                  const active = p.id === placeId;
+                  const thumb = placePhotoUrl(p.placeId) || normalizePhotoUrl(p.photoUrl);
                   return (
                     <TouchableOpacity
-                      key={f.key}
-                      style={[styles.timeField, active && styles.timeFieldActive]}
-                      onPress={() => { Keyboard.dismiss(); setEditingTime(active ? null : f.key); }}
+                      key={p.id}
+                      style={[styles.placeRow, active && styles.placeRowActive]}
+                      onPress={() => pickPlace(p)}
                       activeOpacity={0.85}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${f.label} time ${f.value || 'not set'}. Tap to change.`}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: active }}
+                      accessibilityLabel={`${p.placeName}${p.planned ? ', already planned' : ''}`}
                     >
-                      <Text style={styles.timeLabel}>{f.label}</Text>
-                      <Text style={styles.timeValue}>{f.value || '--:--'}</Text>
+                      {thumb ? (
+                        <LazyPhoto uri={thumb} style={styles.placeThumb} />
+                      ) : (
+                        <View style={[styles.placeThumb, styles.placeThumbEmpty]}>
+                          <Ionicons name="image-outline" size={16} color={COLORS.textMuted} />
+                        </View>
+                      )}
+                      <Text style={styles.placeName} numberOfLines={1}>{p.placeName}</Text>
+                      {p.planned && <Text style={styles.plannedTag}>Planned</Text>}
+                      {active && <Ionicons name="checkmark-circle" size={20} color={COLORS.accent} />}
+                    </TouchableOpacity>
+                  );
+                })}
+              </LazyPhotoArea>
+            )
+          )}
+
+          {(mode === 'custom' || isEdit) && (
+            <>
+              <Text style={styles.label}>Title</Text>
+              <TextInput
+                style={styles.input}
+                value={title}
+                onChangeText={setTitle}
+                placeholder="e.g. Train to Tokyo"
+                placeholderTextColor={COLORS.textMuted}
+                maxLength={120}
+                accessibilityLabel="Title"
+              />
+              <View style={[styles.chipWrap, styles.gapTop]}>
+                {ITINERARY_CATEGORIES.map((c) => {
+                  const active = c.key === category;
+                  return (
+                    <TouchableOpacity
+                      key={c.key}
+                      style={[styles.chip, active && { backgroundColor: c.color, borderColor: c.color }]}
+                      onPress={() => setCategory(c.key)}
+                      activeOpacity={0.85}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: active }}
+                    >
+                      <Ionicons name={c.icon} size={13} color={active ? COLORS.white : c.color} />
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.label}</Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
-            )}
-            {!!editingTime && (
-              <DateTimePicker
-                value={timeToDate(editingTime === 'start' ? startTime : endTime || startTime)}
-                mode="time"
-                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                minuteInterval={5}
-                onChange={onTimeChange}
-                style={styles.picker}
-              />
-            )}
+            </>
+          )}
 
-            {/* Notes */}
-            <Text style={styles.label}>Notes</Text>
-            <TextInput
-              style={[styles.input, styles.notes]}
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="Optional, e.g. booking ref, meeting point"
-              placeholderTextColor={COLORS.textMuted}
-              multiline
-              maxLength={500}
-              accessibilityLabel="Notes"
-            />
-
-            {!!error && <Text style={styles.error}>{error}</Text>}
-          </ScrollView>
-
-          <View style={styles.footer}>
-            {isEdit && onDelete ? (
-              <TouchableOpacity
-                style={styles.deleteButton}
-                onPress={confirmDelete}
-                disabled={saving}
-                activeOpacity={0.85}
-                accessibilityLabel="Remove from plan"
-              >
-                <Ionicons name="trash-outline" size={20} color={COLORS.error} />
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity style={styles.secondaryButton} onPress={onClose} activeOpacity={0.85}>
-                <Text style={styles.secondaryButtonText}>Cancel</Text>
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity
-              style={[styles.primaryButton, saving && styles.buttonDisabled]}
-              onPress={save}
-              disabled={saving}
-              activeOpacity={0.9}
-            >
-              {saving ? (
-                <ActivityIndicator color={COLORS.white} />
-              ) : (
-                <Text style={styles.primaryButtonText}>
-                  {isEdit ? 'Save changes' : `Add to Day ${(days.find((d) => d.day === day)?.index ?? 0) + 1}`}
-                </Text>
-              )}
-            </TouchableOpacity>
+          {/* Time */}
+          <Text style={styles.label}>Time</Text>
+          <View style={styles.chipWrap}>
+            {QUICK_SLOTS.map((s) => {
+              const active = s.key === slot;
+              return (
+                <TouchableOpacity
+                  key={s.key}
+                  style={[styles.chip, active && styles.chipNavy]}
+                  onPress={() => pickSlot(s)}
+                  activeOpacity={0.85}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    {s.start ? `${s.label} ${s.start}` : s.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
+          {slot !== 'anytime' && (
+            <View style={styles.timeRow}>
+              {[
+                { key: 'start', label: 'Start', value: startTime },
+                { key: 'end', label: 'End', value: endTime },
+              ].map((f) => {
+                const active = editingTime === f.key;
+                return (
+                  <TouchableOpacity
+                    key={f.key}
+                    style={[styles.timeField, active && styles.timeFieldActive]}
+                    onPress={() => { Keyboard.dismiss(); setEditingTime(active ? null : f.key); }}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${f.label} time ${f.value || 'not set'}. Tap to change.`}
+                  >
+                    <Text style={styles.timeLabel}>{f.label}</Text>
+                    <Text style={styles.timeValue}>{f.value || '--:--'}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+          {!!editingTime && (
+            <DateTimePicker
+              value={timeToDate(editingTime === 'start' ? startTime : endTime || startTime)}
+              mode="time"
+              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+              minuteInterval={5}
+              onChange={onTimeChange}
+              style={styles.picker}
+            />
+          )}
+
+          {/* Notes */}
+          <Text style={styles.label}>Notes</Text>
+          <TextInput
+            style={[styles.input, styles.notes]}
+            value={notes}
+            onChangeText={setNotes}
+            placeholder="Optional, e.g. booking ref, meeting point"
+            placeholderTextColor={COLORS.textMuted}
+            multiline
+            maxLength={500}
+            accessibilityLabel="Notes"
+          />
+
+          {!!error && <Text style={styles.error}>{error}</Text>}
+        </ScrollView>
+
+        <View style={styles.footer}>
+          {isEdit && onDelete ? (
+            <TouchableOpacity
+              style={styles.deleteButton}
+              onPress={confirmDelete}
+              disabled={saving}
+              activeOpacity={0.85}
+              accessibilityLabel="Remove from plan"
+            >
+              <Ionicons name="trash-outline" size={20} color={COLORS.error} />
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity style={styles.secondaryButton} onPress={onClose} activeOpacity={0.85}>
+              <Text style={styles.secondaryButtonText}>Cancel</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={[styles.primaryButton, saving && styles.buttonDisabled]}
+            onPress={save}
+            disabled={saving}
+            activeOpacity={0.9}
+          >
+            {saving ? (
+              <ActivityIndicator color={COLORS.white} />
+            ) : (
+              <Text style={styles.primaryButtonText}>
+                {isEdit ? 'Save changes' : `Add to Day ${(days.find((d) => d.day === day)?.index ?? 0) + 1}`}
+              </Text>
+            )}
+          </TouchableOpacity>
         </View>
       </View>
       {/* Alerts from this sheet open inside its modal (see AppDialog). */}
       <AppDialogHost />
-    </Modal>
+    </SheetModal>
   );
 }
 

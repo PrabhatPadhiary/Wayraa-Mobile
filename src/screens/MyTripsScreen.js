@@ -18,14 +18,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
 import { COLORS, SIZES } from '../constants';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
-import { EmptyState, FilterChips, SignInPrompt, ScreenHeader, TripListSkeleton, EditTripSheet } from '../components';
+import { EmptyState, FilterChips, ScreenHeader, TripListSkeleton, EditTripSheet } from '../components';
 import TripBoardingPass, { TEAR_FROM_RIGHT, PASS_TIP_SHAPE, placeName, placeCode, tripPhase } from '../components/TripBoardingPass';
 import TripSortSheet, { SORT_OPTIONS } from '../components/TripSortSheet';
 import FeaturedTripPass, { FEATURED_TIP_SHAPE } from '../components/FeaturedTripPass';
 import TripWalletStack from '../components/TripWalletStack';
 import { LazyPhotoArea } from '../components/LazyPhotos';
 import { useTip } from '../components/Tips';
-import { showPassPrint } from '../components/PassPrintOverlay';
+import { showPassFlip } from '../components/PassFlipOverlay';
 import { ripTicket, RIP_FALL_AT } from '../components/TicketRipOverlay';
 import DuplicateTripSheet from '../components/DuplicateTripSheet';
 import { confirmDeleteTrip, tripRole } from '../utils/tripActions';
@@ -36,9 +36,12 @@ import useAuth from '../hooks/useAuth';
 import { showAlert } from '../components/AppDialog';
 import UnfinishedTripCard from '../components/UnfinishedTripCard';
 import RefreshSpinner from '../components/RefreshSpinner';
+import TravelScene from '../components/TravelScene';
+import SignInSheet from '../components/SignInSheet';
 import { useOnReconnect, useRetryHint } from '../hooks/useNetwork';
 import useRollingHints from '../hooks/useRollingHints';
 import * as Haptics from 'expo-haptics';
+import { registerTripPasses } from '../components/TicketHomeOverlay';
 
 const SEARCH_LABEL = 'Search trips, places or people';
 
@@ -280,6 +283,8 @@ export default function MyTripsScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
   const [needsAuth, setNeedsAuth] = useState(false);
+  // Guest: "Sign in" opens the sign-in sheet over the tab.
+  const [signInOpen, setSignInOpen] = useState(false);
   // Swipe actions: full trip being edited (the sheet needs its stops), the
   // card currently swiped open, and the signed-in user (for owner checks on
   // older backends that don't send myRole).
@@ -464,6 +469,9 @@ export default function MyTripsScreen({ navigation }) {
 
   const loadTrips = useCallback(async () => {
     setError(false);
+    // Nothing to show yet (just signed in, say): the skeleton while they
+    // load, not an empty page. With a copy, it stays and refreshes quietly.
+    if (!peekMyTrips()) setLoading(true);
     setNeedsAuth(false);
     try {
       const data = await getMyTrips();
@@ -508,6 +516,17 @@ export default function MyTripsScreen({ navigation }) {
   // Deleting is instant: the pass goes now, the server catches up in the
   // background (and if it fails, the trip comes back with a note).
   const passRefs = useRef({});
+  // A trip page's ticket flying back onto its pass: that pass hides till it lands.
+  const [homing, setHoming] = useState(null);
+  useEffect(() => registerTripPasses({
+    measure: (tripId, cb) => {
+      const view = passRefs.current[tripId];
+      if (!view?.measureInWindow) { cb(null); return; }
+      // The wrapper's bottom margin isn't part of it: its box is the pass.
+      view.measureInWindow((x, y, width, height) => cb(width ? { x, y, width, height } : null));
+    },
+    hide: setHoming,
+  }), []);
   const removeTrip = (item) => confirmDelete(item);
   // Trips whose ticket is ripping: their row is an empty space (the ripping
   // copy is drawn over it) that closes once the halves start to fall.
@@ -568,10 +587,13 @@ export default function MyTripsScreen({ navigation }) {
     const coverPlaceId = trip.primaryPlaceId || (Array.isArray(trip.placeIds) ? trip.placeIds[0] : null);
     return placePhotoUrl(coverPlaceId) || normalizePhotoUrl(trip.coverPhotoUrl);
   };
-  const openTrip = (trip, initialTab) => navigation.navigate('TripDetail', {
+  // passLook: how its pass looks here, so the trip page shows the very same
+  // ticket (and coming back, nothing changes as it lands).
+  const openTrip = (trip, initialTab, look) => navigation.navigate('TripDetail', {
     tripId: trip.id,
     tripName: trip.name,
     ...(initialTab ? { initialTab } : {}),
+    ...(look ? { passLook: look } : {}),
   });
 
   // Long press: copy the plan (anyone on the trip), and edit / delete for owners.
@@ -594,7 +616,7 @@ export default function MyTripsScreen({ navigation }) {
           isOwner={isOwner}
           hostName={host}
           showYear={group !== 'year'}
-          onPress={() => openTrip(trip)}
+          onPress={() => openTrip(trip, undefined, { isOwner, host, showYear: group !== 'year' })}
           onLongPress={() => showPassMenu(trip, isOwner)}
           accessibilityActions={[
             { name: 'duplicate', label: 'Use this plan again' },
@@ -688,18 +710,42 @@ export default function MyTripsScreen({ navigation }) {
     );
   };
 
-  // Guest: show the sign-in gate instead of an empty list + header.
+  // Guest: what trips here look like, one way in (plan one; the account is
+  // asked for when it's saved), and a quiet line to sign in for your own.
   if (needsAuth) {
     return (
-      <SafeAreaView style={styles.screen}>
-        <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
-        <SignInPrompt
-          icon="map-outline"
-          title="Plan trips together"
-          subtitle="Build a day-by-day itinerary, split expenses and share a packing checklist, with friends or on your own."
-          buttonLabel="Sign in or create account"
-          note="Free. Your trips stay in sync on all your devices."
-          onSignIn={() => navigation.navigate('Welcome')}
+      <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+        <StatusBar barStyle="dark-content" backgroundColor={COLORS.backgroundWarm} />
+        <View style={styles.guest}>
+          <View style={styles.guestScene}>
+            <TravelScene style={styles.guestSceneFill} />
+          </View>
+          <Text style={styles.guestTitle} accessibilityRole="header">Your next trip starts here</Text>
+          <Text style={styles.guestBody}>
+            Plan it day by day, split the costs and pack together, with friends or on your own.
+          </Text>
+          <TouchableOpacity style={styles.guestButton} onPress={goCreate} activeOpacity={0.88} accessibilityRole="button">
+            <Text style={styles.guestButtonText}>Plan your first trip</Text>
+            <Ionicons name="arrow-forward" size={18} color={COLORS.white} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.guestSignIn}
+            onPress={() => setSignInOpen(true)}
+            hitSlop={{ top: 10, bottom: 10, left: 16, right: 16 }}
+            accessibilityRole="button"
+            accessibilityLabel="Already have trips? Sign in"
+          >
+            <Text style={styles.guestSignInText}>
+              Already have trips? <Text style={styles.guestSignInBold}>Sign in</Text>
+            </Text>
+          </TouchableOpacity>
+        </View>
+        <SignInSheet
+          visible={signInOpen}
+          onClose={() => setSignInOpen(false)}
+          onSignedIn={() => setSignInOpen(false)}
+          title="Welcome back"
+          subtitle="Sign in to see your trips, on any of your devices."
         />
       </SafeAreaView>
     );
@@ -740,6 +786,7 @@ export default function MyTripsScreen({ navigation }) {
             onContentSizeChange={checkPhotos}
             onMomentumScrollEnd={checkPhotos}
             data={rows}
+            extraData={homing}
             keyExtractor={(r) => r.id}
             renderItem={({ item }) => {
               const tipRef = item.id === holdTipRowId ? holdTipRef : undefined;
@@ -780,7 +827,7 @@ export default function MyTripsScreen({ navigation }) {
               }
               return (
                 <View
-                  style={styles.passGap}
+                  style={[styles.passGap, homing === item.entry.trip.id && styles.homing]}
                   ref={(r) => {
                     passRefs.current[item.entry.trip.id] = r;
                     if (tipRef) tipRef.current = r;
@@ -937,20 +984,23 @@ export default function MyTripsScreen({ navigation }) {
           setDuplicating(null);
           loadTrips();
           if (!created?.id) return;
-          // The copy's boarding pass prints, then the new trip opens under it.
-          // The copy's ticket, as its page will show it.
-          showPassPrint({
+          // The copy's boarding pass rises into view, then the new trip opens
+          // under it. The copy's pass, as My Trips will show it.
+          showPassFlip({
             trip: { id: created.id, name: created.name },
-            ticket: {
-              trip: { startDate: created.startDate, endDate: created.endDate, status: created.status },
-              places: source?.stops?.length ? source.stops.map((st) => st.name) : [source?.primaryDestination],
-              stops: Math.max(1, source?.stops?.length || 0),
-              spots: source?.placeIds?.length || 0,
+            pass: {
+              id: created.id,
+              name: created.name,
+              primaryDestination: created.primaryDestination || source?.primaryDestination,
+              startDate: created.startDate,
+              endDate: created.endDate,
+              status: created.status,
+              travelersCount: 1,
               members: [],
               memberCount: 1,
             },
           });
-          // Opens under the print; the pass lands on its first card.
+          // Opens under it; the pass lands on its first card.
           navigation.navigate('TripDetail', { tripId: created.id, tripName: created.name, printLanding: true });
         }}
       />
@@ -969,6 +1019,73 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.backgroundWarm,
   },
+  // Guest
+  guest: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: SIZES.spacing_lg,
+    // Clears the floating tab bar.
+    paddingBottom: 110,
+  },
+  guestScene: {
+    height: 220,
+    borderRadius: SIZES.radius_xl,
+    overflow: 'hidden',
+    marginBottom: SIZES.spacing_xl,
+  },
+  // Written out (RN 0.88: spreading absoluteFillObject does nothing).
+  guestSceneFill: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+  },
+  guestTitle: {
+    fontSize: 26,
+    lineHeight: 34,
+    fontFamily: 'Poppins_700Bold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  guestBody: {
+    marginTop: SIZES.spacing_sm,
+    fontSize: SIZES.base,
+    lineHeight: 24,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
+  },
+  guestButton: {
+    marginTop: SIZES.spacing_xl,
+    minHeight: 56,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: COLORS.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SIZES.spacing_sm,
+  },
+  guestButtonText: {
+    fontSize: SIZES.base,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.white,
+    includeFontPadding: false,
+  },
+  guestSignIn: {
+    alignSelf: 'center',
+    marginTop: SIZES.spacing_lg,
+  },
+  guestSignInText: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
+  },
+  guestSignInBold: {
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentDeep,
+  },
   unfinishedWrap: {
     position: 'absolute',
     left: SIZES.spacing_base,
@@ -984,6 +1101,9 @@ const styles = StyleSheet.create({
   walletCard: { marginBottom: 0 },
   passGap: {
     marginBottom: SIZES.spacing_md,
+  },
+  homing: {
+    opacity: 0,
   },
   emptyWrap: { flex: 1 },
   footer: {

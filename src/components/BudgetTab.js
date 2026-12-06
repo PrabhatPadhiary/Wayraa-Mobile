@@ -5,12 +5,11 @@ import {
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
-  Modal,
   Pressable,
-  KeyboardAvoidingView,
   ScrollView,
   Dimensions,
 } from 'react-native';
+import SheetModal from './SheetModal';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInUp, FadeOut } from 'react-native-reanimated';
 import { ArrivalGlow, useLiveArrivals } from './Motion';
@@ -97,59 +96,57 @@ function BudgetSheet({ visible, totalBudget, currency, onClose, onSave }) {
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.backdrop} behavior="padding">
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
-          <View style={styles.grabber} />
-          <Text style={styles.sheetTitle}>Trip budget</Text>
-          <AmountField
-            style={styles.amountRow}
-            value={amount}
-            currency={cur}
-            onChange={setAmount}
-            decimals={false}
-            autoFocus
-            accessibilityLabel="Total budget"
-          />
-          <View style={styles.currencyRow}>
-            {CURRENCIES.map((c) => {
-              const active = c === cur;
-              return (
-                <TouchableOpacity
-                  key={c}
-                  style={[styles.currencyChip, active && styles.currencyChipActive]}
-                  onPress={() => {
-                    setCur(c);
-                    // Rupees group 1,00,000; others 100,000.
-                    setAmount((a) => formatAmountInput(a, c));
-                  }}
-                  activeOpacity={0.85}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text style={[styles.currencyText, active && styles.currencyTextActive]}>{c}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-          {!!error && <Text style={styles.error}>{error}</Text>}
-          <View style={styles.sheetFooter}>
-            <TouchableOpacity style={styles.secondaryButton} onPress={onClose} activeOpacity={0.85}>
-              <Text style={styles.secondaryButtonText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.primaryButton, saving && { opacity: 0.6 }]}
-              onPress={save}
-              disabled={saving}
-              activeOpacity={0.9}
-            >
-              {saving ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.primaryButtonText}>Save budget</Text>}
-            </TouchableOpacity>
-          </View>
+    <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop} keyboardBehavior="padding">
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
+        <View style={styles.grabber} />
+        <Text style={styles.sheetTitle}>Trip budget</Text>
+        <AmountField
+          style={styles.amountRow}
+          value={amount}
+          currency={cur}
+          onChange={setAmount}
+          decimals={false}
+          autoFocus
+          accessibilityLabel="Total budget"
+        />
+        <View style={styles.currencyRow}>
+          {CURRENCIES.map((c) => {
+            const active = c === cur;
+            return (
+              <TouchableOpacity
+                key={c}
+                style={[styles.currencyChip, active && styles.currencyChipActive]}
+                onPress={() => {
+                  setCur(c);
+                  // Rupees group 1,00,000; others 100,000.
+                  setAmount((a) => formatAmountInput(a, c));
+                }}
+                activeOpacity={0.85}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={[styles.currencyText, active && styles.currencyTextActive]}>{c}</Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+        {!!error && <Text style={styles.error}>{error}</Text>}
+        <View style={styles.sheetFooter}>
+          <TouchableOpacity style={styles.secondaryButton} onPress={onClose} activeOpacity={0.85}>
+            <Text style={styles.secondaryButtonText}>Cancel</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.primaryButton, saving && { opacity: 0.6 }]}
+            onPress={save}
+            disabled={saving}
+            activeOpacity={0.9}
+          >
+            {saving ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.primaryButtonText}>Save budget</Text>}
+          </TouchableOpacity>
+        </View>
+      </View>
+    </SheetModal>
   );
 }
 
@@ -163,77 +160,9 @@ function ExpenseDetailsSheet({ expense, currency, payer, shares, note, onClose }
   const e = expense;
   const c = e ? CATEGORY_BY_KEY[e.category] || CATEGORY_BY_KEY.other : null;
   return (
-    <Modal visible={!!e} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        {e && (
-          <View
-            style={[
-              styles.sheet,
-              { maxHeight: Dimensions.get('window').height * 0.85, paddingBottom: insets.bottom + SIZES.spacing_base },
-            ]}
-          >
-            <View style={styles.grabber} />
-            <View style={styles.sheetHeaderRow}>
-              <Text style={styles.sheetTitle} numberOfLines={1}>{e.title}</Text>
-              <TouchableOpacity
-                style={styles.sheetClose}
-                onPress={onClose}
-                accessibilityLabel="Close"
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="close" size={20} color={COLORS.textPrimary} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.detailAmount}>{formatMoney(e.amount, currency)}</Text>
-              <View style={styles.detailMetaRow}>
-                <View style={[styles.detailCategory, { backgroundColor: c.tint }]}>
-                  <Ionicons name={c.icon} size={13} color={c.color} />
-                  <Text style={styles.detailCategoryText}>{c.label}</Text>
-                </View>
-                <Text style={styles.detailMeta}>{`${dayHeading(e.date)} · ${payer} paid`}</Text>
-              </View>
-
-              {shares.length > 1 && (
-                <>
-                  <Text style={styles.detailLabel}>Split</Text>
-                  {shares.map((x) => (
-                    <View key={x.userId} style={styles.detailShareRow}>
-                      <Text style={styles.detailShareName}>{x.name}</Text>
-                      <Text style={styles.detailShareAmount}>{formatMoney(x.amount, currency)}</Text>
-                    </View>
-                  ))}
-                </>
-              )}
-
-              {!!e.notes && (
-                <>
-                  <Text style={styles.detailLabel}>Notes</Text>
-                  <Text style={styles.detailNotes}>{e.notes}</Text>
-                </>
-              )}
-
-              <View style={styles.detailNote}>
-                <Ionicons name="lock-closed-outline" size={15} color={COLORS.textSecondary} />
-                <Text style={styles.detailNoteText}>{note}</Text>
-              </View>
-            </ScrollView>
-          </View>
-        )}
-      </View>
-      <AppDialogHost />
-    </Modal>
-  );
-}
-
-/** Every payment on the trip, in a sheet (opened from a folded Balances card). */
-function TransfersSheet({ visible, transfers, renderTransfer, onClose }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+    <SheetModal visible={!!e} onRequestClose={onClose} style={styles.backdrop}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      {e && (
         <View
           style={[
             styles.sheet,
@@ -242,7 +171,7 @@ function TransfersSheet({ visible, transfers, renderTransfer, onClose }) {
         >
           <View style={styles.grabber} />
           <View style={styles.sheetHeaderRow}>
-            <Text style={styles.sheetTitle}>All payments</Text>
+            <Text style={styles.sheetTitle} numberOfLines={1}>{e.title}</Text>
             <TouchableOpacity
               style={styles.sheetClose}
               onPress={onClose}
@@ -252,16 +181,80 @@ function TransfersSheet({ visible, transfers, renderTransfer, onClose }) {
               <Ionicons name="close" size={20} color={COLORS.textPrimary} />
             </TouchableOpacity>
           </View>
-          <Text style={styles.sheetSubtitle}>
-            {transfers.length} payments settle everyone up.
-          </Text>
           <ScrollView showsVerticalScrollIndicator={false}>
-            {transfers.map(renderTransfer)}
+            <Text style={styles.detailAmount}>{formatMoney(e.amount, currency)}</Text>
+            <View style={styles.detailMetaRow}>
+              <View style={[styles.detailCategory, { backgroundColor: c.tint }]}>
+                <Ionicons name={c.icon} size={13} color={c.color} />
+                <Text style={styles.detailCategoryText}>{c.label}</Text>
+              </View>
+              <Text style={styles.detailMeta}>{`${dayHeading(e.date)} · ${payer} paid`}</Text>
+            </View>
+
+            {shares.length > 1 && (
+              <>
+                <Text style={styles.detailLabel}>Split</Text>
+                {shares.map((x) => (
+                  <View key={x.userId} style={styles.detailShareRow}>
+                    <Text style={styles.detailShareName}>{x.name}</Text>
+                    <Text style={styles.detailShareAmount}>{formatMoney(x.amount, currency)}</Text>
+                  </View>
+                ))}
+              </>
+            )}
+
+            {!!e.notes && (
+              <>
+                <Text style={styles.detailLabel}>Notes</Text>
+                <Text style={styles.detailNotes}>{e.notes}</Text>
+              </>
+            )}
+
+            <View style={styles.detailNote}>
+              <Ionicons name="lock-closed-outline" size={15} color={COLORS.textSecondary} />
+              <Text style={styles.detailNoteText}>{note}</Text>
+            </View>
           </ScrollView>
         </View>
+      )}
+      <AppDialogHost />
+    </SheetModal>
+  );
+}
+
+/** Every payment on the trip, in a sheet (opened from a folded Balances card). */
+function TransfersSheet({ visible, transfers, renderTransfer, onClose }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      <View
+        style={[
+          styles.sheet,
+          { maxHeight: Dimensions.get('window').height * 0.85, paddingBottom: insets.bottom + SIZES.spacing_base },
+        ]}
+      >
+        <View style={styles.grabber} />
+        <View style={styles.sheetHeaderRow}>
+          <Text style={styles.sheetTitle}>All payments</Text>
+          <TouchableOpacity
+            style={styles.sheetClose}
+            onPress={onClose}
+            accessibilityLabel="Close"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="close" size={20} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+        </View>
+        <Text style={styles.sheetSubtitle}>
+          {transfers.length} payments settle everyone up.
+        </Text>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          {transfers.map(renderTransfer)}
+        </ScrollView>
       </View>
       <AppDialogHost />
-    </Modal>
+    </SheetModal>
   );
 }
 

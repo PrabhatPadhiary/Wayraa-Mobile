@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, View, Text, StyleSheet, TouchableOpacity, Pressable, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, ScrollView } from 'react-native';
+import SheetModal from './SheetModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
@@ -32,67 +33,65 @@ export default function FilterSheet({ visible, title, subtitle, options, selecte
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close filters" />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
-          <View style={styles.grabber} />
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text style={styles.title}>{title}</Text>
-              {!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
-            </View>
-            <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Close" hitSlop={8}>
-              <Feather name="x" size={20} color={COLORS.textPrimary} />
-            </TouchableOpacity>
+    <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close filters" />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
+        <View style={styles.grabber} />
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text style={styles.title}>{title}</Text>
+            {!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
           </View>
+          <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Close" hitSlop={8}>
+            <Feather name="x" size={20} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+        </View>
 
-          <ScrollView contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
-            {options.map((o) => {
-              const on = draft === o.label;
-              return (
-                <TouchableOpacity
-                  key={o.label}
-                  style={[styles.option, on && styles.optionOn]}
-                  onPress={() => setDraft(on ? 'All' : o.label)}
-                  activeOpacity={0.85}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={o.label}
-                >
-                  <Ionicons name={o.icon} size={24} color={on ? COLORS.accentDeep : COLORS.textPrimary} />
-                  <Text style={[styles.optionText, on && styles.optionTextOn]} numberOfLines={1}>{o.label}</Text>
-                  {on && (
-                    <View style={styles.check}>
-                      <Feather name="check" size={12} color={COLORS.white} />
-                    </View>
-                  )}
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+        <ScrollView contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
+          {options.map((o) => {
+            const on = draft === o.label;
+            return (
+              <TouchableOpacity
+                key={o.label}
+                style={[styles.option, on && styles.optionOn]}
+                onPress={() => setDraft(on ? 'All' : o.label)}
+                activeOpacity={0.85}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={o.label}
+              >
+                <Ionicons name={o.icon} size={24} color={on ? COLORS.accentDeep : COLORS.textPrimary} />
+                <Text style={[styles.optionText, on && styles.optionTextOn]} numberOfLines={1}>{o.label}</Text>
+                {on && (
+                  <View style={styles.check}>
+                    <Feather name="check" size={12} color={COLORS.white} />
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
 
-          <View style={styles.footer}>
-            <TouchableOpacity
-              onPress={() => apply('All')}
-              disabled={selected === 'All' && draft === 'All'}
-              accessibilityRole="button"
-              hitSlop={8}
-            >
-              <Text style={[styles.clear, selected === 'All' && draft === 'All' && styles.clearOff]}>Clear</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.show}
-              onPress={() => apply(draft)}
-              activeOpacity={0.9}
-              accessibilityRole="button"
-            >
-              <Text style={styles.showText}>{draft === 'All' ? 'Show all places' : `Show ${draft.toLowerCase()}`}</Text>
-            </TouchableOpacity>
-          </View>
+        <View style={styles.footer}>
+          <TouchableOpacity
+            onPress={() => apply('All')}
+            disabled={selected === 'All' && draft === 'All'}
+            accessibilityRole="button"
+            hitSlop={8}
+          >
+            <Text style={[styles.clear, selected === 'All' && draft === 'All' && styles.clearOff]}>Clear</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.show}
+            onPress={() => apply(draft)}
+            activeOpacity={0.9}
+            accessibilityRole="button"
+          >
+            <Text style={styles.showText}>{draft === 'All' ? 'Show all places' : `Show ${draft.toLowerCase()}`}</Text>
+          </TouchableOpacity>
         </View>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

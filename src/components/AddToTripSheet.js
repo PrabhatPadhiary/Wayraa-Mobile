@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Modal,
   View,
   Text,
   StyleSheet,
@@ -10,6 +9,7 @@ import {
   Pressable,
   Dimensions,
 } from 'react-native';
+import SheetModal from './SheetModal';
 import Image from './PlaceImage';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -571,57 +571,55 @@ export default function AddToTripSheet({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={onClose}
-          accessibilityLabel="Close"
-        />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
-          <View style={styles.grabber} />
+    <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop}>
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        onPress={onClose}
+        accessibilityLabel="Close"
+      />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
+        <View style={styles.grabber} />
 
-          <View style={styles.header}>
-            <Text style={styles.title}>Add to a trip</Text>
-            <TouchableOpacity
-              style={styles.closeButton}
-              onPress={onClose}
-              accessibilityLabel="Close"
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="close" size={20} color={COLORS.textPrimary} />
-            </TouchableOpacity>
-          </View>
-
-          {!!place && (
-            <View style={styles.preview}>
-              {place.previewUrl ? (
-                <Image source={{ uri: place.previewUrl }} style={styles.thumb} contentFit="cover" />
-              ) : (
-                <View style={[styles.thumb, styles.thumbPlaceholder]}>
-                  <Ionicons name="image-outline" size={20} color={COLORS.textMuted} />
-                </View>
-              )}
-              <View style={styles.previewText}>
-                <Text style={styles.previewName} numberOfLines={1}>{place.name}</Text>
-                {!!place.vicinity && (
-                  <Text style={styles.previewSub} numberOfLines={1}>{place.vicinity}</Text>
-                )}
-              </View>
-            </View>
-          )}
-
-          <ScrollView
-            style={styles.body}
-            contentContainerStyle={styles.bodyContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
+        <View style={styles.header}>
+          <Text style={styles.title}>Add to a trip</Text>
+          <TouchableOpacity
+            style={styles.closeButton}
+            onPress={onClose}
+            accessibilityLabel="Close"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            {renderBody()}
-          </ScrollView>
+            <Ionicons name="close" size={20} color={COLORS.textPrimary} />
+          </TouchableOpacity>
         </View>
+
+        {!!place && (
+          <View style={styles.preview}>
+            {place.previewUrl ? (
+              <Image source={{ uri: place.previewUrl }} style={styles.thumb} contentFit="cover" />
+            ) : (
+              <View style={[styles.thumb, styles.thumbPlaceholder]}>
+                <Ionicons name="image-outline" size={20} color={COLORS.textMuted} />
+              </View>
+            )}
+            <View style={styles.previewText}>
+              <Text style={styles.previewName} numberOfLines={1}>{place.name}</Text>
+              {!!place.vicinity && (
+                <Text style={styles.previewSub} numberOfLines={1}>{place.vicinity}</Text>
+              )}
+            </View>
+          </View>
+        )}
+
+        <ScrollView
+          style={styles.body}
+          contentContainerStyle={styles.bodyContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {renderBody()}
+        </ScrollView>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

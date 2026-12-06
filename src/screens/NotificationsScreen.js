@@ -23,6 +23,7 @@ import { timeAgo, isToday } from '../utils/timeAgo';
 import RefreshSpinner from '../components/RefreshSpinner';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { useOnReconnect } from '../hooks/useNetwork';
+import { showSignIn } from '../components/SignInHost';
 
 const PAGE = 30;
 
@@ -239,7 +240,7 @@ export default function NotificationsScreen({ navigation }) {
             icon="notifications-outline"
             title="Sign in to see notifications"
             subtitle="Updates from the trips you plan with friends show up here."
-            onSignIn={() => navigation.navigate('Welcome')}
+            onSignIn={() => showSignIn()}
           />
         </View>
         {header}

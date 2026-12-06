@@ -20,6 +20,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
+import { SwapIcon, RevealImage } from '../components/Motion';
+import { AnimatedImage, ScreenBoundary, storyPhotoTag, storyPhotoTransition } from '../components/StoryTransition';
 import { COLORS, SIZES } from '../constants';
 import { fallbackGradientFor } from '../components/PlaceTile';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
@@ -28,6 +30,7 @@ import PhotoViewer from '../components/PhotoViewer';
 import {
   getJournal,
   toggleLike,
+  setLiked,
   useLikeState,
   addJournalComment,
   updateJournalComment,
@@ -49,6 +52,7 @@ import RefreshSpinner from '../components/RefreshSpinner';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { useOnReconnect, loadFailureKind } from '../hooks/useNetwork';
 import { formatMoney } from '../utils/money';
+import { showSignIn } from '../components/SignInHost';
 
 // The cover is tall (travel stories sell themselves through their photos),
 // but leaves the title in view on small phones.
@@ -82,17 +86,30 @@ function Avatar({ name, photoUrl, size = 36 }) {
  * thread, starting with "@Name". `focusComments` (opened from a like /
  * comment notification) scrolls down to the comments once loaded.
  */
-export default function JournalDetailScreen({ navigation, route }) {
+// The boundary: the photo tapped on a Community card grows into this
+// page's photo, and back (StoryTransition).
+export default function JournalDetailScreen(props) {
+  return (
+    <ScreenBoundary>
+      <JournalDetail {...props} />
+    </ScreenBoundary>
+  );
+}
+
+function JournalDetail({ navigation, route }) {
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
-  const { journalId, title: routeTitle, focusComments } = route.params || {};
+  // `photo` / `photoIndex`: the card photo it was opened from (Community),
+  // which grows into this page's photo of the same index.
+  const { journalId, title: routeTitle, focusComments, photo: fromPhoto, photoIndex: fromIndex } = route.params || {};
+  const arrivedIndex = fromPhoto ? (fromIndex || 0) : null;
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
 
   const [journal, setJournal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(arrivedIndex || 0);
   const [myUserId, setMyUserId] = useState(null);
   const [me, setMe] = useState(null); // { id, name, photoUrl }: "You" in the likes list
   const [likesOpen, setLikesOpen] = useState(false);
@@ -196,15 +213,17 @@ export default function JournalDetailScreen({ navigation, route }) {
     load();
   }, [load]));
 
-  const askToSignIn = (what) => showAlert(`Sign in to ${what}`, 'Create an account or sign in to like and comment.', [
-    { text: 'Not now', style: 'cancel' },
-    { text: 'Sign in', onPress: () => navigation.navigate('Welcome') },
-  ]);
+  // Guest: sign in on a sheet right here (then the like goes through).
+  const askToSignIn = (what, onSignedIn) => showSignIn({
+    title: `Sign in to ${what}`,
+    subtitle: 'Create a free account or sign in to like and comment.',
+    onSignedIn,
+  });
 
   // Shows at once, here and on every other screen (likesStore).
   const handleLike = () => {
     if (!journal) return;
-    toggleLike(journal, { onAuthRequired: () => askToSignIn('like stories') });
+    toggleLike(journal, { onAuthRequired: () => askToSignIn('like stories', () => setLiked(journal, true)) });
   };
 
   const postComment = async () => {
@@ -358,7 +377,7 @@ export default function JournalDetailScreen({ navigation, route }) {
             if (replyTo?.threadId === c.id) setReplyTo(null);
             showAlert('Thanks for letting us know', 'We\'ll review this comment within 24 hours. You won\'t see it any more.');
           } catch (e) {
-            if (e instanceof AuthRequiredError) navigation.navigate('Welcome');
+            if (e instanceof AuthRequiredError) showSignIn();
             else showAlert('Couldn\'t send the report', e?.message || 'Please try again.');
           }
         },
@@ -454,7 +473,19 @@ export default function JournalDetailScreen({ navigation, route }) {
     return (
       <View style={styles.container}>
         <StatusBar barStyle="light-content" />
-        <JournalDetailSkeleton />
+        <JournalDetailSkeleton
+          // Opened from a card: its photo, already where the story's will be.
+          cover={fromPhoto ? (
+            <AnimatedImage
+              source={{ uri: fromPhoto }}
+              style={{ width, height: photoHeightFor(width) }}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              sharedTransitionTag={storyPhotoTag(journalId)}
+              sharedTransitionStyle={storyPhotoTransition}
+            />
+          ) : null}
+        />
         <TouchableOpacity
           style={[styles.roundButton, styles.roundButtonDark, { top: insets.top + SIZES.spacing_sm, left: SIZES.spacing_base }]}
           onPress={() => navigation.goBack()}
@@ -666,6 +697,8 @@ export default function JournalDetailScreen({ navigation, route }) {
               <ScrollView
                 horizontal
                 pagingEnabled
+                // Opened from a card: start on the photo it showed.
+                contentOffset={arrivedIndex ? { x: arrivedIndex * width, y: 0 } : undefined}
                 showsHorizontalScrollIndicator={false}
                 // The dot follows each photo as it passes, even mid-swipe.
                 scrollEventThrottle={16}
@@ -680,12 +713,27 @@ export default function JournalDetailScreen({ navigation, route }) {
                     accessibilityRole="imagebutton"
                     accessibilityLabel={p.caption || `Photo ${i + 1} from ${journal.destination}`}
                   >
-                    <Image
-                      source={{ uri: cloudinarySized(p.url, IMAGE_WIDTH.PHOTO) }}
-                      style={{ width, height: photoHeight }}
-                      contentFit="cover"
-                      transition={200}
-                    />
+                    {i === arrivedIndex ? (
+                      // The photo that flew in from the card: shown at once
+                      // (the card's copy) until the sharper one loads.
+                      <AnimatedImage
+                        source={{ uri: cloudinarySized(p.url, IMAGE_WIDTH.PHOTO) }}
+                        placeholder={{ uri: fromPhoto }}
+                        placeholderContentFit="cover"
+                        style={{ width, height: photoHeight }}
+                        contentFit="cover"
+                        transition={200}
+                        // On it still: it flies back to the card on the way out.
+                        sharedTransitionTag={page === arrivedIndex ? storyPhotoTag(journalId) : undefined}
+                        sharedTransitionStyle={storyPhotoTransition}
+                      />
+                    ) : (
+                      <RevealImage
+                        source={{ uri: cloudinarySized(p.url, IMAGE_WIDTH.PHOTO) }}
+                        style={{ width, height: photoHeight }}
+                        contentFit="cover"
+                      />
+                    )}
                   </TouchableOpacity>
                 ))}
               </ScrollView>
@@ -846,7 +894,7 @@ export default function JournalDetailScreen({ navigation, route }) {
                   accessibilityState={{ selected: !!likes.isLiked }}
                   accessibilityLabel={`${likes.isLiked ? 'Unlike' : 'Like'}, ${likeCount} likes`}
                 >
-                  <Ionicons
+                  <SwapIcon
                     name={likes.isLiked ? 'heart' : 'heart-outline'}
                     size={25}
                     color={likes.isLiked ? '#E05024' : COLORS.textPrimary}
@@ -985,7 +1033,7 @@ export default function JournalDetailScreen({ navigation, route }) {
               >
                 {posting
                   ? <ActivityIndicator size="small" color={COLORS.white} />
-                  : <Feather name={editing ? 'check' : 'send'} size={16} color={COLORS.white} />}
+                  : <SwapIcon family={Feather} name={editing ? 'check' : 'send'} size={16} color={COLORS.white} />}
               </TouchableOpacity>
             </View>
           </View>

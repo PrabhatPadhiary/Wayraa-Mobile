@@ -22,7 +22,6 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 // expo-image: shares the disk/memory cache the startup preload fills.
 import { Image } from 'expo-image';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
@@ -86,8 +85,15 @@ import RecentPlaceTicket from '../components/RecentPlaceTicket';
 import { PLACE_TILE_WIDTH } from '../components/PlaceTile';
 import LocationSheet from '../components/LocationSheet';
 import { getExploreCity, setExploreCity } from '../services/exploreCity';
+import {
+  getRecentSearches,
+  setRecentSearches as saveRecentSearches,
+  addRecentSearch,
+  clearRecentSearches as forgetRecentSearches,
+} from '../services/recentSearches';
 import RefreshSpinner from '../components/RefreshSpinner';
 import { useOnReconnect } from '../hooks/useNetwork';
+import { showSignIn } from '../components/SignInHost';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 // Home's background, top to bottom: a light slate tint, alpine frost, then
@@ -106,7 +112,6 @@ const CARD_HEIGHT = Math.round(CARD_WIDTH * 0.6);
 // One card plus the gap: how far one swipe moves.
 const POPULAR_STEP = CARD_WIDTH + CARD_GAP;
 
-const RECENT_SEARCHES_KEY = 'wayraa_recent_searches';
 // Each trip and favourite on Home shows a Google photo (paid per load), so
 // Home has the first few and "See all" has the rest.
 const HOME_TRIPS = 3;
@@ -769,8 +774,8 @@ export default function ExploreScreen({ route, navigation }) {
       // Profile: account, stats, settings and log out.
       navigation.navigate('Profile');
     } else {
-      // Guest: send them to the auth flow.
-      navigation.navigate('Welcome');
+      // Guest: sign in on a sheet right here.
+      showSignIn();
     }
   };
 
@@ -826,7 +831,7 @@ export default function ExploreScreen({ route, navigation }) {
           return { ...s, placeId };
         });
         if (!changed) return prev;
-        AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated)).catch(() => {});
+        saveRecentSearches(updated);
         return updated;
       });
     })();
@@ -848,8 +853,8 @@ export default function ExploreScreen({ route, navigation }) {
 
   const loadRecentSearches = async () => {
     try {
-      const stored = await AsyncStorage.getItem(RECENT_SEARCHES_KEY);
-      if (stored) setRecentSearches(JSON.parse(stored));
+      const stored = await getRecentSearches();
+      if (stored.length) setRecentSearches(stored);
     } catch {}
   };
 
@@ -931,7 +936,7 @@ export default function ExploreScreen({ route, navigation }) {
 
   const clearRecentSearches = async () => {
     setRecentSearches([]);
-    await AsyncStorage.removeItem(RECENT_SEARCHES_KEY);
+    await forgetRecentSearches();
   };
 
   // ── Search opens out of the pill ───────────────────────────────────────
@@ -1075,12 +1080,8 @@ export default function ExploreScreen({ route, navigation }) {
   // Persist a tapped place into recent searches (fire-and-forget). Its photo
   // is built from the placeId when the row renders, so nothing to look up.
   const persistRecentSearch = async (item) => {
-    const entry = { name: item.name, placeId: item.placeId, secondary: item.secondary || '' };
-    const stored = await AsyncStorage.getItem(RECENT_SEARCHES_KEY);
-    const existing = stored ? JSON.parse(stored) : [];
-    const updated = [entry, ...existing.filter(s => s.placeId !== item.placeId)].slice(0, 8);
+    const updated = await addRecentSearch(item);
     setRecentSearches(updated);
-    await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
   };
 
   // Open the destination detail screen for a place with a known placeId.
@@ -1351,11 +1352,18 @@ export default function ExploreScreen({ route, navigation }) {
                 {SEARCH_HINTS[hintStep.current] || SEARCH_HINTS[0]}
               </Reanimated.Text>
               <Reanimated.View style={[styles.searchInputFade, searchInputStyle]}>
+                {/* Our own placeholder, laid out like the hint above: the
+                    input's built-in one sits lower on iPhone, so the words
+                    dropped as the field opened. */}
+                {searchQuery.length === 0 && (
+                  <Text style={styles.searchPlaceholder} numberOfLines={1} pointerEvents="none">
+                    Search destinations
+                  </Text>
+                )}
                 <TextInput
                   ref={searchInputRef}
                   style={styles.searchInput}
-                  placeholder="Search destinations"
-                  placeholderTextColor={COLORS.textMuted}
+                  accessibilityLabel="Search destinations"
                   value={searchQuery}
                   onChangeText={handleSearch}
                   onSubmitEditing={handleSearchSubmit}
@@ -2255,6 +2263,15 @@ const styles = StyleSheet.create({
   searchInputFade: {
     flex: 1,
     justifyContent: 'center',
+  },
+  searchPlaceholder: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    fontSize: SIZES.base,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   // Top bar holding the close button (top-left).
   searchTopBar: {

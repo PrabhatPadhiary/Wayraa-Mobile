@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Modal,
   View,
   Text,
   StyleSheet,
@@ -10,12 +9,13 @@ import {
   Animated,
   useWindowDimensions,
 } from 'react-native';
-import { GestureHandlerRootView, GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
+import SheetModal from './SheetModal';
 import { fallbackGradientFor } from './PlaceTile';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { timeAgo, tripWhen } from './JournalCard';
@@ -92,107 +92,103 @@ export default function JournalPreviewSheet({ journal, onClose, onToggleLike, on
   const when = tripWhen(j);
 
   return (
-    <Modal visible={!!journal} transparent animationType="slide" onRequestClose={onClose}>
-      {/* A Modal renders outside the app's GestureHandlerRootView, so it needs its own. */}
-      <GestureHandlerRootView style={styles.flex}>
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close preview" />
-        <GestureDetector gesture={pan}>
-        <Animated.View
-          style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base, transform: [{ translateY: dragY }] }]}
-        >
-          <View style={styles.grabber} />
+    // A Modal renders outside the app's GestureHandlerRootView, so it needs its own (gestureRoot).
+    <SheetModal visible={!!journal} onRequestClose={onClose} style={styles.backdrop} gestureRoot>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close preview" />
+      <GestureDetector gesture={pan}>
+      <Animated.View
+        style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base, transform: [{ translateY: dragY }] }]}
+      >
+        <View style={styles.grabber} />
 
-          <View style={styles.authorRow}>
-            <View style={[styles.avatar, { backgroundColor: avatarColorFor(author) }]}>
-              {j.author?.photoUrl
-                ? <Image source={{ uri: cloudinarySized(j.author?.photoUrl, IMAGE_WIDTH.AVATAR) }} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} contentFit="cover" />
-                : <Text style={styles.avatarText}>{initialsFor(author)}</Text>}
-            </View>
-            <View style={styles.flex}>
-              <Text style={styles.authorName} numberOfLines={1}>{author}</Text>
-              <Text style={styles.meta} numberOfLines={1}>
-                {destinationShort(j)}{when ? ` · ${when}` : ''}
-              </Text>
-            </View>
-            <TouchableOpacity style={styles.close} onPress={onClose} hitSlop={8} accessibilityLabel="Close">
-              <Feather name="x" size={18} color={COLORS.textPrimary} />
-            </TouchableOpacity>
+        <View style={styles.authorRow}>
+          <View style={[styles.avatar, { backgroundColor: avatarColorFor(author) }]}>
+            {j.author?.photoUrl
+              ? <Image source={{ uri: cloudinarySized(j.author?.photoUrl, IMAGE_WIDTH.AVATAR) }} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} contentFit="cover" />
+              : <Text style={styles.avatarText}>{initialsFor(author)}</Text>}
           </View>
-
-          <View style={[styles.photos, { width: photoWidth }]}>
-            {photos.length > 0 ? (
-              <ScrollView
-                horizontal
-                pagingEnabled
-                showsHorizontalScrollIndicator={false}
-                // The dot follows each photo as it passes, even mid-swipe.
-                scrollEventThrottle={16}
-                onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / photoWidth))}
-                onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / photoWidth))}
-              >
-                {photos.map((p) => (
-                  <Image
-                    key={p.id}
-                    source={{ uri: cloudinarySized(p.url, IMAGE_WIDTH.PHOTO) }}
-                    style={{ width: photoWidth, height: PHOTO_HEIGHT }}
-                    contentFit="cover"
-                    transition={150}
-                  />
-                ))}
-              </ScrollView>
-            ) : (
-              <LinearGradient
-                colors={fallbackGradientFor(j.destination)}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
-            )}
-            {photos.length > 1 && (
-              <View style={styles.dots} pointerEvents="none">
-                {photos.map((p, i) => <View key={p.id} style={[styles.dot, i === page && styles.dotOn]} />)}
-              </View>
-            )}
+          <View style={styles.flex}>
+            <Text style={styles.authorName} numberOfLines={1}>{author}</Text>
+            <Text style={styles.meta} numberOfLines={1}>
+              {destinationShort(j)}{when ? ` · ${when}` : ''}
+            </Text>
           </View>
+          <TouchableOpacity style={styles.close} onPress={onClose} hitSlop={8} accessibilityLabel="Close">
+            <Feather name="x" size={18} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+        </View>
 
-          <Text style={styles.title} numberOfLines={2}>{j.title}</Text>
-          {j.vibes?.length > 0 && (
-            <View style={styles.vibes}>
-              {j.vibes.slice(0, 4).map((v) => (
-                <View key={v} style={styles.vibe}><Text style={styles.vibeText}>{vibeLabel(v)}</Text></View>
-              ))}
-            </View>
-          )}
-          {!!j.body && (
-            <Text style={styles.excerpt} numberOfLines={5}>{j.body.replace(/\s+/g, ' ').trim()}</Text>
-          )}
-          <Text style={styles.posted}>
-            {j.likesCount || 0} {j.likesCount === 1 ? 'like' : 'likes'} · {j.commentsCount || 0} {j.commentsCount === 1 ? 'comment' : 'comments'} · {timeAgo(j.publishedAt || j.createdAt)}
-          </Text>
-
-          <View style={styles.actions}>
-            <TouchableOpacity
-              style={[styles.likeButton, j.isLiked && styles.likeButtonOn]}
-              onPress={onToggleLike}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityState={{ selected: !!j.isLiked }}
-              accessibilityLabel={j.isLiked ? 'Unlike' : 'Like'}
+        <View style={[styles.photos, { width: photoWidth }]}>
+          {photos.length > 0 ? (
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              // The dot follows each photo as it passes, even mid-swipe.
+              scrollEventThrottle={16}
+              onScroll={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / photoWidth))}
+              onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / photoWidth))}
             >
-              <Ionicons name={j.isLiked ? 'heart' : 'heart-outline'} size={19} color={j.isLiked ? COLORS.white : '#E05024'} />
-              <Text style={[styles.likeText, j.isLiked && styles.likeTextOn]}>{j.isLiked ? 'Liked' : 'Like'}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.openButton} onPress={onOpen} activeOpacity={0.9} accessibilityRole="button">
-              <Text style={styles.openText}>Open story</Text>
-              <Feather name="arrow-right" size={17} color={COLORS.white} />
-            </TouchableOpacity>
+              {photos.map((p) => (
+                <Image
+                  key={p.id}
+                  source={{ uri: cloudinarySized(p.url, IMAGE_WIDTH.PHOTO) }}
+                  style={{ width: photoWidth, height: PHOTO_HEIGHT }}
+                  contentFit="cover"
+                  transition={150}
+                />
+              ))}
+            </ScrollView>
+          ) : (
+            <LinearGradient
+              colors={fallbackGradientFor(j.destination)}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+          )}
+          {photos.length > 1 && (
+            <View style={styles.dots} pointerEvents="none">
+              {photos.map((p, i) => <View key={p.id} style={[styles.dot, i === page && styles.dotOn]} />)}
+            </View>
+          )}
+        </View>
+
+        <Text style={styles.title} numberOfLines={2}>{j.title}</Text>
+        {j.vibes?.length > 0 && (
+          <View style={styles.vibes}>
+            {j.vibes.slice(0, 4).map((v) => (
+              <View key={v} style={styles.vibe}><Text style={styles.vibeText}>{vibeLabel(v)}</Text></View>
+            ))}
           </View>
-        </Animated.View>
-        </GestureDetector>
-      </View>
-      </GestureHandlerRootView>
-    </Modal>
+        )}
+        {!!j.body && (
+          <Text style={styles.excerpt} numberOfLines={5}>{j.body.replace(/\s+/g, ' ').trim()}</Text>
+        )}
+        <Text style={styles.posted}>
+          {j.likesCount || 0} {j.likesCount === 1 ? 'like' : 'likes'} · {j.commentsCount || 0} {j.commentsCount === 1 ? 'comment' : 'comments'} · {timeAgo(j.publishedAt || j.createdAt)}
+        </Text>
+
+        <View style={styles.actions}>
+          <TouchableOpacity
+            style={[styles.likeButton, j.isLiked && styles.likeButtonOn]}
+            onPress={onToggleLike}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityState={{ selected: !!j.isLiked }}
+            accessibilityLabel={j.isLiked ? 'Unlike' : 'Like'}
+          >
+            <Ionicons name={j.isLiked ? 'heart' : 'heart-outline'} size={19} color={j.isLiked ? COLORS.white : '#E05024'} />
+            <Text style={[styles.likeText, j.isLiked && styles.likeTextOn]}>{j.isLiked ? 'Liked' : 'Like'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.openButton} onPress={onOpen} activeOpacity={0.9} accessibilityRole="button">
+            <Text style={styles.openText}>Open story</Text>
+            <Feather name="arrow-right" size={17} color={COLORS.white} />
+          </TouchableOpacity>
+        </View>
+      </Animated.View>
+      </GestureDetector>
+    </SheetModal>
   );
 }
 

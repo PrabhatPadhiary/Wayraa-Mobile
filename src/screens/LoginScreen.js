@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { SwapIcon } from '../components/Motion';
 import { COLORS, SIZES } from '../constants';
 import { signInWithEmail, sendPasswordResetTo } from '../services';
 import { showAlert } from '../components/AppDialog';
@@ -171,7 +172,7 @@ export default function LoginScreen({ navigation, route }) {
                 style={styles.eyeButton}
                 onPress={() => setShowPassword(!showPassword)}
               >
-                <Ionicons
+                <SwapIcon
                   name={showPassword ? 'eye-off-outline' : 'eye-outline'}
                   size={22}
                   color={COLORS.textMuted}

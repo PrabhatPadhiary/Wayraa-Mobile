@@ -13,6 +13,7 @@ import {
   getStoredUser,
   reportUser,
 } from '../services';
+import { showSignIn } from '../components/SignInHost';
 
 /**
  * Open a story author's (or commenter's) profile. Yourself: your own
@@ -146,11 +147,9 @@ function confirmDelete(journal, onDeleted) {
   );
 }
 
-function askToSignIn(navigation) {
-  showAlert('Sign in first', 'Create an account or sign in to do that.', [
-    { text: 'Not now', style: 'cancel' },
-    { text: 'Sign in', onPress: () => navigation.navigate('Welcome') },
-  ]);
+// Sign in on a sheet over the page (no trip to the Welcome screen).
+function askToSignIn() {
+  showSignIn({ afterClose: true, title: 'Sign in first', subtitle: 'Create a free account or sign in to do that.' });
 }
 
 async function notInterested(journal, onRemoved) {

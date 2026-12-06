@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { SwapIcon } from '../components/Motion';
 import { COLORS, SIZES } from '../constants';
 import { createAccountWithEmail } from '../services';
 import { openPrivacyPolicy, openTerms } from '../utils/legal';
@@ -129,7 +130,7 @@ export default function SignUpScreen({ navigation, route }) {
               style={styles.eyeButton}
               onPress={() => setShowPassword(!showPassword)}
             >
-              <Ionicons
+              <SwapIcon
                 name={showPassword ? 'eye-off-outline' : 'eye-outline'}
                 size={22}
                 color={COLORS.textMuted}
@@ -146,7 +147,7 @@ export default function SignUpScreen({ navigation, route }) {
                 accessible
                 accessibilityLabel={`${rule.label}, ${rule.met ? 'met' : 'not met'}`}
               >
-                <Ionicons
+                <SwapIcon
                   name={rule.met ? 'checkmark-circle' : 'ellipse-outline'}
                   size={16}
                   color={rule.met ? COLORS.success : COLORS.textMuted}

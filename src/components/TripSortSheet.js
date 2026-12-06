@@ -1,7 +1,9 @@
 import React from 'react';
-import { Modal, View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
+import SheetModal from './SheetModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
+import { SwapIcon } from './Motion';
 import * as Haptics from 'expo-haptics';
 import { COLORS, SIZES } from '../constants';
 
@@ -30,68 +32,66 @@ export default function TripSortSheet({ visible, group, sort, onChangeGroup, onC
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
-          <View style={styles.grabber} />
-          <View style={styles.header}>
-            <Text style={styles.title}>Arrange trips</Text>
-            <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Done" hitSlop={8}>
-              <Feather name="x" size={20} color={COLORS.textPrimary} />
-            </TouchableOpacity>
-          </View>
+    <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop}>
+      <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Close" />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
+        <View style={styles.grabber} />
+        <View style={styles.header}>
+          <Text style={styles.title}>Arrange trips</Text>
+          <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Done" hitSlop={8}>
+            <Feather name="x" size={20} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+        </View>
 
-          <Text style={styles.section}>GROUP BY</Text>
-          <View style={styles.groupRow} accessibilityRole="radiogroup">
-            {GROUP_OPTIONS.map((o) => {
-              const on = group === o.key;
-              return (
-                <TouchableOpacity
-                  key={o.key}
-                  style={[styles.groupOption, on && styles.groupOptionOn]}
-                  onPress={() => pick(onChangeGroup, o.key)}
-                  activeOpacity={0.85}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={`Group by ${o.label}`}
-                >
-                  <Ionicons name={on ? o.icon.replace('-outline', '') : o.icon} size={20} color={on ? COLORS.accentDeep : COLORS.primaryLight} />
-                  <Text style={[styles.groupLabel, on && styles.groupLabelOn]}>{o.label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+        <Text style={styles.section}>GROUP BY</Text>
+        <View style={styles.groupRow} accessibilityRole="radiogroup">
+          {GROUP_OPTIONS.map((o) => {
+            const on = group === o.key;
+            return (
+              <TouchableOpacity
+                key={o.key}
+                style={[styles.groupOption, on && styles.groupOptionOn]}
+                onPress={() => pick(onChangeGroup, o.key)}
+                activeOpacity={0.85}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`Group by ${o.label}`}
+              >
+                <SwapIcon name={on ? o.icon.replace('-outline', '') : o.icon} size={20} color={on ? COLORS.accentDeep : COLORS.primaryLight} />
+                <Text style={[styles.groupLabel, on && styles.groupLabelOn]}>{o.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
-          <Text style={styles.section}>SORT BY</Text>
-          <View accessibilityRole="radiogroup">
-            {SORT_OPTIONS.map((o) => {
-              const on = sort === o.key;
-              return (
-                <TouchableOpacity
-                  key={o.key}
-                  style={styles.sortRow}
-                  onPress={() => pick(onChangeSort, o.key)}
-                  activeOpacity={0.7}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={o.label}
-                >
-                  <View style={[styles.sortIcon, on && styles.sortIconOn]}>
-                    <Ionicons name={o.icon} size={17} color={on ? COLORS.white : COLORS.primaryLight} />
-                  </View>
-                  <View style={styles.sortText}>
-                    <Text style={[styles.sortLabel, on && styles.sortLabelOn]}>{o.label}</Text>
-                    {!!o.hint && <Text style={styles.sortHint}>{o.hint}</Text>}
-                  </View>
-                  {on && <Ionicons name="checkmark" size={20} color={COLORS.accent} />}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+        <Text style={styles.section}>SORT BY</Text>
+        <View accessibilityRole="radiogroup">
+          {SORT_OPTIONS.map((o) => {
+            const on = sort === o.key;
+            return (
+              <TouchableOpacity
+                key={o.key}
+                style={styles.sortRow}
+                onPress={() => pick(onChangeSort, o.key)}
+                activeOpacity={0.7}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={o.label}
+              >
+                <View style={[styles.sortIcon, on && styles.sortIconOn]}>
+                  <Ionicons name={o.icon} size={17} color={on ? COLORS.white : COLORS.primaryLight} />
+                </View>
+                <View style={styles.sortText}>
+                  <Text style={[styles.sortLabel, on && styles.sortLabelOn]}>{o.label}</Text>
+                  {!!o.hint && <Text style={styles.sortHint}>{o.hint}</Text>}
+                </View>
+                {on && <Ionicons name="checkmark" size={20} color={COLORS.accent} />}
+              </TouchableOpacity>
+            );
+          })}
         </View>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

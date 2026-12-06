@@ -1,18 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Modal,
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
   TextInput,
-  ActivityIndicator,
   Pressable,
   Dimensions,
   Platform,
   Keyboard,
 } from 'react-native';
+import SheetModal from './SheetModal';
+import { SaveLabel, useSaveConfirm } from './Motion';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SIZES } from '../constants';
@@ -44,6 +44,7 @@ export default function EditTripSheet({ visible, trip, onClose, onSaved }) {
   // On both platforms: Android is drawn edge to edge, so its window isn't
   // resized for the keyboard and the sheet has to make room itself.
   const keyboardHeight = useKeyboardHeight();
+  const [saved, confirmSaved] = useSaveConfirm();
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -103,7 +104,7 @@ export default function EditTripSheet({ visible, trip, onClose, onSaved }) {
           { destinationId: stops[0].id, startDate, endDate: end },
         ]);
       }
-      onSaved?.();
+      confirmSaved(() => onSaved?.());
     } catch (e) {
       setError(e instanceof AuthRequiredError
         ? 'Sign in again to edit this trip.'
@@ -117,147 +118,141 @@ export default function EditTripSheet({ visible, trip, onClose, onSaved }) {
     : MAX_SHEET_HEIGHT;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        <View
-          style={[
-            styles.sheet,
-            { maxHeight: sheetMaxHeight, marginBottom: keyboardHeight },
-            pickingDates && { height: MAX_SHEET_HEIGHT },
-            { paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_base },
-          ]}
-        >
-          <View style={styles.grabber} />
-          <View style={styles.header}>
-            <Text style={styles.title}>{pickingDates ? 'Trip dates' : 'Edit trip'}</Text>
-            <TouchableOpacity
-              style={styles.closeButton}
-              onPress={pickingDates ? () => setPickingDates(false) : onClose}
-              accessibilityLabel={pickingDates ? 'Back' : 'Close'}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name={pickingDates ? 'chevron-back' : 'close'} size={20} color={COLORS.textPrimary} />
-            </TouchableOpacity>
-          </View>
+    <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      <View
+        style={[
+          styles.sheet,
+          { maxHeight: sheetMaxHeight, marginBottom: keyboardHeight },
+          pickingDates && { height: MAX_SHEET_HEIGHT },
+          { paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_base },
+        ]}
+      >
+        <View style={styles.grabber} />
+        <View style={styles.header}>
+          <Text style={styles.title}>{pickingDates ? 'Trip dates' : 'Edit trip'}</Text>
+          <TouchableOpacity
+            style={styles.closeButton}
+            onPress={pickingDates ? () => setPickingDates(false) : onClose}
+            accessibilityLabel={pickingDates ? 'Back' : 'Close'}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name={pickingDates ? 'chevron-back' : 'close'} size={20} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+        </View>
 
-          {pickingDates ? (
-            <View style={styles.datesBody}>
-              <DateRangeSummary startDate={startDate} endDate={endDate} startLabel="Start" endLabel="End" />
-              <Text style={styles.hint}>
-                {!startDate ? 'Tap the first day of the trip' : !endDate ? 'Now tap the last day' : ' '}
-              </Text>
-              <DateRangeCalendar
-                startDate={startDate}
-                endDate={endDate}
-                onChange={(r) => { setStartDate(r.startDate); setEndDate(r.endDate); }}
-              />
-              <View style={styles.footer}>
-                <TouchableOpacity
-                  style={styles.secondaryButton}
-                  onPress={() => { setStartDate(trip.startDate || null); setEndDate(trip.endDate || null); }}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.secondaryButtonText}>Reset</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.primaryButton} onPress={() => setPickingDates(false)} activeOpacity={0.9}>
-                  <Text style={styles.primaryButtonText}>Done</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ) : (
-            <>
-              <ScrollView
-                style={styles.body}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="on-drag"
-                showsVerticalScrollIndicator={false}
+        {pickingDates ? (
+          <View style={styles.datesBody}>
+            <DateRangeSummary startDate={startDate} endDate={endDate} startLabel="Start" endLabel="End" />
+            <Text style={styles.hint}>
+              {!startDate ? 'Tap the first day of the trip' : !endDate ? 'Now tap the last day' : ' '}
+            </Text>
+            <DateRangeCalendar
+              startDate={startDate}
+              endDate={endDate}
+              onChange={(r) => { setStartDate(r.startDate); setEndDate(r.endDate); }}
+            />
+            <View style={styles.footer}>
+              <TouchableOpacity
+                style={styles.secondaryButton}
+                onPress={() => { setStartDate(trip.startDate || null); setEndDate(trip.endDate || null); }}
+                activeOpacity={0.85}
               >
-                <Text style={styles.label}>Trip name</Text>
-                <TextInput
-                  style={styles.input}
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="e.g. Summer in Kyoto"
-                  placeholderTextColor={COLORS.textMuted}
-                  maxLength={100}
-                  accessibilityLabel="Trip name"
-                />
+                <Text style={styles.secondaryButtonText}>Reset</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.primaryButton} onPress={() => setPickingDates(false)} activeOpacity={0.9}>
+                <Text style={styles.primaryButtonText}>Done</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <>
+            <ScrollView
+              style={styles.body}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              showsVerticalScrollIndicator={false}
+            >
+              <Text style={styles.label}>Trip name</Text>
+              <TextInput
+                style={styles.input}
+                value={name}
+                onChangeText={setName}
+                placeholder="e.g. Summer in Kyoto"
+                placeholderTextColor={COLORS.textMuted}
+                maxLength={100}
+                accessibilityLabel="Trip name"
+              />
 
-                <Text style={styles.label}>Description</Text>
-                <TextInput
-                  style={[styles.input, styles.multiline]}
-                  value={description}
-                  onChangeText={setDescription}
-                  placeholder="Optional"
-                  placeholderTextColor={COLORS.textMuted}
-                  multiline
-                  maxLength={500}
-                  accessibilityLabel="Description"
-                />
+              <Text style={styles.label}>Description</Text>
+              <TextInput
+                style={[styles.input, styles.multiline]}
+                value={description}
+                onChangeText={setDescription}
+                placeholder="Optional"
+                placeholderTextColor={COLORS.textMuted}
+                multiline
+                maxLength={500}
+                accessibilityLabel="Description"
+              />
 
-                <Text style={styles.label}>Dates</Text>
-                {multiStop ? (
-                  <View style={styles.readOnlyDates}>
-                    <View style={styles.readOnlyRow}>
-                      <Ionicons name="calendar" size={20} color={COLORS.accent} />
-                      <Text style={styles.readOnlyValue}>
-                        {formatDateRange(trip?.startDate, trip?.endDate) || 'Dates not set'}
+              <Text style={styles.label}>Dates</Text>
+              {multiStop ? (
+                <View style={styles.readOnlyDates}>
+                  <View style={styles.readOnlyRow}>
+                    <Ionicons name="calendar" size={20} color={COLORS.accent} />
+                    <Text style={styles.readOnlyValue}>
+                      {formatDateRange(trip?.startDate, trip?.endDate) || 'Dates not set'}
+                    </Text>
+                  </View>
+                  <View style={styles.readOnlyNote}>
+                    <Ionicons name="information-circle" size={20} color={COLORS.primaryLight} />
+                    <View style={styles.readOnlyText}>
+                      <Text style={styles.readOnlyNoteTitle}>
+                        Set by your {stops.length} stops
+                      </Text>
+                      <Text style={styles.readOnlyHint}>
+                        The trip runs from the first stop's start to the last stop's end. To change it, go to
+                        {' '}<Text style={styles.readOnlyStrong}>Destinations</Text> on the Overview, tap
+                        {' '}<Text style={styles.readOnlyStrong}>⋯</Text> next to a stop and choose
+                        {' '}<Text style={styles.readOnlyStrong}>Edit dates</Text>.
                       </Text>
                     </View>
-                    <View style={styles.readOnlyNote}>
-                      <Ionicons name="information-circle" size={20} color={COLORS.primaryLight} />
-                      <View style={styles.readOnlyText}>
-                        <Text style={styles.readOnlyNoteTitle}>
-                          Set by your {stops.length} stops
-                        </Text>
-                        <Text style={styles.readOnlyHint}>
-                          The trip runs from the first stop's start to the last stop's end. To change it, go to
-                          {' '}<Text style={styles.readOnlyStrong}>Destinations</Text> on the Overview, tap
-                          {' '}<Text style={styles.readOnlyStrong}>⋯</Text> next to a stop and choose
-                          {' '}<Text style={styles.readOnlyStrong}>Edit dates</Text>.
-                        </Text>
-                      </View>
-                    </View>
                   </View>
-                ) : (
-                  <DateRangeField
-                    startDate={startDate}
-                    endDate={endDate}
-                    startLabel="Start"
-                    endLabel="End"
-                    onPress={() => { Keyboard.dismiss(); setPickingDates(true); }}
-                  />
-                )}
+                </View>
+              ) : (
+                <DateRangeField
+                  startDate={startDate}
+                  endDate={endDate}
+                  startLabel="Start"
+                  endLabel="End"
+                  onPress={() => { Keyboard.dismiss(); setPickingDates(true); }}
+                />
+              )}
 
-                <Text style={styles.label}>Travellers</Text>
-                <TravellerStepper value={travelers} onChange={setTravelers} />
+              <Text style={styles.label}>Travellers</Text>
+              <TravellerStepper value={travelers} onChange={setTravelers} />
 
-                {!!error && <Text style={styles.error}>{error}</Text>}
-              </ScrollView>
+              {!!error && <Text style={styles.error}>{error}</Text>}
+            </ScrollView>
 
-              <View style={styles.footer}>
-                <TouchableOpacity style={styles.secondaryButton} onPress={onClose} activeOpacity={0.85}>
-                  <Text style={styles.secondaryButtonText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.primaryButton, saving && styles.buttonDisabled]}
-                  onPress={save}
-                  disabled={saving}
-                  activeOpacity={0.9}
-                >
-                  {saving ? (
-                    <ActivityIndicator color={COLORS.white} />
-                  ) : (
-                    <Text style={styles.primaryButtonText}>Save changes</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            </>
-          )}
-        </View>
+            <View style={styles.footer}>
+              <TouchableOpacity style={styles.secondaryButton} onPress={onClose} activeOpacity={0.85}>
+                <Text style={styles.secondaryButtonText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.primaryButton, saving && !saved && styles.buttonDisabled]}
+                onPress={save}
+                disabled={saving || saved}
+                activeOpacity={0.9}
+              >
+                <SaveLabel saving={saving} saved={saved} label="Save changes" textStyle={styles.primaryButtonText} />
+              </TouchableOpacity>
+            </View>
+          </>
+        )}
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

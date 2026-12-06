@@ -1,16 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Modal,
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   Pressable,
   ScrollView,
-  KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
 } from 'react-native';
+import SheetModal from './SheetModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
@@ -64,89 +63,87 @@ export default function LocationSheet({ visible, currentLabel, exploring, onUseC
   const usingCurrent = !exploring;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text style={styles.title}>Your location</Text>
-              <Text style={styles.subtitle}>Places near you are shown around here</Text>
-            </View>
-            <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Close" hitSlop={8}>
-              <Feather name="x" size={20} color={COLORS.textPrimary} />
-            </TouchableOpacity>
+    <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop} keyboardBehavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text style={styles.title}>Your location</Text>
+            <Text style={styles.subtitle}>Places near you are shown around here</Text>
           </View>
-
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            {/* Where you are */}
-            <TouchableOpacity
-              style={[styles.row, usingCurrent && styles.rowOn]}
-              onPress={onUseCurrent}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityState={{ selected: usingCurrent }}
-            >
-              <View style={[styles.icon, styles.iconCurrent]}>
-                <Ionicons name="navigate" size={17} color={COLORS.white} />
-              </View>
-              <View style={styles.rowText}>
-                <Text style={styles.rowTitle}>Use my current location</Text>
-                <Text style={styles.rowSub} numberOfLines={1}>
-                  {currentLabel ? `${currentLabel} · right now` : 'Turn on location to find places near you'}
-                </Text>
-              </View>
-              {usingCurrent && <Ionicons name="checkmark-circle" size={20} color={COLORS.primaryLight} />}
-            </TouchableOpacity>
-
-            {/* Another city */}
-            <Text style={styles.label}>Explore another city</Text>
-            <PlaceSearchField
-              onSelect={pickResult}
-              placeholder="Search a city, e.g. Goa, Jaipur, Dubai"
-              icon="search"
-              regionsOnly
-            />
-            {resolving && (
-              <View style={styles.resolving}>
-                <ActivityIndicator size="small" color={COLORS.primaryLight} />
-                <Text style={styles.rowSub}>Finding it on the map…</Text>
-              </View>
-            )}
-            {!!error && <Text style={styles.error}>{error}</Text>}
-
-            {/* Picked before */}
-            {recent.length > 0 && (
-              <>
-                <Text style={styles.label}>Recent</Text>
-                {recent.map((c) => {
-                  const on = exploring?.placeId === c.placeId;
-                  return (
-                    <TouchableOpacity
-                      key={c.placeId}
-                      style={[styles.row, on && styles.rowOn]}
-                      onPress={() => onPickCity(c)}
-                      activeOpacity={0.8}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: on }}
-                    >
-                      <View style={styles.icon}>
-                        <Ionicons name="time-outline" size={17} color={COLORS.primaryLight} />
-                      </View>
-                      <View style={styles.rowText}>
-                        <Text style={styles.rowTitle} numberOfLines={1}>{c.name}</Text>
-                        {!!c.secondary && <Text style={styles.rowSub} numberOfLines={1}>{c.secondary}</Text>}
-                      </View>
-                      {on && <Ionicons name="checkmark-circle" size={20} color={COLORS.primaryLight} />}
-                    </TouchableOpacity>
-                  );
-                })}
-              </>
-            )}
-          </ScrollView>
+          <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Close" hitSlop={8}>
+            <Feather name="x" size={20} color={COLORS.textPrimary} />
+          </TouchableOpacity>
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          {/* Where you are */}
+          <TouchableOpacity
+            style={[styles.row, usingCurrent && styles.rowOn]}
+            onPress={onUseCurrent}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityState={{ selected: usingCurrent }}
+          >
+            <View style={[styles.icon, styles.iconCurrent]}>
+              <Ionicons name="navigate" size={17} color={COLORS.white} />
+            </View>
+            <View style={styles.rowText}>
+              <Text style={styles.rowTitle}>Use my current location</Text>
+              <Text style={styles.rowSub} numberOfLines={1}>
+                {currentLabel ? `${currentLabel} · right now` : 'Turn on location to find places near you'}
+              </Text>
+            </View>
+            {usingCurrent && <Ionicons name="checkmark-circle" size={20} color={COLORS.primaryLight} />}
+          </TouchableOpacity>
+
+          {/* Another city */}
+          <Text style={styles.label}>Explore another city</Text>
+          <PlaceSearchField
+            onSelect={pickResult}
+            placeholder="Search a city, e.g. Goa, Jaipur, Dubai"
+            icon="search"
+            regionsOnly
+          />
+          {resolving && (
+            <View style={styles.resolving}>
+              <ActivityIndicator size="small" color={COLORS.primaryLight} />
+              <Text style={styles.rowSub}>Finding it on the map…</Text>
+            </View>
+          )}
+          {!!error && <Text style={styles.error}>{error}</Text>}
+
+          {/* Picked before */}
+          {recent.length > 0 && (
+            <>
+              <Text style={styles.label}>Recent</Text>
+              {recent.map((c) => {
+                const on = exploring?.placeId === c.placeId;
+                return (
+                  <TouchableOpacity
+                    key={c.placeId}
+                    style={[styles.row, on && styles.rowOn]}
+                    onPress={() => onPickCity(c)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <View style={styles.icon}>
+                      <Ionicons name="time-outline" size={17} color={COLORS.primaryLight} />
+                    </View>
+                    <View style={styles.rowText}>
+                      <Text style={styles.rowTitle} numberOfLines={1}>{c.name}</Text>
+                      {!!c.secondary && <Text style={styles.rowSub} numberOfLines={1}>{c.secondary}</Text>}
+                    </View>
+                    {on && <Ionicons name="checkmark-circle" size={20} color={COLORS.primaryLight} />}
+                  </TouchableOpacity>
+                );
+              })}
+            </>
+          )}
+        </ScrollView>
+      </View>
+    </SheetModal>
   );
 }
 

@@ -35,6 +35,7 @@ import {
   getTripById,
   getExpenses,
   getItinerary,
+  getTripWeather,
   peekExpenses,
   peekItinerary,
   getStoredUser,
@@ -63,13 +64,15 @@ import { areaFromAddress, formatCentreDistance, cityCentre } from '../utils/addr
 import { summarizePlan, nightsLabel } from '../utils/planSummary';
 import { tripDays, isoToDay as itinDay, todayDay as itinToday, dayLabel as itinDayLabel, compareByTime, distanceKm } from '../utils/itinerary';
 import { showAlert } from '../components/AppDialog';
-import { registerPassTarget, onPassLanded } from '../components/PassPrintOverlay';
+import { registerPassTarget, onPassLanded } from '../components/PassFlipOverlay';
+import { flyTicketHome } from '../components/TicketHomeOverlay';
 import { LazyPhoto, LazyPhotoArea } from '../components/LazyPhotos';
-import TripTicket, { TICKET_TEAR_FROM_RIGHT } from '../components/TripTicket';
+import TripBoardingPass, { TEAR_FROM_RIGHT } from '../components/TripBoardingPass';
 import InviteQrSheet from '../components/InviteQrSheet';
 import FloatingAddButton from '../components/FloatingAddButton';
-import TornEdge from '../components/TornEdge';
+import StaySheet from '../components/StaySheet';
 import { shareInvite } from '../components/TravellersSheet';
+import TripGetStarted from '../components/TripGetStarted';
 import { onTripPicksSaving } from '../hooks/useTripPicks';
 import { ripTicket, RIP_FALL_AT } from '../components/TicketRipOverlay';
 import { LoaderOverlay } from '../components/WayraaLoader';
@@ -80,6 +83,7 @@ import RefreshSpinner from '../components/RefreshSpinner';
 import { useTip } from '../components/Tips';
 import { useOnReconnect, loadFailureKind } from '../hooks/useNetwork';
 import { formatMoney } from '../utils/money';
+import { showSignIn } from '../components/SignInHost';
 
 const HERO_HEIGHT = TRIP_HERO_HEIGHT;
 // Scroll offset where the compact top bar is fully in (same as the place page).
@@ -271,6 +275,10 @@ export default function TripDetailScreen({ navigation, route }) {
   // with the header bar and status bar to match.
   // A day tapped in "Trip at a glance": the Itinerary tab opens on it.
   const [itinStartDay, setItinStartDay] = useState(null);
+  // A poll asked for from the Itinerary ("being voted on"): Overview shows it.
+  const [focusPollId, setFocusPollId] = useState(null);
+  // A stay made by hand (an Airbnb) tapped on Overview: it has no place page.
+  const [openStay, setOpenStay] = useState(null);
   const [glanceAll, setGlanceAll] = useState(false);
   const overviewScrollRef = useRef(null);
   const overviewYRef = useRef(0);        // last scroll position on Overview
@@ -467,9 +475,9 @@ export default function TripDetailScreen({ navigation, route }) {
   const reduceMotion = useReducedMotion();
   const heroSettle = useRef(new Animated.Value(1)).current;
   const justCreated = !!route.params?.justCreated;
-  // Opened under the boarding-pass print (PassPrintOverlay): the pass flies
+  // Opened under the ticket flip (PassFlipOverlay): the pass flies
   // onto the summary card and becomes it. The card stays hidden until then,
-  // and the welcome waits for it (the print has its own buzz and motion).
+  // and the welcome waits for it (the flip has its own buzz and motion).
   const printLanding = useRef(!!route.params?.printLanding).current;
   const summaryRef = useRef(null);
   const summaryReveal = useRef(new Animated.Value(printLanding ? 0 : 1)).current;
@@ -482,7 +490,7 @@ export default function TripDetailScreen({ navigation, route }) {
       setLanded(true);
     };
     const off = onPassLanded(reveal);
-    // Never left hidden, whatever happens to the print.
+    // Never left hidden, whatever happens to the flip.
     const safety = setTimeout(reveal, 8000);
     return () => { off(); clearTimeout(safety); };
   }, [printLanding, summaryReveal]);
@@ -589,6 +597,11 @@ export default function TripDetailScreen({ navigation, route }) {
       .catch(() => { if (!cancelled && !savedPlan) setPlanItems(null); });
     return () => { cancelled = true; };
   }, [tripLoaded, activeTab, isFocused, tripId]);
+  // The day card's weather, asked for as the trip opens: by the time the
+  // Itinerary tab is tapped it's usually there (it's saved, and shared).
+  useEffect(() => {
+    if (tripLoaded) getTripWeather(tripId);
+  }, [tripLoaded, tripId]);
   useEffect(() => {
     if (!isFocused || !tripLoaded) return;
     setTabs({ owner: tabsOwner, items: TRIP_TABS, activeKey: activeTab, onChange: selectTab });
@@ -635,6 +648,36 @@ export default function TripDetailScreen({ navigation, route }) {
   // screen change).
   const ticketPassRef = useRef(null);
   const ticketCopy = useRef(null);
+  // Hidden while its copy flies back to My Trips. An animated value, not
+  // state: re-rendering this big page on the way out held up the back slide.
+  const ticketFade = useRef(new Animated.Value(1)).current;
+  // Back to My Trips: the ticket shrinks onto this trip's pass there (only
+  // when My Trips' list is the page underneath, and the ticket's in view).
+  const goBack = () => {
+    const routes = navigation.getState()?.routes || [];
+    const below = routes[routes.length - 2];
+    const view = ticketPassRef.current;
+    if (below?.name !== 'MyTripsHome' || !trip?.id || !ticketCopy.current || !view?.measureInWindow) {
+      navigation.goBack();
+      return;
+    }
+    // Leave at once (no waiting on the measurement): the copy takes off as
+    // soon as the ticket's position comes back, while the page slides away.
+    const copy = ticketCopy.current;
+    view.measureInWindow((x, y, width, height) => {
+      if (width && y < Dimensions.get('window').height && y + height > 0) {
+        // Just the ticket hides (the rest stays), and only once its copy is
+        // on screen in its place, so it never blinks out.
+        flyTicketHome({
+          tripId: trip.id,
+          rect: { x, y, width, height },
+          content: copy,
+          onShown: () => ticketFade.setValue(0),
+        });
+      }
+    });
+    navigation.goBack();
+  };
   const removeTrip = () => {
     const { id, name } = trip;
     setDeletingTrip(true);
@@ -652,7 +695,7 @@ export default function TripDetailScreen({ navigation, route }) {
     if (!view?.measureInWindow || !ticketCopy.current) { leave(); return; }
     view.measureInWindow((x, y, width, height) => {
       if (width && y < Dimensions.get('window').height && y + height > 0) {
-        ripTicket({ rect: { x, y, width, height }, splitFromRight: TICKET_TEAR_FROM_RIGHT, content: ticketCopy.current });
+        ripTicket({ rect: { x, y, width, height }, splitFromRight: TEAR_FROM_RIGHT, content: ticketCopy.current });
         summaryReveal.setValue(0); // the copy is ripping in its place
         setTimeout(leave, RIP_FALL_AT); // once it has torn; the halves fall over the next screen
       } else {
@@ -1087,6 +1130,10 @@ export default function TripDetailScreen({ navigation, route }) {
 
   const openPlace = (place) => {
     const dest = destByPlaceId[place.id];
+    if (place.isCustom) {
+      setOpenStay({ ...place, destId: dest?.id, destName: dest?.name });
+      return;
+    }
     navigation.navigate('PlaceDetail', {
       placeId: place.placeId,
       name: place.placeName,
@@ -1178,7 +1225,7 @@ export default function TripDetailScreen({ navigation, route }) {
         icon="map-outline"
         title="Sign in to view this trip"
         subtitle="Your trips are saved to your account."
-        onSignIn={() => navigation.navigate('Welcome')}
+        onSignIn={() => showSignIn()}
       />
     );
   }
@@ -1250,7 +1297,7 @@ export default function TripDetailScreen({ navigation, route }) {
 
   // The summary ticket: the trip as a boarding pass (its stops for the place
   // name, everyone for the crew), with the same cover photo as the printed
-  // one so the hand-off from the print matches.
+  // one so the hand-off from the flip matches.
   const ticketProps = {
     trip,
     places: sortedDestinations.length ? sortedDestinations.map((d) => d.name) : [trip.primaryDestination],
@@ -1259,8 +1306,26 @@ export default function TripDetailScreen({ navigation, route }) {
     members,
     memberCount: Math.max(members.length, trip.travelersCount || 1),
   };
-  // A copy for the rip when the trip is deleted (see removeTrip).
-  ticketCopy.current = <TripTicket {...ticketProps} qrValue={inviteLink} notchColor={SHEET_BG} />;
+  // The ticket is the trip's My Trips pass itself (same data, same look: the
+  // list's copy of the trip for its to-dos and crew, and how it looked
+  // there), so going back and forth it never changes.
+  const listTrip = (peekMyTrips() || []).find((t) => t.id === trip.id);
+  const passLook = route.params?.passLook || {};
+  const passProps = {
+    trip: {
+      ...(listTrip || {}),
+      ...trip,
+      summary: listTrip?.summary ?? trip.summary,
+      members: listTrip?.members ?? members,
+      memberCount: listTrip?.memberCount ?? ticketProps.memberCount,
+    },
+    isOwner: passLook.isOwner ?? isOwner,
+    hostName: passLook.host ?? null,
+    showYear: passLook.showYear ?? false,
+  };
+  // A copy for the rip when the trip is deleted (see removeTrip), and for the
+  // flight back to My Trips.
+  ticketCopy.current = <TripBoardingPass {...passProps} />;
   // Countdown pill on the hero ("9 days to go", "Day 3 of 8", ...), with its
   // icon color picked by tone.
   const countdownBase = countdownInfo(trip);
@@ -1353,13 +1418,14 @@ export default function TripDetailScreen({ navigation, route }) {
     .map((f) => ({ ...f, places: shownPlaces.filter((p) => sectionKeyFor(p.category) === f.key) }))
     .filter((g) => g.places.length > 0);
 
-  // The live toast sits under the header on Budget/Checklist, under the hero buttons elsewhere.
+  // The live toast sits under the header on Budget/Checklist (and under the
+  // Itinerary's header with its dates), under the hero buttons elsewhere.
   const liveToastTop = activeTab === 'budget' || activeTab === 'checklist'
     ? tabHeaderHeight + SIZES.spacing_sm
-    : insets.top + 64;
+    : activeTab === 'itinerary' ? insets.top + 186 : insets.top + 64;
 
-  // ── Itinerary: the day's map fills the screen; the plan sits in a bottom
-  // sheet you drag between peek, half and full, so the map is always there. ──
+  // ── Itinerary: the plan full screen, the days pinned on top; the map is a
+  // button (the day full screen). ──
   const renderItinerary = () => (
       <View style={[styles.container, { backgroundColor: SHEET_BG }]}>
         <ItineraryTab
@@ -1371,17 +1437,11 @@ export default function TripDetailScreen({ navigation, route }) {
           onSetTripDates={handleSetTripDates}
           initialDay={itinStartDay}
           renderOverlay={setTabOverlay}
-          sheet
-          onSheetScroll={onBarScroll}
-          heroControls={(
-            <View style={[styles.heroControls, { top: insets.top + SIZES.spacing_sm }]} pointerEvents="box-none">
-              {heroRoundButton('chevron-back', () => selectTab('overview'), 'Back to overview')}
-              <View style={styles.headerRight}>
-                {/* Trip options (⋯) live on Overview only: they're about the whole trip. */}
-                <ViewerFaces viewers={viewers} />
-              </View>
-            </View>
-          )}
+          onListScroll={onBarScroll}
+          onBack={() => selectTab('overview')}
+          headerRight={<ViewerFaces viewers={viewers} />}
+          onOpenPoll={(id) => { setFocusPollId(id); selectTab('overview'); }}
+          onTripChanged={loadTrip}
         />
       </View>
   );
@@ -1534,7 +1594,7 @@ export default function TripDetailScreen({ navigation, route }) {
         >
           {/* Round buttons on the photo, like the place page. */}
           <View style={[styles.heroControls, { top: insets.top + SIZES.spacing_sm }]} pointerEvents="box-none">
-            {heroRoundButton('chevron-back', () => navigation.goBack(), 'Go back')}
+            {heroRoundButton('chevron-back', goBack, 'Go back')}
             <View style={styles.headerRight}>
                 <ViewerFaces viewers={viewers} />
                 {heroRoundButton('ellipsis-horizontal', openTripMenu, 'Trip options', deletingTrip)}
@@ -1558,22 +1618,13 @@ export default function TripDetailScreen({ navigation, route }) {
             {/* The trip's ticket (the same one that prints when it's
                 created): its route, dates, stops, spots and crew, and a stub
                 with the countdown and the invite QR. Tap the dates to change them. */}
-            <View ref={ticketPassRef} collapsable={false}>
-              <TripTicket
-                {...ticketProps}
-                qrValue={inviteLink}
-                flatBottom
-                notchColor={SHEET_BG}
-                onPressDates={canEdit ? openTripDates : undefined}
-                onPressCrew={() => setTravellersOpen(true)}
-                onPressQr={() => setQrOpen(true)}
+            <Animated.View ref={ticketPassRef} collapsable={false} style={{ opacity: ticketFade }}>
+              <TripBoardingPass
+                {...passProps}
+                onPress={canEdit ? openTripDates : undefined}
               />
-            </View>
-            {/* The ticket's torn bottom edge, a small gap, then the card
-                torn from it (matching edge): who's going and Invite. */}
-            <TornEdge side="bottom" seed={11} />
-            <View style={styles.ticketGap} />
-            <TornEdge side="top" seed={11} />
+            </Animated.View>
+            {/* Under the ticket, its own card: who's going and Invite. */}
             <View style={styles.ticketBottom}>
             {!!trip.description && <Text style={styles.description}>{trip.description}</Text>}
 
@@ -1645,12 +1696,49 @@ export default function TripDetailScreen({ navigation, route }) {
                   <Ionicons name="person-add" size={14} color={COLORS.white} />
                   <Text style={styles.inviteButtonText}>Invite</Text>
                 </TouchableOpacity>
-              ) : (
+              ) : null}
+              {/* The invite QR (it used to be on the ticket): a friend scans it to join. */}
+              {canInvite && !!inviteLink && (
+                <TouchableOpacity
+                  style={styles.qrButton}
+                  onPress={() => setQrOpen(true)}
+                  activeOpacity={0.85}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Show the invite QR code"
+                >
+                  <Ionicons name="qr-code-outline" size={17} color={COLORS.textPrimary} />
+                </TouchableOpacity>
+              )}
+              {!canInvite && (
                 <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
               )}
             </TouchableOpacity>
             </View>
           </Animated.View>
+
+          {/* Get started: what makes a new trip a plan (places, dates, crew),
+              ticked off as each is done; gone once all are (or with ✕).
+              Not on trips that are over, nor for viewers. */}
+          {canEdit && !(trip.endDate && new Date(trip.endDate) < new Date()) && (
+            <TripGetStarted
+              tripId={trip.id}
+              steps={[
+                !!addTarget?.googlePlaceId && {
+                  key: 'places', icon: 'bookmark-outline', title: 'Add places you want to see',
+                  done: allPlaces.length > 0, onPress: openAddPlaces,
+                },
+                {
+                  key: 'dates', icon: 'calendar-outline', title: 'Set your dates',
+                  done: !!trip.startDate, onPress: openTripDates,
+                },
+                canInvite && {
+                  key: 'crew', icon: 'person-add-outline', title: 'Invite your crew',
+                  done: members.length > 1, onPress: inviteNow,
+                },
+              ].filter(Boolean)}
+            />
+          )}
 
           {/* Announcements from the owner (flight details, meeting points...).
               Owner: post / edit / delete. Others: shown once there's one. */}
@@ -1664,6 +1752,13 @@ export default function TripDetailScreen({ navigation, route }) {
             canEdit={canEdit}
             liveKey={liveKey}
             onItineraryChanged={(item) => setPlanItems((prev) => (prev ? [...prev, item] : prev))}
+            focusPollId={focusPollId}
+            // Its top a little under the header bar.
+            onReveal={(y) => overviewScrollRef.current?.scrollTo({
+              y: Math.max(0, overviewYRef.current + y - insets.top - 90),
+              animated: true,
+            })}
+            onFocused={() => setFocusPollId(null)}
           />
 
           {/* Destinations card: the trip's stops. On multi-stop trips, tapping a stop
@@ -2139,7 +2234,7 @@ export default function TripDetailScreen({ navigation, route }) {
         style={[styles.stickyHeader, { opacity: headerOpacity, paddingTop: insets.top }]}
         pointerEvents={darkStatusBar ? 'auto' : 'none'}
       >
-        <TouchableOpacity style={styles.stickyButton} onPress={() => navigation.goBack()} accessibilityLabel="Go back">
+        <TouchableOpacity style={styles.stickyButton} onPress={goBack} accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={22} color={COLORS.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.stickyTitle} numberOfLines={1}>{trip.name}</Text>
@@ -2224,6 +2319,18 @@ export default function TripDetailScreen({ navigation, route }) {
         <TabLayer key={t.key} active={activeTab === t.key} render={() => renderTab(t.key)} />
       ))}
       {activeTab === 'itinerary' && tabOverlay}
+      {/* A hand-made stay opened from Overview's places. */}
+      {!!trip && (
+        <StaySheet
+          visible={!!openStay}
+          trip={trip}
+          sortedDests={sortedDestinations}
+          stay={openStay}
+          canEdit={canEdit}
+          onSaved={() => loadTrip()}
+          onClose={() => setOpenStay(null)}
+        />
+      )}
       <LiveToast toast={liveToast} top={liveToastTop} />
       {editSheet}
     </View>
@@ -2402,13 +2509,21 @@ const styles = StyleSheet.create({
   ticket: {
     marginBottom: SIZES.spacing_md,
   },
-  ticketGap: { height: 10 },
+  qrButton: {
+    width: 34,
+    height: 34,
+    marginLeft: SIZES.spacing_sm,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.backgroundWarm,
+  },
   ticketBottom: {
+    marginTop: SIZES.spacing_md,
     backgroundColor: COLORS.white,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
+    borderRadius: 20,
     paddingHorizontal: SIZES.spacing_base,
-    paddingTop: SIZES.spacing_sm,
+    paddingTop: SIZES.spacing_md,
     paddingBottom: SIZES.spacing_md,
     shadowColor: '#1C2833',
     shadowOffset: { width: 0, height: 4 },

@@ -1,20 +1,36 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated, Platform } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Animated, Platform, Dimensions } from 'react-native';
+import Svg, { Path, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg';
 import { ticketPath } from '../utils/ticketShape';
 import useHoldPress, { HOLD_MS } from '../hooks/useHoldPress';
 import { Image } from 'expo-image';
-import { LazyPhoto } from './LazyPhotos';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { COLORS, SIZES } from '../constants';
 import { dayCount, daysUntil } from '../utils/tripDates';
-import { fallbackGradientFor } from './PlaceTile';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { formatMoney } from '../utils/money';
+import { ticketColours } from '../utils/ticketColours';
+
+// The stub's text: the ticket's own ink, green while you're on the trip,
+// grey once it's over.
+const LIVE_INK = '#2E7D4F';
+const DONE_INK = '#5E6B77';
 
 export const PASS_HEIGHT = 162;
+// The card's thickness: its face sits this much above a darker edge, so
+// each pass reads as a real piece of card, not a flat sticker.
+const EDGE = 4;
+
+/** A colour a step darker towards its ink ("#F8C49C" + "#7A3410" → the edge). */
+function mix(a, b, t) {
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [p(a), p(b)];
+  return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
 const STUB_WIDTH = 104;
+// The stub is a rounded panel inset from the pass's edges, like the trip
+// page's ticket (so the one becomes the other without a change).
+const STUB_INSET = 8;
 // White between the tear line and the photo stub: just wider than the
 // notch's reach, so the cut-out never takes a bite of the photo.
 const STUB_GAP = 11;
@@ -136,7 +152,7 @@ export function tripAttention(trip) {
 
 /**
  * What the stub says: a small label, a large value, a line under it, an
- * optional progress (0..1) while the trip is on, and the stub's tint.
+ * optional progress (0..1) while the trip is on, and whether it's live or done.
  */
 function stubInfo(trip) {
   const status = (trip.status || '').toLowerCase();
@@ -146,16 +162,16 @@ function stubInfo(trip) {
 
   if (status === 'completed' || (left !== null && left < 0)) {
     const d = new Date(trip.endDate || trip.startDate || trip.createdAt || Date.now());
-    return { label: 'LANDED', value: MONTHS[d.getUTCMonth()].toUpperCase(), sub: String(d.getUTCFullYear()), tint: 'rgba(38, 46, 54, 0.72)', a11y: 'Completed' };
+    return { label: 'LANDED', value: MONTHS[d.getUTCMonth()].toUpperCase(), sub: String(d.getUTCFullYear()), done: true, a11y: 'Completed' };
   }
   if (until === null) {
-    return { label: 'DATES', value: 'TBD', sub: 'not set', tint: 'rgba(43, 63, 81, 0.7)', a11y: 'No dates yet' };
+    return { label: 'DATES', value: 'TBD', sub: 'not set', a11y: 'No dates yet' };
   }
   if (until > 0) {
-    return { label: 'DEPARTS IN', value: String(until), sub: until === 1 ? 'DAY' : 'DAYS', tint: 'rgba(28, 40, 51, 0.62)', a11y: until === 1 ? 'Starts tomorrow' : `Starts in ${until} days` };
+    return { label: 'DEPARTS IN', value: String(until), sub: until === 1 ? 'DAY' : 'DAYS', a11y: until === 1 ? 'Starts tomorrow' : `Starts in ${until} days` };
   }
   if (until === 0) {
-    return { label: 'DEPARTS', value: 'TODAY', sub: 'bon voyage', small: true, tint: 'rgba(28, 40, 51, 0.62)', a11y: 'Starts today' };
+    return { label: 'DEPARTS', value: 'TODAY', sub: 'bon voyage', small: true, a11y: 'Starts today' };
   }
   const dayNo = 1 - until;
   return {
@@ -163,7 +179,7 @@ function stubInfo(trip) {
     value: String(dayNo),
     sub: total ? `OF ${total}` : '',
     progress: total ? Math.min(1, dayNo / total) : null,
-    tint: 'rgba(28, 40, 51, 0.62)',
+    live: true,
     a11y: total ? `Day ${dayNo} of ${total}` : `Day ${dayNo}`,
   };
 }
@@ -175,7 +191,7 @@ function stubInfo(trip) {
  * A tag says whether it's your trip or one you joined (and who hosts it).
  *
  * @param {object}  trip       a trip from GET /api/Trips
- * @param {string|null} imageUri
+ * @param {string|null} imageUri   no longer shown (the stub has no photo)
  * @param {boolean} isOwner
  * @param {string|null} [hostName]   shown on joined trips
  * @param {boolean} [showYear]       add the year to the dates
@@ -196,18 +212,21 @@ export default function TripBoardingPass({
   onAccessibilityAction,
   flatBottom = false,
 }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => { setFailed(false); }, [imageUri]);
   // Presses in while held, with a tick when the menu opens.
   const hold = useHoldPress();
   // The pass's width, for its notched white background.
-  const [passW, setPassW] = useState(0);
+  // Starts as the usual width (the screen less the list's side padding), so
+  // the notches are cut from the first frame; corrected if it's different.
+  const [passW, setPassW] = useState(() => Math.round(Dimensions.get('window').width - SIZES.spacing_base * 2));
 
   const place = placeName(trip) || trip.name;
   const code = placeCode(place);
   const days = dayCount(trip.startDate, trip.endDate);
   const stub = stubInfo(trip);
-  const showImage = !!imageUri && !failed;
+  // The place's ticket colour (the same on Create and the trip page).
+  const { front } = ticketColours(place);
+  const ink = front.ink;
+  const stubInk = stub.done ? DONE_INK : stub.live ? LIVE_INK : ink;
 
   const members = Array.isArray(trip.members) ? trip.members.slice(0, MAX_AVATARS) : [];
   const memberCount = typeof trip.memberCount === 'number' ? trip.memberCount : members.length;
@@ -233,7 +252,8 @@ export default function TripBoardingPass({
           under the edge (the outer view's is the soft, far one). */}
       <View style={[styles.contactShadow, flatBottom && styles.flatBottom]}>
       <TouchableOpacity
-        style={[styles.pass, flatBottom && styles.flatBottom]}
+        // The content sits on the face, not on the edge below it.
+        style={[styles.pass, !flatBottom && styles.onFace, flatBottom && styles.flatBottom]}
         activeOpacity={0.92}
         disabled={!onPress && !onLongPress}
         onPress={onPress}
@@ -255,37 +275,54 @@ export default function TripBoardingPass({
             white for the first frame, until its width is known. */}
         {passW ? (
           <Svg width={passW} height={PASS_HEIGHT} style={styles.fill} pointerEvents="none">
-            <Path
-              d={ticketPath(passW, PASS_HEIGHT, {
-                radius: RADIUS,
-                flatBottom,
-                notches: PASS_TIP_SHAPE.notches.filter((n) => !flatBottom || n.side === 'top'),
-              })}
-              fill={COLORS.white}
-            />
+            <Defs>
+              {/* Light falling on the top of the card, fading out by the middle. */}
+              <SvgGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.42" />
+                <Stop offset="0.45" stopColor="#FFFFFF" stopOpacity="0" />
+              </SvgGradient>
+            </Defs>
+            {/* The edge (the card's thickness), peeking out under the face. */}
+            {!flatBottom && (
+              <Path d={ticketPath(passW, PASS_HEIGHT, { radius: RADIUS, notches: PASS_TIP_SHAPE.notches })} fill={mix(front.bg, ink, 0.28)} />
+            )}
+            {[front.bg, 'url(#sheen)'].map((fill) => (
+              <Path
+                key={fill}
+                d={ticketPath(passW, flatBottom ? PASS_HEIGHT : PASS_HEIGHT - EDGE, {
+                  radius: RADIUS,
+                  flatBottom,
+                  notches: PASS_TIP_SHAPE.notches.filter((n) => !flatBottom || n.side === 'top'),
+                })}
+                fill={fill}
+              />
+            ))}
           </Svg>
         ) : (
-          <View style={[styles.fill, styles.plainWhite]} pointerEvents="none" />
+          <View style={[styles.fill, styles.plainWhite, { backgroundColor: front.bg }]} pointerEvents="none" />
         )}
         {/* Main part */}
         <View style={styles.main}>
           <View style={styles.codeRow}>
-            <Text style={styles.code} numberOfLines={1}>{code}</Text>
+            <Text style={[styles.code, { color: ink }]} numberOfLines={1}>{code}</Text>
             <View style={styles.route}>
               <View style={styles.routeLine}>
-                {Array.from({ length: 6 }).map((_, i) => <View key={i} style={styles.routeDot} />)}
+                {Array.from({ length: 6 }).map((_, i) => <View key={i} style={[styles.routeDot, { backgroundColor: ink }]} />)}
               </View>
-              <Ionicons name="airplane" size={14} color={COLORS.accent} />
+              <Ionicons name="airplane" size={14} color={ink} />
             </View>
             {!isOwner && (
-              <View style={styles.tag}>
-                <Ionicons name="people" size={10} color={COLORS.accentDeep} />
-                <Text style={styles.tagText}>JOINED</Text>
+              <View style={[styles.tag, { borderColor: ink }]}>
+                <Ionicons name="people" size={10} color={ink} />
+                <Text style={[styles.tagText, { color: ink }]}>JOINED</Text>
               </View>
             )}
           </View>
 
-          <Text style={styles.name} numberOfLines={1}>{trip.name}</Text>
+          {/* The trip's name on a black label, stuck on at an angle. */}
+          <View style={styles.nameTag}>
+            <Text style={styles.name} numberOfLines={1}>{trip.name}</Text>
+          </View>
           {!!subline && <Text style={styles.subline} numberOfLines={1}>{subline}</Text>}
           {attention.length > 0 && (
             <View style={styles.attention}>
@@ -300,21 +337,21 @@ export default function TripBoardingPass({
 
           <View style={styles.fields}>
             <View style={styles.field}>
-              <Text style={styles.fieldLabel}>DATES</Text>
+              <Text style={[styles.fieldLabel, { color: ink }]}>DATES</Text>
               <Text style={styles.fieldValue} numberOfLines={1}>{shortRange(trip, showYear)}</Text>
             </View>
             <View style={styles.fieldShort}>
-              <Text style={styles.fieldLabel}>DAYS</Text>
+              <Text style={[styles.fieldLabel, { color: ink }]}>DAYS</Text>
               <Text style={styles.fieldValue}>{days || '–'}</Text>
             </View>
             <View style={styles.fieldShort}>
-              <Text style={styles.fieldLabel}>CREW</Text>
+              <Text style={[styles.fieldLabel, { color: ink }]}>CREW</Text>
               {members.length > 0 ? (
                 <View style={styles.avatars}>
                   {members.map((m, i) => (
                     <View
                       key={m.userId || i}
-                      style={[styles.avatar, { backgroundColor: avatarColorFor(m.name), marginLeft: i ? -7 : 0, zIndex: MAX_AVATARS - i }]}
+                      style={[styles.avatar, { backgroundColor: avatarColorFor(m.name), borderColor: front.bg, marginLeft: i ? -7 : 0, zIndex: MAX_AVATARS - i }]}
                     >
                       {m.photoUrl ? (
                         <Image source={{ uri: m.photoUrl }} style={styles.avatarImg} contentFit="cover" />
@@ -334,26 +371,20 @@ export default function TripBoardingPass({
 
         {/* Tear line: dots between two notches cut into the edges. */}
         <View style={styles.tear} pointerEvents="none">
-          {Array.from({ length: 9 }).map((_, i) => <View key={i} style={styles.tearDot} />)}
+          {Array.from({ length: 9 }).map((_, i) => <View key={i} style={[styles.tearDot, { backgroundColor: ink }]} />)}
         </View>
 
-        {/* Stub: the destination photo with the countdown on top. */}
+        {/* Stub: the same paper past the tear line (a light tint), with the
+            countdown printed on it in the ticket's ink. */}
         <View style={styles.stub}>
-          {showImage ? (
-            <LazyPhoto
-              uri={imageUri}
-              style={styles.fill}
-              onError={() => setFailed(true)}
-            />
-          ) : (
-            <LinearGradient colors={fallbackGradientFor(place)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fill} />
-          )}
-          <View style={[styles.fill, { backgroundColor: stub.tint }]} />
-          <Text style={styles.stubLabel} numberOfLines={1}>{stub.label}</Text>
-          <Text style={[styles.stubValue, stub.small && styles.stubValueSmall]} numberOfLines={1} adjustsFontSizeToFit>
+          <View style={styles.stubTop}>
+            {stub.live && <View style={styles.liveDot} />}
+            <Text style={[styles.stubLabel, { color: stubInk }]} numberOfLines={1}>{stub.label}</Text>
+          </View>
+          <Text style={[styles.stubValue, { color: stubInk }, stub.small && styles.stubValueSmall]} numberOfLines={1} adjustsFontSizeToFit>
             {stub.value}
           </Text>
-          {!!stub.sub && <Text style={styles.stubSub} numberOfLines={1}>{stub.sub}</Text>}
+          {!!stub.sub && <Text style={[styles.stubSub, { color: stubInk }]} numberOfLines={1}>{stub.sub}</Text>}
           {stub.progress != null && (
             <View style={styles.progressTrack}>
               <View style={[styles.progressFill, { width: `${Math.max(8, stub.progress * 100)}%` }]} />
@@ -378,12 +409,12 @@ const styles = StyleSheet.create({
     ...Platform.select({
       ios: {
         shadowColor: '#1C2833',
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.13,
-        shadowRadius: 16,
+        shadowOffset: { width: 0, height: 14 },
+        shadowOpacity: 0.2,
+        shadowRadius: 18,
       },
       default: {
-        boxShadow: '0px 1px 2px rgba(28, 40, 51, 0.12), 0px 4px 8px rgba(28, 40, 51, 0.07), 0px 12px 22px rgba(28, 40, 51, 0.12)',
+        boxShadow: '0px 2px 3px rgba(28, 40, 51, 0.16), 0px 6px 10px rgba(28, 40, 51, 0.1), 0px 16px 26px rgba(28, 40, 51, 0.18)',
       },
     }),
   },
@@ -392,9 +423,9 @@ const styles = StyleSheet.create({
     ...Platform.select({
       ios: {
         shadowColor: '#1C2833',
-        shadowOffset: { width: 0, height: 1.5 },
-        shadowOpacity: 0.14,
-        shadowRadius: 2.5,
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.2,
+        shadowRadius: 3,
       },
       default: {},
     }),
@@ -417,6 +448,9 @@ const styles = StyleSheet.create({
   plainWhite: {
     backgroundColor: COLORS.white,
   },
+  onFace: {
+    paddingBottom: EDGE,
+  },
   fill: {
     position: 'absolute',
     top: 0,
@@ -437,10 +471,9 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_sm,
   },
   code: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.primary,
+    fontSize: 24,
+    lineHeight: 30,
+    fontFamily: 'DMMono_500Medium',
     letterSpacing: 2,
     includeFontPadding: false,
   },
@@ -460,23 +493,23 @@ const styles = StyleSheet.create({
     width: 3,
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: COLORS.border,
+    opacity: 0.4,
   },
   tag: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 5,
+    borderWidth: 1.2,
+    transform: [{ rotate: '-3deg' }],
   },
   tagText: {
     fontSize: 9,
     lineHeight: 14,
-    fontFamily: 'Poppins_700Bold',
-    letterSpacing: 0.8,
-    color: COLORS.accentDeep,
+    fontFamily: 'DMMono_500Medium',
+    letterSpacing: 1,
     includeFontPadding: false,
   },
   attention: {
@@ -498,18 +531,29 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     flexShrink: 1,
   },
+  nameTag: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    marginTop: 2,
+    marginBottom: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 1,
+    borderRadius: 5,
+    backgroundColor: '#14171A',
+    transform: [{ rotate: '-2deg' }],
+  },
   name: {
     fontSize: SIZES.base - 1,
-    lineHeight: 20,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
+    lineHeight: 21,
+    fontFamily: 'Poppins_700Bold',
+    color: COLORS.white,
     includeFontPadding: false,
   },
   subline: {
-    fontSize: SIZES.sm,
-    lineHeight: 16,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textMuted,
+    fontSize: SIZES.xs,
+    lineHeight: 15,
+    fontFamily: 'DMMono_400Regular',
+    color: 'rgba(20,23,26,0.6)',
     includeFontPadding: false,
   },
   fields: {
@@ -522,16 +566,15 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 9,
     lineHeight: 12,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textLight,
-    letterSpacing: 1,
+    fontFamily: 'DMMono_500Medium',
+    letterSpacing: 1.5,
     includeFontPadding: false,
   },
   fieldValue: {
     fontSize: SIZES.md - 1,
     lineHeight: AVATAR,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.primary,
+    fontFamily: 'DMMono_500Medium',
+    color: COLORS.textPrimary,
     includeFontPadding: false,
   },
   avatars: {
@@ -544,7 +587,6 @@ const styles = StyleSheet.create({
     height: AVATAR,
     borderRadius: AVATAR / 2,
     borderWidth: 1.5,
-    borderColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -559,8 +601,8 @@ const styles = StyleSheet.create({
   extra: {
     marginLeft: 4,
     fontSize: SIZES.xs,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textMuted,
+    fontFamily: 'DMMono_500Medium',
+    color: 'rgba(20,23,26,0.6)',
     includeFontPadding: false,
   },
   tear: {
@@ -573,28 +615,40 @@ const styles = StyleSheet.create({
     width: 2,
     height: 5,
     borderRadius: 1,
-    backgroundColor: COLORS.border,
+    opacity: 0.4,
   },
   stub: {
-    width: STUB_WIDTH,
+    width: STUB_WIDTH - STUB_INSET,
+    marginLeft: STUB_GAP,
+    marginVertical: STUB_INSET,
+    marginRight: STUB_INSET,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.4)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: SIZES.spacing_sm,
-    marginLeft: STUB_GAP,
-    overflow: 'hidden',
+  },
+  stubTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: LIVE_INK,
   },
   stubLabel: {
     fontSize: 9,
-    fontFamily: 'Poppins_600SemiBold',
+    fontFamily: 'DMMono_500Medium',
     letterSpacing: 1,
-    color: 'rgba(255,255,255,0.85)',
     includeFontPadding: false,
   },
   stubValue: {
     fontSize: 38,
     lineHeight: 44,
     fontFamily: 'Poppins_700Bold',
-    color: COLORS.white,
     includeFontPadding: false,
   },
   stubValueSmall: {
@@ -603,23 +657,22 @@ const styles = StyleSheet.create({
   },
   stubSub: {
     fontSize: SIZES.xs,
-    fontFamily: 'Poppins_600SemiBold',
+    fontFamily: 'DMMono_500Medium',
     letterSpacing: 1,
-    color: 'rgba(255,255,255,0.85)',
     includeFontPadding: false,
   },
   progressTrack: {
-    marginTop: 6,
+    marginTop: 8,
     width: 56,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.3)',
+    backgroundColor: 'rgba(46,125,79,0.2)',
     overflow: 'hidden',
   },
   progressFill: {
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#7FD8A6',
+    backgroundColor: LIVE_INK,
   },
   // Semicircle cut-outs where the stub tears off (page colour, so they read as holes).
 });

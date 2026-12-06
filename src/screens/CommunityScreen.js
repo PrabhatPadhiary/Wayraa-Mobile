@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
+import { ScreenBoundary } from '../components/StoryTransition';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import useAuth from '../hooks/useAuth';
 import StoryUploadCard from '../components/StoryUploadCard';
@@ -36,6 +37,7 @@ import { listStoryDrafts, subscribeStoryDrafts } from '../services/storyDraft';
 import { openCommunityGuidelines } from '../utils/legal';
 import useRollingHints from '../hooks/useRollingHints';
 import * as Haptics from 'expo-haptics';
+import { showSignIn } from '../components/SignInHost';
 
 const SEARCH_LABEL = 'Search places, stories, travellers';
 // Example searches when the feed hasn't loaded (or has few places yet).
@@ -161,7 +163,7 @@ export default function CommunityScreen({ navigation }) {
     const cancel = { text: 'Cancel', style: 'cancel' };
     if (!isAuthenticated) {
       showAlert('Community', undefined, [
-        { text: 'Sign in for your stories and likes', icon: 'log-in-outline', onPress: () => navigation.navigate('Welcome') },
+        { text: 'Sign in for your stories and likes', icon: 'log-in-outline', onPress: () => showSignIn({ afterClose: true }) },
         guidelines,
         cancel,
       ], { sheet: true });
@@ -180,10 +182,12 @@ export default function CommunityScreen({ navigation }) {
   // Open the story composer (signed-in only).
   const startStory = () => {
     if (!isAuthenticated) {
-      showAlert('Sign in to share', 'Create an account or sign in to post your trip stories.', [
-        { text: 'Not now', style: 'cancel' },
-        { text: 'Sign in', onPress: () => navigation.navigate('Welcome') },
-      ]);
+      // Sign in on a sheet right here, then on to writing the story.
+      showSignIn({
+        title: 'Sign in to share',
+        subtitle: 'Create a free account or sign in to post your trip stories.',
+        onSignedIn: () => navigation.navigate('WriteJournal'),
+      });
       return;
     }
     navigation.navigate('WriteJournal');
@@ -237,12 +241,14 @@ export default function CommunityScreen({ navigation }) {
   const shown = matching;
 
   // Likes show at once on every screen (likesStore); the server follows.
-  const askToSignInToLike = () => showAlert('Sign in to like stories', 'Create an account or sign in to like and comment.', [
-    { text: 'Not now', style: 'cancel' },
-    { text: 'Sign in', onPress: () => navigation.navigate('Welcome') },
-  ]);
-  const handleLike = (journal) => toggleLike(journal, { onAuthRequired: askToSignInToLike });
-  const likeOnDoubleTap = (journal) => setLiked(journal, true, { onAuthRequired: askToSignInToLike });
+  // Guest: sign in on a sheet right here, then the like goes through.
+  const askToSignInToLike = (journal) => showSignIn({
+    title: 'Sign in to like stories',
+    subtitle: 'Create a free account or sign in to like and comment.',
+    onSignedIn: () => setLiked(journal, true),
+  });
+  const handleLike = (journal) => toggleLike(journal, { onAuthRequired: () => askToSignInToLike(journal) });
+  const likeOnDoubleTap = (journal) => setLiked(journal, true, { onAuthRequired: () => askToSignInToLike(journal) });
 
   const listHeader = (
     <View>
@@ -309,7 +315,9 @@ export default function CommunityScreen({ navigation }) {
   };
 
   return (
+    // The boundary: a card's photo can grow into the story it opens (StoryTransition).
     // Top padding comes from the floating header (it clears the notch itself).
+    <ScreenBoundary>
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
 
@@ -320,7 +328,7 @@ export default function CommunityScreen({ navigation }) {
         renderItem={({ item }) => (
           <JournalCard
             journal={item}
-            onPress={() => navigation.navigate('JournalDetail', { journalId: item.id, title: item.title })}
+            onPress={(from) => navigation.navigate('JournalDetail', { journalId: item.id, title: item.title, ...from })}
             onToggleLike={() => handleLike(item)}
             onDoubleTapLike={() => likeOnDoubleTap(item)}
             onLongPress={() => setPreviewId(item.id)}
@@ -453,6 +461,7 @@ export default function CommunityScreen({ navigation }) {
         }}
       />
     </SafeAreaView>
+    </ScreenBoundary>
   );
 }
 

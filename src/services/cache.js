@@ -28,7 +28,7 @@ import { parseSavedCopy, withoutGoogleContent } from './savedCopy';
 const STORAGE_PREFIX = 'wayraa_cache:';
 const PERSISTED = new Set(['trips', 'favourites', 'profile']);
 // Per-trip keys ("trip:<id>", "itinerary:<id>", ...) that are saved too.
-const TRIP_PREFIXES = ['trip', 'itinerary', 'expenses', 'balances', 'checklist', 'polls', 'announcements', 'shareLinks'];
+const TRIP_PREFIXES = ['trip', 'itinerary', 'expenses', 'balances', 'checklist', 'polls', 'announcements', 'shareLinks', 'weather'];
 
 const tripIdOf = (key) => {
   const i = key.indexOf(':');
@@ -49,6 +49,8 @@ export const CacheKeys = {
   polls: (tripId) => `polls:${tripId}`,
   announcements: (tripId) => `announcements:${tripId}`,
   shareLinks: (tripId) => `shareLinks:${tripId}`,
+  // Google's limits apply: see weatherService (dropped after 1 h / 24 h).
+  weather: (tripId) => `weather:${tripId}`,
   place: (placeId) => `place:${placeId}`,
   // Memory only. Rounded to about 1 km: a new area is a new list.
   nearby: (kind, lat, lng) => `nearby:${kind}:${lat.toFixed(2)},${lng.toFixed(2)}`,
