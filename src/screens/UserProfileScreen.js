@@ -13,7 +13,7 @@ import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { showAlert } from '../components/AppDialog';
 import { GridSkeleton } from '../components/skeletons';
 import RefreshSpinner from '../components/RefreshSpinner';
-import { getTravellerProfile, peekTravellerProfile, getStoredUser, unblockUser } from '../services';
+import { getTravellerProfile, peekTravellerProfile, getStoredUser, unblockUser, primeJournal } from '../services';
 import { openStoryMenu, confirmBlock, reportProfile } from '../utils/storyActions';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
@@ -307,7 +307,10 @@ export default function UserProfileScreen({ navigation, route }) {
         <View style={styles.gridWrap}>
           <StoryGrid
             stories={shown}
-            onOpen={(item) => navigation.navigate('JournalDetail', { journalId: item.id, title: item.title })}
+            onOpen={(item) => {
+                primeJournal(item); // its top shows at once while the rest loads
+                navigation.navigate('JournalDetail', { journalId: item.id, title: item.title });
+              }}
             onLongPress={storyMenu}
           />
         </View>

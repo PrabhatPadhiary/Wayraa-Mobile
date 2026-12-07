@@ -17,13 +17,13 @@ import { showSignIn } from '../components/SignInHost';
 
 /**
  * Open a story author's (or commenter's) profile. Yourself: your own
- * Profile page (in the Home tab), not a second copy of it.
+ * Profile tab, not a second copy of it.
  */
 export async function openTraveller(navigation, person) {
   if (!person?.id) return;
   const me = await getStoredUser().catch(() => null);
   if (me?.id && me.id === person.id) {
-    navigation.navigate('Explore', { screen: 'Profile', initial: false });
+    navigation.navigate('Profile', { screen: 'ProfileHome' });
     return;
   }
   navigation.navigate('UserProfile', { userId: person.id, name: person.name, photoUrl: person.photoUrl });

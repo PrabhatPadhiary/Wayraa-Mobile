@@ -62,7 +62,7 @@ import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import { formatDateRange, dayCount, daysUntil, formatDay } from '../utils/tripDates';
 import { areaFromAddress, formatCentreDistance, cityCentre } from '../utils/address';
 import { summarizePlan, nightsLabel } from '../utils/planSummary';
-import { tripDays, isoToDay as itinDay, todayDay as itinToday, dayLabel as itinDayLabel, compareByTime, distanceKm } from '../utils/itinerary';
+import { tripDays, ITINERARY_CATEGORY, isoToDay as itinDay, todayDay as itinToday, dayLabel as itinDayLabel, compareByTime, distanceKm } from '../utils/itinerary';
 import { showAlert } from '../components/AppDialog';
 import { registerPassTarget, onPassLanded } from '../components/PassFlipOverlay';
 import { flyTicketHome } from '../components/TicketHomeOverlay';
@@ -72,7 +72,6 @@ import InviteQrSheet from '../components/InviteQrSheet';
 import FloatingAddButton from '../components/FloatingAddButton';
 import StaySheet from '../components/StaySheet';
 import { shareInvite } from '../components/TravellersSheet';
-import TripGetStarted from '../components/TripGetStarted';
 import { onTripPicksSaving } from '../hooks/useTripPicks';
 import { ripTicket, RIP_FALL_AT } from '../components/TicketRipOverlay';
 import { LoaderOverlay } from '../components/WayraaLoader';
@@ -221,6 +220,9 @@ function formatBudget(amount, currency) {
  * Route params: { tripId, tripName, initialTab? }  initialTab: overview |
  * itinerary | budget | checklist (My Trips' quick buttons open a tab directly).
  */
+// "Trip at a glance": a colour per stay on the nights bar.
+const STAY_COLORS = ['#67C194', '#6089B0', '#E96036', '#AEC3D7', '#2B6A4B'];
+
 export default function TripDetailScreen({ navigation, route }) {
   const { tripId } = route.params || {};
   const insets = useSafeAreaInsets();
@@ -279,7 +281,6 @@ export default function TripDetailScreen({ navigation, route }) {
   const [focusPollId, setFocusPollId] = useState(null);
   // A stay made by hand (an Airbnb) tapped on Overview: it has no place page.
   const [openStay, setOpenStay] = useState(null);
-  const [glanceAll, setGlanceAll] = useState(false);
   const overviewScrollRef = useRef(null);
   const overviewYRef = useRef(0);        // last scroll position on Overview
   const restoreOverviewYRef = useRef(null); // scroll back here once its content is laid out
@@ -1624,9 +1625,18 @@ export default function TripDetailScreen({ navigation, route }) {
                 onPress={canEdit ? openTripDates : undefined}
               />
             </Animated.View>
+            {/* The trip's description, if it has one: its own card, titled. */}
+            {!!trip.description && (
+              <View style={[styles.ticketBottom, styles.descriptionCard]}>
+                <View style={styles.descriptionHead}>
+                  <Ionicons name="document-text-outline" size={15} color={COLORS.primaryLight} />
+                  <Text style={styles.descriptionTitle}>About this trip</Text>
+                </View>
+                <Text style={styles.description}>{trip.description}</Text>
+              </View>
+            )}
             {/* Under the ticket, its own card: who's going and Invite. */}
             <View style={styles.ticketBottom}>
-            {!!trip.description && <Text style={styles.description}>{trip.description}</Text>}
 
             <TouchableOpacity
               ref={inviteTipRef}
@@ -1716,29 +1726,6 @@ export default function TripDetailScreen({ navigation, route }) {
             </TouchableOpacity>
             </View>
           </Animated.View>
-
-          {/* Get started: what makes a new trip a plan (places, dates, crew),
-              ticked off as each is done; gone once all are (or with ✕).
-              Not on trips that are over, nor for viewers. */}
-          {canEdit && !(trip.endDate && new Date(trip.endDate) < new Date()) && (
-            <TripGetStarted
-              tripId={trip.id}
-              steps={[
-                !!addTarget?.googlePlaceId && {
-                  key: 'places', icon: 'bookmark-outline', title: 'Add places you want to see',
-                  done: allPlaces.length > 0, onPress: openAddPlaces,
-                },
-                {
-                  key: 'dates', icon: 'calendar-outline', title: 'Set your dates',
-                  done: !!trip.startDate, onPress: openTripDates,
-                },
-                canInvite && {
-                  key: 'crew', icon: 'person-add-outline', title: 'Invite your crew',
-                  done: members.length > 1, onPress: inviteNow,
-                },
-              ].filter(Boolean)}
-            />
-          )}
 
           {/* Announcements from the owner (flight details, meeting points...).
               Owner: post / edit / delete. Others: shown once there's one. */}
@@ -1851,8 +1838,6 @@ export default function TripDetailScreen({ navigation, route }) {
             const { stays, days: planned } = summarizePlan(planItems, days);
             if (!stays.length && !planned.length && !canEdit) return null;
             const multiStop = sortedDestinations.length > 1;
-            const COLLAPSED = 3;
-            const shownDays = glanceAll ? planned : planned.slice(0, COLLAPSED);
             const openDay = (day) => { setItinStartDay(day); selectTab('itinerary'); };
             return (
               <View style={styles.card}>
@@ -1879,19 +1864,17 @@ export default function TripDetailScreen({ navigation, route }) {
                   </TouchableOpacity>
                 ) : (
                   <>
+                    {/* Where you sleep: one bar across the nights, a piece per stay. */}
                     {stays.length > 0 && (
                       <>
                         <Text style={styles.glanceLabel}>Where you'll stay</Text>
-                        <View style={styles.glanceStays}>
+                        <View style={styles.stayBar} accessible accessibilityLabel={stays.map((st) => `${st.title}, ${nightsLabel(st.fromNight, st.toNight)}`).join('; ')}>
                           {stays.map((st, i) => (
-                            <View
-                              key={`${st.key}-${st.fromNight}`}
-                              style={[styles.glanceStay, i > 0 && styles.glanceStayDivider]}
-                            >
-                              <Ionicons name="bed-outline" size={16} color={COLORS.primaryLight} />
-                              <Text style={styles.glanceStayName} numberOfLines={1}>{st.title}</Text>
-                              <Text style={styles.glanceStayNights} numberOfLines={1}>
-                                {nightsLabel(st.fromNight, st.toNight)}
+                            <View key={`${st.key}-${st.fromNight}`} style={[styles.stayPiece, { flex: st.toNight - st.fromNight + 1 }]}>
+                              <View style={[styles.stayPieceBar, { backgroundColor: STAY_COLORS[i % STAY_COLORS.length] }]} />
+                              <Text style={styles.stayPieceName} numberOfLines={2}>{st.title}</Text>
+                              <Text style={styles.stayPieceNights} numberOfLines={1}>
+                                {st.fromNight === st.toNight ? `N${st.fromNight}` : `N${st.fromNight}–${st.toNight}`}
                               </Text>
                             </View>
                           ))}
@@ -1899,61 +1882,52 @@ export default function TripDetailScreen({ navigation, route }) {
                       </>
                     )}
 
+                    {/* Day by day: a tile a day, swiped sideways. */}
                     {planned.length > 0 && (
                       <>
                         <Text style={[styles.glanceLabel, stays.length > 0 && styles.glanceLabelGap]}>Day by day</Text>
-                        {shownDays.map((d, i) => (
-                          <TouchableOpacity
-                            key={d.day}
-                            style={[styles.glanceDay, i > 0 && styles.glanceDayDivider]}
-                            onPress={() => openDay(d.day)}
-                            activeOpacity={0.7}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Day ${d.index + 1}, ${itinDayLabel(d.day)}: ${d.items.map((it) => it.title).join(', ')}. Open this day`}
-                          >
-                            <View style={styles.glanceDayHead}>
-                              <Text style={styles.glanceDayNum}>Day {d.index + 1}</Text>
-                              <Text style={styles.glanceDayDate} numberOfLines={1}>
-                                {itinDayLabel(d.day)}{multiStop && d.stopName ? ` · ${d.stopName}` : ''}
-                              </Text>
-                            </View>
-                            {/* The day's places as a route: a dot at each, joined by a line. */}
-                            {(() => {
-                              const MAX = 4;
-                              const shown = d.items.slice(0, MAX);
-                              const extra = d.items.length - shown.length;
-                              const rows = extra > 0 ? [...shown, { id: 'more', title: `+${extra} more`, more: true }] : shown;
-                              return rows.map((it, j) => (
-                                <View key={it.id ?? j} style={styles.glanceStop}>
-                                  <View style={styles.glanceRail}>
-                                    <View style={[styles.glanceLine, j === 0 && styles.glanceLineHidden]} />
-                                    <View style={[styles.glanceDot, it.more && styles.glanceDotMore]} />
-                                    <View style={[styles.glanceLine, j === rows.length - 1 && styles.glanceLineHidden]} />
-                                  </View>
-                                  <Text
-                                    style={[styles.glanceStopName, it.more && styles.glanceStopMore]}
-                                    numberOfLines={1}
-                                  >
-                                    {it.title}
-                                  </Text>
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          style={styles.dayTiles}
+                          contentContainerStyle={styles.dayTilesContent}
+                        >
+                          {planned.map((d, i) => {
+                            const MAX = 4;
+                            const icons = d.items.slice(0, MAX);
+                            const extra = d.items.length - icons.length;
+                            // The stop, where it changes (or first), on multi-stop trips.
+                            const showStop = multiStop && d.stopName && (i === 0 || planned[i - 1].stopName !== d.stopName);
+                            return (
+                              <TouchableOpacity
+                                key={d.day}
+                                style={styles.dayTile}
+                                onPress={() => openDay(d.day)}
+                                activeOpacity={0.8}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Day ${d.index + 1}, ${itinDayLabel(d.day)}: ${d.items.map((it) => it.title).join(', ')}. Open this day`}
+                              >
+                                <Text style={styles.dayTileNum}>Day {d.index + 1}</Text>
+                                <Text style={styles.dayTileDate} numberOfLines={1}>{itinDayLabel(d.day)}</Text>
+                                <Text style={styles.dayTileStop} numberOfLines={1}>{showStop ? d.stopName : ' '}</Text>
+                                <View style={styles.dayTileIcons}>
+                                  {icons.map((it, j) => {
+                                    const cat = ITINERARY_CATEGORY[it.category] || ITINERARY_CATEGORY.custom;
+                                    return (
+                                      <View key={it.id ?? j} style={[styles.dayTileIcon, { backgroundColor: cat.tint }]}>
+                                        <Ionicons name={cat.icon} size={12} color={cat.color} />
+                                      </View>
+                                    );
+                                  })}
+                                  {extra > 0 && <Text style={styles.dayTileExtra}>+{extra}</Text>}
                                 </View>
-                              ));
-                            })()}
-                          </TouchableOpacity>
-                        ))}
-
-                        {planned.length > COLLAPSED && (
-                          <TouchableOpacity
-                            style={styles.glanceMore}
-                            onPress={() => setGlanceAll((v) => !v)}
-                            activeOpacity={0.8}
-                            accessibilityRole="button"
-                          >
-                            <Text style={styles.glanceLink}>
-                              {glanceAll ? 'Show less' : `Show all ${planned.length} days`}
-                            </Text>
-                          </TouchableOpacity>
-                        )}
+                                <Text style={styles.dayTileCount}>
+                                  {d.items.length === 1 ? '1 stop' : `${d.items.length} stops`}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
                       </>
                     )}
                   </>
@@ -2518,24 +2492,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: COLORS.backgroundWarm,
   },
-  ticketBottom: {
-    marginTop: SIZES.spacing_md,
-    backgroundColor: COLORS.white,
-    borderRadius: 20,
-    paddingHorizontal: SIZES.spacing_base,
-    paddingTop: SIZES.spacing_md,
-    paddingBottom: SIZES.spacing_md,
-    shadowColor: '#1C2833',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 2,
-  },
   travellersRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SIZES.spacing_md,
-    marginTop: SIZES.spacing_md,
   },
   travellersText: {
     flex: 1,
@@ -2580,6 +2540,19 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
     includeFontPadding: false,
+  },
+  ticketBottom: {
+    marginTop: SIZES.spacing_md,
+    backgroundColor: COLORS.white,
+    borderRadius: 20,
+    paddingHorizontal: SIZES.spacing_base,
+    paddingTop: SIZES.spacing_md,
+    paddingBottom: SIZES.spacing_md,
+    shadowColor: '#1C2833',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 2,
   },
 
   // ── Overview: places ──
@@ -2970,8 +2943,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  descriptionCard: {
+    paddingVertical: SIZES.spacing_md,
+  },
+  descriptionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+  },
+  descriptionTitle: {
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
   description: {
-    marginTop: SIZES.spacing_md,
     fontSize: SIZES.md,
     lineHeight: 21,
     fontFamily: 'Poppins_400Regular',
@@ -3059,111 +3046,96 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   glanceLabelGap: {
-    marginTop: SIZES.spacing_lg,
+    marginTop: SIZES.spacing_base,
   },
-  // Stays: their own soft panel, apart from the day-by-day list.
-  glanceStays: {
+  // Stays: a bar across the nights, a piece per stay, its name under it.
+  stayBar: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  stayPiece: {
+    minWidth: 0,
+  },
+  stayPieceBar: {
+    height: 8,
+    borderRadius: 4,
+    marginBottom: 6,
+  },
+  stayPieceName: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+  },
+  stayPieceNights: {
+    marginTop: 1,
+    fontSize: 10,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+  // Day tiles, swiped sideways, out to the card's edges.
+  dayTiles: {
+    marginHorizontal: -SIZES.spacing_base,
+  },
+  dayTilesContent: {
+    paddingHorizontal: SIZES.spacing_base,
+    gap: SIZES.spacing_sm,
+  },
+  dayTile: {
+    width: 112,
+    padding: SIZES.spacing_md,
     borderRadius: SIZES.radius_md,
     backgroundColor: '#F3F6F9',
-    paddingHorizontal: SIZES.spacing_md,
   },
-  glanceStay: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SIZES.spacing_sm,
-    paddingVertical: SIZES.spacing_md,
+  dayTileNum: {
+    fontSize: 10,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentDeep,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    includeFontPadding: false,
   },
-  glanceStayDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#DDE4EA',
-  },
-  glanceStayName: {
-    flex: 1,
+  dayTileDate: {
+    marginTop: 3,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
-  glanceStayNights: {
-    fontSize: SIZES.sm,
+  dayTileStop: {
+    marginTop: 2,
+    fontSize: 11,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+  dayTileIcons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginTop: SIZES.spacing_sm,
+  },
+  dayTileIcon: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayTileExtra: {
+    marginLeft: 1,
+    fontSize: 10,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+  dayTileCount: {
+    marginTop: SIZES.spacing_sm,
+    fontSize: 11,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     includeFontPadding: false,
-  },
-  // Day by day: "Day 1 / Wed 12 Mar" on the left, the places on the right.
-  glanceDay: {
-    paddingVertical: SIZES.spacing_md,
-  },
-  glanceDayDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: COLORS.border,
-  },
-  glanceDayHead: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: SIZES.spacing_sm,
-    marginBottom: SIZES.spacing_xs,
-  },
-  glanceDayNum: {
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
-  glanceDayDate: {
-    flex: 1,
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textMuted,
-    includeFontPadding: false,
-  },
-  // One place on the day's route: rail (line, dot, line) + name.
-  glanceStop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 28,
-  },
-  glanceRail: {
-    width: 18,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    marginRight: SIZES.spacing_sm,
-  },
-  glanceLine: {
-    flex: 1,
-    width: 2,
-    backgroundColor: '#E1E7EC',
-  },
-  glanceLineHidden: {
-    backgroundColor: 'transparent',
-  },
-  glanceDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: COLORS.accent,
-  },
-  glanceDotMore: {
-    backgroundColor: COLORS.white,
-    borderWidth: 2,
-    borderColor: '#C9D2DA',
-  },
-  glanceStopName: {
-    flex: 1,
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
-  glanceStopMore: {
-    fontSize: SIZES.sm,
-    color: COLORS.textMuted,
-  },
-  glanceMore: {
-    alignItems: 'center',
-    paddingTop: SIZES.spacing_md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: COLORS.border,
   },
   sectionHeaderRow: {
     flexDirection: 'row',

@@ -20,8 +20,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
+import Reanimated, { FadeIn, FadeInDown, Easing as REasing } from 'react-native-reanimated';
 import { SwapIcon, RevealImage } from '../components/Motion';
-import { AnimatedImage, ScreenBoundary, storyPhotoTag, storyPhotoTransition } from '../components/StoryTransition';
 import { COLORS, SIZES } from '../constants';
 import { fallbackGradientFor } from '../components/PlaceTile';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
@@ -29,6 +29,7 @@ import { timeAgo, tripWhen } from '../components/JournalCard';
 import PhotoViewer from '../components/PhotoViewer';
 import {
   getJournal,
+  peekJournal,
   toggleLike,
   setLiked,
   useLikeState,
@@ -59,6 +60,14 @@ import { showSignIn } from '../components/SignInHost';
 const photoHeightFor = (width) => Math.round(Math.min(width * 1.1, 480));
 // The top bar under back and ⋯ (below the status bar).
 const TOP_BAR = 56;
+// What loads late comes in softly, not with a jump: the story text rises
+// into place once the skeleton goes, comments fade in when they arrive.
+// (Both settle at once with Reduce Motion on.)
+// (FadeInDown starts below and rises, despite the name.)
+const STORY_IN = FadeInDown.duration(320)
+  .easing(REasing.out(REasing.cubic))
+  .withInitialValues({ opacity: 0, transform: [{ translateY: 16 }] });
+const COMMENTS_IN = FadeIn.duration(260);
 const PLACE_ICONS = { food: 'coffee', stay: 'home', attraction: 'camera', other: 'map-pin' };
 const PLACE_KINDS = { food: 'Food', stay: 'Stay', attraction: 'Sight', other: 'Place' };
 const MAX_COMMENT = 1000;
@@ -86,28 +95,54 @@ function Avatar({ name, photoUrl, size = 36 }) {
  * thread, starting with "@Name". `focusComments` (opened from a like /
  * comment notification) scrolls down to the comments once loaded.
  */
-// The boundary: the photo tapped on a Community card grows into this
-// page's photo, and back (StoryTransition).
-export default function JournalDetailScreen(props) {
+/** Placeholder lines for the story's text while it loads. */
+function StoryTextLoading() {
   return (
-    <ScreenBoundary>
-      <JournalDetail {...props} />
-    </ScreenBoundary>
+    <View style={styles.ghostText} accessibilityLabel="Loading the story">
+      {[1, 0.92, 0.97, 0.6].map((w, i) => (
+        <View key={i} style={[styles.ghostLine, { width: `${w * 100}%` }]} />
+      ))}
+    </View>
   );
 }
 
-function JournalDetail({ navigation, route }) {
+/** Two placeholder comments while the real ones load (shaped like them). */
+function CommentsLoading() {
+  return (
+    <View accessibilityLabel="Loading comments">
+      {[0.7, 0.45].map((w) => (
+        <View key={w} style={styles.comment}>
+          <View style={styles.ghostAvatar} />
+          <View style={[styles.ghostBubble, { width: `${w * 100}%` }]} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export default function JournalDetailScreen({ navigation, route }) {
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
   // `photo` / `photoIndex`: the card photo it was opened from (Community),
-  // which grows into this page's photo of the same index.
+  // shown at once in its place while the story loads.
   const { journalId, title: routeTitle, focusComments, photo: fromPhoto, photoIndex: fromIndex } = route.params || {};
   const arrivedIndex = fromPhoto ? (fromIndex || 0) : null;
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
 
-  const [journal, setJournal] = useState(null);
-  const [loading, setLoading] = useState(true);
+  // What we already have of it (the Community card's copy, or a story opened
+  // before) draws at once; the whole story replaces it when it arrives.
+  const [journal, setJournal] = useState(() => peekJournal(journalId));
+  const [loading, setLoading] = useState(() => !peekJournal(journalId));
+  // Animate in only what really arrives late: the text if we started on the
+  // skeleton, the comments if we started on the card's copy.
+  const startedOnSkeleton = useRef(!journal).current;
+  const startedPartial = useRef(!!journal?.partial).current;
+  const startedThin = useRef(!!journal?.thin).current;
+  // A list's copy: no comments, "liked by" or captions yet; a thin one (from
+  // a profile or a place) only has the top of the story.
+  const partial = !!journal?.partial;
+  const thin = !!journal?.thin;
   const [error, setError] = useState('');
   const [page, setPage] = useState(arrivedIndex || 0);
   const [myUserId, setMyUserId] = useState(null);
@@ -179,7 +214,7 @@ function JournalDetail({ navigation, route }) {
     }
   }, [journalId]);
   // Back online: reload the story if it couldn't load.
-  useOnReconnect(() => { if (!journal) load(); });
+  useOnReconnect(() => { if (!journal || journal.partial) load(); });
 
   useEffect(() => {
     load();
@@ -191,7 +226,7 @@ function JournalDetail({ navigation, route }) {
 
   // Opened from a notification: once it's on screen, go to the comments.
   useEffect(() => {
-    if (!focusComments || !journal || scrolledToComments.current) return;
+    if (!focusComments || !journal || journal.partial || scrolledToComments.current) return;
     scrolledToComments.current = true;
     const t = setTimeout(() => {
       try {
@@ -476,13 +511,11 @@ function JournalDetail({ navigation, route }) {
         <JournalDetailSkeleton
           // Opened from a card: its photo, already where the story's will be.
           cover={fromPhoto ? (
-            <AnimatedImage
+            <Image
               source={{ uri: fromPhoto }}
               style={{ width, height: photoHeightFor(width) }}
               contentFit="cover"
               cachePolicy="memory-disk"
-              sharedTransitionTag={storyPhotoTag(journalId)}
-              sharedTransitionStyle={storyPhotoTransition}
             />
           ) : null}
         />
@@ -497,7 +530,8 @@ function JournalDetail({ navigation, route }) {
     );
   }
 
-  if (error || !journal) {
+  // A failed load over the card's copy keeps the story up (comments say so).
+  if (!journal || (error && !partial)) {
     return (
       <View style={[styles.container, styles.center]}>
         <StatusBar barStyle="dark-content" />
@@ -714,18 +748,15 @@ function JournalDetail({ navigation, route }) {
                     accessibilityLabel={p.caption || `Photo ${i + 1} from ${journal.destination}`}
                   >
                     {i === arrivedIndex ? (
-                      // The photo that flew in from the card: shown at once
-                      // (the card's copy) until the sharper one loads.
-                      <AnimatedImage
+                      // The card's photo: shown at once (the card's copy)
+                      // until the sharper one loads.
+                      <Image
                         source={{ uri: cloudinarySized(p.url, IMAGE_WIDTH.PHOTO) }}
                         placeholder={{ uri: fromPhoto }}
                         placeholderContentFit="cover"
                         style={{ width, height: photoHeight }}
                         contentFit="cover"
                         transition={200}
-                        // On it still: it flies back to the card on the way out.
-                        sharedTransitionTag={page === arrivedIndex ? storyPhotoTag(journalId) : undefined}
-                        sharedTransitionStyle={storyPhotoTransition}
                       />
                     ) : (
                       <RevealImage
@@ -758,7 +789,7 @@ function JournalDetail({ navigation, route }) {
           </View>
 
           {/* Story */}
-          <View style={styles.sheet}>
+          <Reanimated.View style={styles.sheet} entering={startedOnSkeleton ? STORY_IN : undefined}>
             <View style={styles.destPill}>
               <Ionicons name="location" size={13} color={COLORS.accent} />
               {/* Every destination, in order (wraps to a second line if long). */}
@@ -788,6 +819,17 @@ function JournalDetail({ navigation, route }) {
               {!!journal.author?.id && <Feather name="chevron-right" size={18} color={COLORS.textMuted} />}
             </TouchableOpacity>
 
+            {thin ? (
+              error ? (
+                <TouchableOpacity onPress={load} accessibilityRole="button" activeOpacity={0.7}>
+                  <Text style={styles.noComments}>
+                    {error === 'offline' ? 'You\'re offline. ' : 'Couldn\'t load the story. '}
+                    <Text style={styles.retryInline}>Try again</Text>
+                  </Text>
+                </TouchableOpacity>
+              ) : <StoryTextLoading />
+            ) : (
+            <Reanimated.View entering={startedThin ? STORY_IN : undefined}>
             {facts.length > 0 && (
               <View style={styles.facts}>
                 {facts.map((f) => (
@@ -954,11 +996,25 @@ function JournalDetail({ navigation, route }) {
                 </TouchableOpacity>
               )}
             </View>
+            </Reanimated.View>
+            )}
 
             {/* Comments, each with its replies underneath (one level). */}
             <View ref={commentsRef} collapsable={false}>
               <Text style={styles.sectionTitle}>Comments</Text>
             </View>
+            {partial ? (
+              // Thin: the story's own "Try again" above covers this too.
+              error ? (thin ? null : (
+                <TouchableOpacity onPress={load} accessibilityRole="button" activeOpacity={0.7}>
+                  <Text style={styles.noComments}>
+                    {error === 'offline' ? 'You\'re offline. ' : 'Couldn\'t load the comments. '}
+                    <Text style={styles.retryInline}>Try again</Text>
+                  </Text>
+                </TouchableOpacity>
+              )) : <CommentsLoading />
+            ) : (
+            <Reanimated.View entering={startedPartial ? COMMENTS_IN : undefined}>
             {topLevel.length === 0 && (
               <Text style={styles.noComments}>No comments yet. Be the first to say something.</Text>
             )}
@@ -989,6 +1045,8 @@ function JournalDetail({ navigation, route }) {
                 </View>
               );
             })}
+            </Reanimated.View>
+            )}
 
             {editing && (
               <View style={styles.replyingBar}>
@@ -1036,7 +1094,7 @@ function JournalDetail({ navigation, route }) {
                   : <SwapIcon family={Feather} name={editing ? 'check' : 'send'} size={16} color={COLORS.white} />}
               </TouchableOpacity>
             </View>
-          </View>
+          </Reanimated.View>
         </ScrollView>
       </KeyboardAvoidingView>
       {/* The top bar, once past the photo: white, the title in the middle. */}
@@ -1467,6 +1525,31 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     includeFontPadding: false,
+  },
+  retryInline: {
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.primary,
+  },
+  ghostText: {
+    gap: 10,
+    marginTop: SIZES.spacing_md,
+    marginBottom: SIZES.spacing_lg,
+  },
+  ghostLine: {
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: COLORS.backgroundWarm,
+  },
+  ghostAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: COLORS.backgroundWarm,
+  },
+  ghostBubble: {
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: COLORS.backgroundWarm,
   },
   noComments: {
     fontSize: SIZES.md,

@@ -4,7 +4,6 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { SwapIcon } from './Motion';
-import { AnimatedImage, storyPhotoTag, storyPhotoTransition } from './StoryTransition';
 import { COLORS, SIZES } from '../constants';
 import { fallbackGradientFor } from './PlaceTile';
 import PagerDots from './PagerDots';
@@ -109,6 +108,8 @@ const TAP_SLOP = 10;
  * @param {object} journal       a feed item (vibes already an array)
  * @param {(from?: { photo: string, photoIndex: number }) => void} onPress
  *   open the story; `from` is the photo on show (it grows into the story's)
+ * @param {() => void} [onWillOpen]  a photo tap that will likely open the story, before the
+ *   double-tap wait (start loading it)
  * @param {() => void} onToggleLike
  * @param {() => void} [onDoubleTapLike]  like (never unlike) from a double tap
  * @param {() => void} [onLongPress]
@@ -116,7 +117,7 @@ const TAP_SLOP = 10;
  * @param {() => void} [onAuthorPress]  tap the author's photo or name (their profile)
  * @param {string} [badge]        a tag on the photo, e.g. "Hidden"
  */
-export default function JournalCard({ journal, onPress, onToggleLike, onDoubleTapLike, onLongPress, onMore, onAuthorPress, badge }) {
+export default function JournalCard({ journal, onPress, onWillOpen, onToggleLike, onDoubleTapLike, onLongPress, onMore, onAuthorPress, badge }) {
   // Hearts and counts from the shared like state: a like anywhere shows here at once.
   const likes = useLikeState(journal);
   const [width, setWidth] = useState(0);
@@ -178,6 +179,7 @@ export default function JournalCard({ journal, onPress, onToggleLike, onDoubleTa
       return;
     }
     lastTap.current = now;
+    onWillOpen?.(); // a head start while we wait to rule out a double tap
     singleTapTimer.current = setTimeout(() => {
       lastTap.current = 0;
       open();
@@ -232,16 +234,13 @@ export default function JournalCard({ journal, onPress, onToggleLike, onDoubleTa
       accessible={false}
     >
       {failed[item] ? gradient : (
-        <AnimatedImage
+        <Image
           source={{ uri: item }}
           style={styles.fill}
           contentFit="cover"
           cachePolicy="memory-disk"
           transition={200}
           recyclingKey={item}
-          // Only the photo on show flies into the story.
-          sharedTransitionTag={i === index ? storyPhotoTag(journal.id) : undefined}
-          sharedTransitionStyle={storyPhotoTransition}
           onError={() => setFailed((prev) => ({ ...prev, [item]: true }))}
         />
       )}

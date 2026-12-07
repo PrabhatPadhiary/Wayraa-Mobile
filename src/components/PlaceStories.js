@@ -8,7 +8,7 @@ import { COLORS, SIZES } from '../constants';
 import { fallbackGradientFor } from './PlaceTile';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { timeAgo } from './JournalCard';
-import { getJournalsForPlace } from '../services';
+import { getJournalsForPlace, primeJournal } from '../services';
 import { useLikes } from '../services/likesStore';
 import useAuth from '../hooks/useAuth';
 import { showAlert } from './AppDialog';
@@ -120,7 +120,10 @@ export default function PlaceStories({ placeId, placeName, navigation, prefill }
               <TouchableOpacity
                 key={j.id}
                 style={styles.story}
-                onPress={() => navigation.navigate('JournalDetail', { journalId: j.id, title: j.title })}
+                onPress={() => {
+                  primeJournal(j); // its top shows at once while the rest loads
+                  navigation.navigate('JournalDetail', { journalId: j.id, title: j.title });
+                }}
                 activeOpacity={0.9}
                 accessibilityRole="button"
                 accessibilityLabel={`${j.title}, by ${author}`}

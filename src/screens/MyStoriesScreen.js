@@ -4,7 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import { ScreenHeader, JournalCard, EmptyState } from '../components';
-import { getMyJournals, toggleLike, setLiked } from '../services';
+import { getMyJournals, toggleLike, setLiked, primeJournal, prefetchJournal } from '../services';
 import { openStoryMenu } from '../utils/storyActions';
 import { RowListSkeleton } from '../components/skeletons';
 import DraftsRow from '../components/DraftsRow';
@@ -91,7 +91,11 @@ export default function MyStoriesScreen({ navigation }) {
           <JournalCard
             journal={item}
             badge={item.visibility === 'private' ? 'Hidden' : undefined}
-            onPress={() => navigation.navigate('JournalDetail', { journalId: item.id, title: item.title })}
+            onWillOpen={() => prefetchJournal(item.id)}
+            onPress={(from) => {
+              primeJournal(item); // draws at once while the rest loads
+              navigation.navigate('JournalDetail', { journalId: item.id, title: item.title, ...from });
+            }}
             onToggleLike={() => like(item)}
             onDoubleTapLike={() => setLiked(item, true)}
             onMore={() => openStoryMenu({

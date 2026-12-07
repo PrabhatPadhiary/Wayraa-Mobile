@@ -1,19 +1,20 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  Pressable,
   TextInput,
   ScrollView,
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
-import SheetModal from './SheetModal';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SIZES } from '../constants';
+import KeyboardSheet from './KeyboardSheet';
+import { panelStyles } from './ChecklistWhoPanel';
 import useKeyboardHeight from '../hooks/useKeyboardHeight';
 import {
   createPoll,
@@ -24,22 +25,22 @@ import {
 } from '../services/pollsService';
 import { DAY_SLOTS, tripDays, dayToIso, weekdayOf, dateOf } from '../utils/itinerary';
 
-/** Quick starts: the question, and which saved places to offer first. */
-const STARTERS = [
-  { question: 'Where should we eat?', category: 'food', slot: 'evening' },
-  { question: 'What should we do?', category: 'activities' },
-  { question: 'Where should we stay?', category: 'stays' },
+/** Ideas for an empty poll: the question, and which saved places fill the options. */
+const IDEAS = [
+  { question: 'Where should we eat?', category: 'food', slot: 'evening', icon: 'restaurant-outline' },
+  { question: 'What should we do?', category: 'activities', icon: 'walk-outline' },
+  { question: 'Where should we stay?', category: 'stays', icon: 'bed-outline' },
 ];
 
 const PLACE_ICONS = { food: 'restaurant-outline', stays: 'bed-outline', activities: 'walk-outline' };
-const iconFor = (place) => PLACE_ICONS[CATEGORY_OF(place.category)];
-
 const CATEGORY_OF = (c) => {
   const k = (c || '').toLowerCase();
   if (['food', 'restaurant', 'restaurants'].includes(k)) return 'food';
   if (['stay', 'stays', 'hotel', 'hotels'].includes(k)) return 'stays';
   return 'activities';
 };
+const iconFor = (place) => PLACE_ICONS[CATEGORY_OF(place.category)];
+const CATEGORY_WORDS = { food: 'food', stays: 'stay', activities: 'activity' };
 
 /** Closing time choices. Each returns an ISO time, or null for "when someone ends it". */
 function closeChoices(now = new Date()) {
@@ -47,7 +48,7 @@ function closeChoices(now = new Date()) {
   const tonight = new Date(now);
   tonight.setHours(22, 0, 0, 0);
   const choices = [
-    { key: 'none', label: 'When it\'s ended', at: () => null },
+    { key: 'none', label: 'When it\'s ended', sub: 'Stays open until you end it', at: () => null },
     { key: '1h', label: 'In 1 hour', at: () => inHours(1).toISOString() },
     { key: '3h', label: 'In 3 hours', at: () => inHours(3).toISOString() },
   ];
@@ -61,10 +62,23 @@ function closeChoices(now = new Date()) {
 let rowId = 0;
 const textRow = (text = '') => ({ key: `r${(rowId += 1)}`, text });
 const placeRow = (p) => ({ key: `p${p.id}`, text: p.placeName, place: p });
+/** At least two rows, empty ones made up. */
+const padRows = (rows) => (rows.length >= POLL_MIN_OPTIONS
+  ? rows
+  : [...rows, ...Array.from({ length: POLL_MIN_OPTIONS - rows.length }, () => textRow())]);
 
 /**
- * Bottom sheet to start a poll. `draft`: null (closed) or { day?, slot? }
- * (from an itinerary slot, those come pre-picked).
+ * "New poll": a sheet on the keyboard (like New item and Add expense), the
+ * keyboard only once a box is tapped.
+ *
+ *  - Header: the title and "Start", always in view.
+ *  - The question, with ideas while it's empty: one tap asks it and fills
+ *    the options from the trip's saved places of that kind.
+ *  - Options: typed, or picked from saved places (their own panel).
+ *  - "Day and closing time": its own panel; the row shows what's set.
+ *
+ * `draft`: null (closed) or { day?, slot? } (from an itinerary slot, those
+ * come pre-picked).
  *
  * @param {object} trip
  * @param {object[]} sortedDests
@@ -74,68 +88,91 @@ export default function PollComposer({ trip, sortedDests = [], draft, onClose, o
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const { height: screenH } = useWindowDimensions();
+  const [view, setView] = useState('main'); // main | places | more
   const [question, setQuestion] = useState('');
-  const [rows, setRows] = useState([textRow(), textRow()]);
+  const [rows, setRows] = useState(() => padRows([]));
   const [day, setDay] = useState(null);
   const [slot, setSlot] = useState(null);
   const [closeKey, setCloseKey] = useState('none');
   const [focusCategory, setFocusCategory] = useState(null);
+  // The box being typed in ('question' or a row's key): only it is outlined.
+  const [focused, setFocused] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const inputs = useRef({});
+  const lastFocused = useRef('question');
 
   const days = useMemo(() => tripDays(trip, sortedDests), [trip, sortedDests]);
   const choices = useMemo(() => closeChoices(), [draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!draft) return;
+    setView('main');
     setQuestion('');
-    setRows([textRow(), textRow()]);
+    setRows(padRows([]));
     setDay(draft.day ?? null);
     setSlot(draft.slot ?? null);
     setCloseKey('none');
     setFocusCategory(null);
+    setFocused(null);
     setSaving(false);
     setError('');
+    lastFocused.current = 'question';
   }, [draft]);
 
-  // Saved places not in the poll yet; the starter's category first.
-  const places = useMemo(() => {
-    const used = new Set(rows.filter((r) => r.place).map((r) => r.place.id));
-    const all = sortedDests.flatMap((d) => (d.places || []).map((p) => ({ ...p, destName: d.name })))
-      .filter((p) => !used.has(p.id));
+  // Every saved place on the trip; the idea's kind first.
+  const allPlaces = useMemo(() => {
+    const all = sortedDests.flatMap((d) => (d.places || []).map((p) => ({ ...p, destName: d.name })));
     if (!focusCategory) return all;
     return [
       ...all.filter((p) => CATEGORY_OF(p.category) === focusCategory),
       ...all.filter((p) => CATEGORY_OF(p.category) !== focusCategory),
     ];
-  }, [sortedDests, rows, focusCategory]);
+  }, [sortedDests, focusCategory]);
+  const countOf = (category) => allPlaces.filter((p) => CATEGORY_OF(p.category) === category).length;
 
   const filled = rows.filter((r) => r.place || r.text.trim());
-  const full = rows.length >= POLL_MAX_OPTIONS && rows.every((r) => r.place || r.text.trim());
   const canSave = !!question.trim() && question.length <= POLL_QUESTION_MAX
     && filled.length >= POLL_MIN_OPTIONS && !saving;
+  const showIdeas = !question.trim() && filled.length === 0;
 
   const setRowText = (key, text) => {
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, text } : r)));
     setError('');
   };
-  const removeRow = (key) => setRows((prev) => {
-    const next = prev.filter((r) => r.key !== key);
-    return next.length >= POLL_MIN_OPTIONS ? next : [...next, textRow()];
-  });
+  const removeRow = (key) => setRows((prev) => padRows(prev.filter((r) => r.key !== key)));
   const addRow = () => setRows((prev) => (prev.length < POLL_MAX_OPTIONS ? [...prev, textRow()] : prev));
-  const addPlace = (p) => setRows((prev) => {
-    // Fill the first empty row, else add one.
-    const empty = prev.findIndex((r) => !r.place && !r.text.trim());
-    if (empty >= 0) return prev.map((r, i) => (i === empty ? placeRow(p) : r));
-    return prev.length < POLL_MAX_OPTIONS ? [...prev, placeRow(p)] : prev;
-  });
 
-  const applyStarter = (s) => {
-    setQuestion(s.question);
-    setFocusCategory(s.category);
-    if (s.slot && day != null && !slot) setSlot(s.slot);
+  // An idea: ask it, and fill the options with saved places of that kind.
+  const applyIdea = (idea) => {
+    Haptics.selectionAsync().catch(() => {});
+    setQuestion(idea.question);
+    setFocusCategory(idea.category);
+    if (idea.slot && day != null && !slot) setSlot(idea.slot);
+    const picks = allPlaces.filter((p) => CATEGORY_OF(p.category) === idea.category).slice(0, POLL_MAX_OPTIONS);
+    if (picks.length) setRows(padRows(picks.map(placeRow)));
   };
+
+  // Back from the saved-places panel: typed options stay, picked places follow.
+  const applyPlaces = (ids) => {
+    const byId = new Map(allPlaces.map((p) => [p.id, p]));
+    setRows((prev) => {
+      const typed = prev.filter((r) => !r.place && r.text.trim());
+      const kept = prev.filter((r) => r.place && ids.includes(r.place.id));
+      const keptIds = new Set(kept.map((r) => r.place.id));
+      const added = ids.filter((id) => !keptIds.has(id)).map((id) => byId.get(id)).filter(Boolean).map(placeRow);
+      return padRows([...typed, ...kept, ...added].slice(0, POLL_MAX_OPTIONS));
+    });
+    setView('main');
+  };
+
+  // "Any day · Open until ended", or what's been picked.
+  const moreSummary = [
+    day != null
+      ? `${weekdayOf(day)} ${dateOf(day)}${slot ? `, ${DAY_SLOTS.find((x) => x.key === slot)?.label.toLowerCase() || ''}` : ''}`
+      : days.length ? 'Any day' : null,
+    closeKey === 'none' ? 'Open until ended' : `Closes ${choices.find((c) => c.key === closeKey)?.label.toLowerCase() || ''}`,
+  ].filter(Boolean).join(' · ');
 
   const save = async () => {
     if (!canSave) return;
@@ -151,6 +188,7 @@ export default function PollComposer({ trip, sortedDests = [], draft, onClose, o
         slot: day != null ? slot : null,
         closesAt: choices.find((c) => c.key === closeKey)?.at() ?? null,
       });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       onCreated(poll);
     } catch (e) {
       setError(e?.message || 'Couldn\'t start the poll. Please try again.');
@@ -158,215 +196,398 @@ export default function PollComposer({ trip, sortedDests = [], draft, onClose, o
     }
   };
 
-  return (
-    <SheetModal visible={!!draft} onRequestClose={() => !saving && onClose()} style={styles.backdrop}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => !saving && onClose()} accessibilityLabel="Close" />
-      <View style={[styles.sheet, { maxHeight: screenH * 0.9 - keyboardHeight, marginBottom: keyboardHeight }]}>
-        <View style={styles.grabber} />
-        <ScrollView
-          style={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: SIZES.spacing_base }}
-          showsVerticalScrollIndicator={false}
-        >
-          <Text style={styles.sheetTitle}>New poll</Text>
-          <Text style={styles.sheetHint}>Everyone on the trip gets a notification and can vote.</Text>
+  const focusProps = (key) => ({
+    ref: (el) => { inputs.current[key] = el; },
+    onFocus: () => { setFocused(key); lastFocused.current = key; },
+    onBlur: () => setFocused((f) => (f === key ? null : f)),
+  });
 
-          <TextInput
-            style={styles.questionInput}
-            value={question}
-            onChangeText={(t) => { setQuestion(t); setError(''); }}
-            placeholder="Ask the group…"
-            placeholderTextColor={COLORS.textMuted}
-            maxLength={POLL_QUESTION_MAX}
-            multiline
-            autoFocus
-            editable={!saving}
-            accessibilityLabel="Question"
-          />
-          {!question.trim() && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow} keyboardShouldPersistTaps="handled">
-              {STARTERS.map((s) => (
-                <TouchableOpacity key={s.question} style={styles.starter} onPress={() => applyStarter(s)} activeOpacity={0.8}>
-                  <Text style={styles.starterText}>{s.question}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          )}
+  // The form scrolls inside the room left above the keyboard.
+  const bodyMax = Math.max(200, screenH - insets.top - 130 - Math.max(keyboardHeight, insets.bottom));
+  const placesInPoll = rows.filter((r) => r.place).length;
 
-          <Text style={styles.label}>Options</Text>
-          {rows.map((r, i) => (
-            <View key={r.key} style={styles.optionRow}>
-              {r.place ? (
-                <View style={styles.placeOption}>
-                  <View style={styles.placeIcon}>
-                    <Ionicons name={iconFor(r.place)} size={14} color={COLORS.primaryLight} />
-                  </View>
-                  <Text style={styles.placeName} numberOfLines={1}>{r.place.placeName}</Text>
-                </View>
-              ) : (
-                <TextInput
-                  style={styles.optionInput}
-                  value={r.text}
-                  onChangeText={(t) => setRowText(r.key, t)}
-                  placeholder={`Option ${i + 1}`}
-                  placeholderTextColor={COLORS.textMuted}
-                  maxLength={POLL_OPTION_MAX}
-                  editable={!saving}
-                  returnKeyType="next"
-                  accessibilityLabel={`Option ${i + 1}`}
-                />
-              )}
-              {(rows.length > POLL_MIN_OPTIONS || r.place || r.text) && (
-                <TouchableOpacity
-                  onPress={() => removeRow(r.key)}
-                  hitSlop={8}
-                  style={styles.removeOption}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove option ${i + 1}`}
-                >
-                  <Ionicons name="close" size={16} color={COLORS.textMuted} />
-                </TouchableOpacity>
-              )}
-            </View>
-          ))}
-          {rows.length < POLL_MAX_OPTIONS && (
-            <TouchableOpacity style={styles.addOption} onPress={addRow} activeOpacity={0.7} accessibilityRole="button">
-              <Ionicons name="add" size={16} color={COLORS.primary} />
-              <Text style={styles.addOptionText}>Add option</Text>
-            </TouchableOpacity>
-          )}
-
-          {places.length > 0 && !full && (
-            <>
-              <Text style={styles.subLabel}>From your saved places</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow} keyboardShouldPersistTaps="handled">
-                {/* Icons, not photos: each photo is a paid Google request. */}
-                {places.slice(0, 20).map((p) => (
-                  <TouchableOpacity key={p.id} style={styles.placeChip} onPress={() => addPlace(p)} activeOpacity={0.8} accessibilityLabel={`Add ${p.placeName}`}>
-                    <Ionicons name={iconFor(p)} size={14} color={COLORS.primaryLight} />
-                    <Text style={styles.placeChipText} numberOfLines={1}>{p.placeName}</Text>
-                    <Ionicons name="add" size={14} color={COLORS.accent} />
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </>
-          )}
-
-          {days.length > 0 && (
-            <>
-              <Text style={styles.label}>For a day? <Text style={styles.optional}>Optional</Text></Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                <Chip label="Any time" on={day == null} onPress={() => { setDay(null); setSlot(null); }} />
-                {days.map((d) => (
-                  <Chip
-                    key={d.day}
-                    label={`${weekdayOf(d.day)} ${dateOf(d.day)}`}
-                    sub={`Day ${d.index + 1}`}
-                    on={day === d.day}
-                    onPress={() => setDay(d.day)}
-                  />
-                ))}
-              </ScrollView>
-              {day != null && (
-                <View style={styles.slotRow}>
-                  {DAY_SLOTS.map((s) => (
-                    <Chip
-                      key={s.key}
-                      label={s.label}
-                      icon={s.icon}
-                      on={slot === s.key}
-                      onPress={() => setSlot(slot === s.key ? null : s.key)}
-                    />
-                  ))}
-                </View>
-              )}
-            </>
-          )}
-
-          <Text style={styles.label}>Voting closes</Text>
-          <View style={styles.slotRow}>
-            {choices.map((c) => (
-              <Chip key={c.key} label={c.label} on={closeKey === c.key} onPress={() => setCloseKey(c.key)} />
-            ))}
-          </View>
-
-          {!!error && <Text style={styles.error}>{error}</Text>}
-        </ScrollView>
-
+  const main = (
+    <View>
+      <View style={styles.header}>
+        <Text style={styles.title}>New poll</Text>
         <TouchableOpacity
-          style={[styles.saveButton, !canSave && styles.saveButtonDisabled, { marginBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_base }]}
+          style={[styles.start, !canSave && styles.startOff]}
           onPress={save}
           disabled={!canSave}
-          activeOpacity={0.9}
+          activeOpacity={0.85}
           accessibilityRole="button"
+          accessibilityLabel="Start poll"
+          accessibilityState={{ disabled: !canSave }}
         >
-          {saving ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.saveText}>Start poll</Text>}
+          {saving
+            ? <ActivityIndicator size="small" color={COLORS.white} />
+            : <Text style={[styles.startText, !canSave && styles.startTextOff]}>Start</Text>}
         </TouchableOpacity>
       </View>
-    </SheetModal>
+
+      <ScrollView
+        style={{ maxHeight: bodyMax }}
+        keyboardShouldPersistTaps="always"
+        showsVerticalScrollIndicator={false}
+      >
+        <TextInput
+          {...focusProps('question')}
+          style={[styles.questionInput, focused === 'question' && styles.boxFocused]}
+          value={question}
+          onChangeText={(t) => { setQuestion(t); setError(''); }}
+          placeholder="Ask the group…"
+          placeholderTextColor={COLORS.textMuted}
+          maxLength={POLL_QUESTION_MAX}
+          multiline
+          editable={!saving}
+          accessibilityLabel="Question"
+        />
+
+        {/* Ideas: a short list under the empty question, like suggestions
+            under a search box. Each one asks and fills in the options. */}
+        {showIdeas && (
+          <View style={styles.ideas}>
+            {IDEAS.map((idea, i) => {
+              const n = countOf(idea.category);
+              return (
+                <TouchableOpacity
+                  key={idea.question}
+                  style={[styles.idea, i > 0 && styles.ideaDivider]}
+                  onPress={() => applyIdea(idea)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${idea.question}${n ? `, adds your ${n} saved places` : ''}`}
+                >
+                  <Ionicons name={idea.icon} size={16} color={COLORS.primaryLight} />
+                  <Text style={styles.ideaText} numberOfLines={1}>{idea.question}</Text>
+                  {n > 0 && (
+                    <Text style={styles.ideaSub} numberOfLines={1}>
+                      {`${Math.min(n, POLL_MAX_OPTIONS)} saved ${CATEGORY_WORDS[idea.category]} ${Math.min(n, POLL_MAX_OPTIONS) === 1 ? 'place' : 'places'}`}
+                    </Text>
+                  )}
+                  <Ionicons name="arrow-forward" size={14} color={COLORS.textLight} />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        <Text style={styles.label}>Options</Text>
+        {rows.map((r, i) => (
+          <View key={r.key} style={[styles.optionRow, focused === r.key && styles.boxFocused]}>
+            {r.place ? (
+              <View style={styles.placeOption}>
+                <View style={styles.placeIcon}>
+                  <Ionicons name={iconFor(r.place)} size={14} color={COLORS.primaryLight} />
+                </View>
+                <Text style={styles.placeName} numberOfLines={1}>{r.place.placeName}</Text>
+              </View>
+            ) : (
+              <TextInput
+                {...focusProps(r.key)}
+                style={styles.optionInput}
+                value={r.text}
+                onChangeText={(t) => setRowText(r.key, t)}
+                placeholder={`Option ${i + 1}`}
+                placeholderTextColor={COLORS.textMuted}
+                maxLength={POLL_OPTION_MAX}
+                editable={!saving}
+                returnKeyType="next"
+                blurOnSubmit={false}
+                onSubmitEditing={() => {
+                  const next = rows[i + 1];
+                  if (next && !next.place) inputs.current[next.key]?.focus();
+                }}
+                accessibilityLabel={`Option ${i + 1}`}
+              />
+            )}
+            {(rows.length > POLL_MIN_OPTIONS || r.place || r.text) && (
+              <TouchableOpacity
+                onPress={() => removeRow(r.key)}
+                hitSlop={8}
+                style={styles.removeOption}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove option ${i + 1}`}
+              >
+                <Ionicons name="close" size={16} color={COLORS.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
+        ))}
+
+        {/* Add a typed option, or pick from saved places. */}
+        <View style={styles.addRow}>
+          {rows.length < POLL_MAX_OPTIONS && (
+            <TouchableOpacity style={styles.addButton} onPress={addRow} activeOpacity={0.7} accessibilityRole="button">
+              <Ionicons name="add" size={16} color={COLORS.primary} />
+              <Text style={styles.addText}>Add option</Text>
+            </TouchableOpacity>
+          )}
+          {allPlaces.length > 0 && (
+            <TouchableOpacity style={styles.addButton} onPress={() => setView('places')} activeOpacity={0.7} accessibilityRole="button">
+              <Ionicons name="bookmark-outline" size={15} color={COLORS.primary} />
+              <Text style={styles.addText}>
+                {placesInPoll ? `Saved places (${placesInPoll})` : 'From saved places'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Day and closing time: their own panel, what's set shown here. */}
+        <TouchableOpacity
+          style={styles.moreRow}
+          onPress={() => setView('more')}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={`Day and closing time: ${moreSummary}`}
+        >
+          <Ionicons name="time-outline" size={17} color={COLORS.primaryLight} />
+          <View style={styles.moreText}>
+            <Text style={styles.moreLabel}>{days.length ? 'Day and closing time' : 'Closing time'}</Text>
+            <Text style={styles.moreSummary} numberOfLines={1}>{moreSummary}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+        </TouchableOpacity>
+
+        {!!error && <Text style={styles.error}>{error}</Text>}
+      </ScrollView>
+    </View>
+  );
+
+  return (
+    <KeyboardSheet
+      visible={!!draft}
+      view={view}
+      main={main}
+      panel={view === 'places' ? (
+        <PlacesPanel
+          places={allPlaces}
+          picked={rows.filter((r) => r.place).map((r) => r.place.id)}
+          room={POLL_MAX_OPTIONS - rows.filter((r) => !r.place && r.text.trim()).length}
+          onBack={() => setView('main')}
+          onDone={applyPlaces}
+        />
+      ) : view === 'more' ? (
+        <MorePanel
+          days={days}
+          day={day}
+          slot={slot}
+          closeKey={closeKey}
+          choices={choices}
+          onBack={() => setView('main')}
+          onDone={(v) => { setDay(v.day); setSlot(v.slot); setCloseKey(v.closeKey); setView('main'); }}
+        />
+      ) : null}
+      onClose={() => !saving && onClose()}
+      onBack={() => setView('main')}
+      focusMain={() => inputs.current[lastFocused.current]?.focus()}
+      opensWithKeyboard={false}
+    />
   );
 }
 
-function Chip({ label, sub, icon, on, onPress }) {
+/** Saved places to vote on: tick up to `room` of them. */
+function PlacesPanel({ places, picked, room, onBack, onDone }) {
+  const [ids, setIds] = useState(picked);
+  const full = ids.length >= room;
+  const toggle = (id) => {
+    Haptics.selectionAsync().catch(() => {});
+    setIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length < room ? [...prev, id] : prev));
+  };
+  return (
+    <View style={styles.fill}>
+      <View style={panelStyles.head}>
+        <TouchableOpacity style={panelStyles.back} onPress={onBack} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
+          <Ionicons name="chevron-back" size={20} color={COLORS.primary} />
+        </TouchableOpacity>
+        <View style={panelStyles.headText}>
+          <Text style={panelStyles.title}>Saved places</Text>
+          <Text style={panelStyles.sub}>{full ? `That's the most a poll can have` : `Pick up to ${room}`}</Text>
+        </View>
+      </View>
+      <ScrollView style={styles.fill} keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false}>
+        {places.map((p) => {
+          const on = ids.includes(p.id);
+          const off = !on && full;
+          return (
+            <TouchableOpacity
+              key={p.id}
+              style={[styles.pickRow, off && styles.pickRowOff]}
+              onPress={() => toggle(p.id)}
+              disabled={off}
+              activeOpacity={0.7}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on, disabled: off }}
+            >
+              <View style={styles.placeIcon}>
+                <Ionicons name={iconFor(p)} size={14} color={COLORS.primaryLight} />
+              </View>
+              <View style={styles.pickText}>
+                <Text style={styles.pickName} numberOfLines={1}>{p.placeName}</Text>
+                {!!p.destName && <Text style={styles.pickSub} numberOfLines={1}>{p.destName}</Text>}
+              </View>
+              <View style={[styles.check, on && styles.checkOn]}>
+                {on && <Ionicons name="checkmark" size={14} color={COLORS.white} />}
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+      <TouchableOpacity style={panelStyles.button} onPress={() => onDone(ids)} activeOpacity={0.9} accessibilityRole="button">
+        <Text style={panelStyles.buttonText}>Done</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+/** Which day the poll is for (and when in it), and when voting closes. */
+function MorePanel({ days, day: day0, slot: slot0, closeKey: close0, choices, onBack, onDone }) {
+  const [day, setDay] = useState(day0);
+  const [slot, setSlot] = useState(slot0);
+  const [closeKey, setCloseKey] = useState(close0);
+  const pick = (fn) => { Haptics.selectionAsync().catch(() => {}); fn(); };
+  return (
+    <View style={styles.fill}>
+      <View style={panelStyles.head}>
+        <TouchableOpacity style={panelStyles.back} onPress={onBack} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
+          <Ionicons name="chevron-back" size={20} color={COLORS.primary} />
+        </TouchableOpacity>
+        <View style={panelStyles.headText}>
+          <Text style={panelStyles.title}>{days.length ? 'Day and closing time' : 'Closing time'}</Text>
+          <Text style={panelStyles.sub}>Both optional</Text>
+        </View>
+      </View>
+      <ScrollView style={styles.fill} keyboardShouldPersistTaps="always" showsVerticalScrollIndicator={false}>
+        {days.length > 0 && (
+          <>
+            <Text style={styles.panelLabel}>For a day</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayRow} keyboardShouldPersistTaps="always">
+              <DayTile top="Any" bottom="day" on={day == null} onPress={() => pick(() => { setDay(null); setSlot(null); })} />
+              {days.map((d) => (
+                <DayTile
+                  key={d.day}
+                  top={`Day ${d.index + 1}`}
+                  bottom={`${weekdayOf(d.day)} ${dateOf(d.day)}`}
+                  on={day === d.day}
+                  onPress={() => pick(() => setDay(d.day))}
+                />
+              ))}
+            </ScrollView>
+            {day != null && (
+              <View style={styles.slotRow}>
+                {DAY_SLOTS.map((s) => {
+                  const on = slot === s.key;
+                  return (
+                    <TouchableOpacity
+                      key={s.key}
+                      style={[styles.slot, on && styles.slotOn]}
+                      onPress={() => pick(() => setSlot(on ? null : s.key))}
+                      activeOpacity={0.8}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on }}
+                    >
+                      <Ionicons name={s.icon} size={15} color={on ? COLORS.white : COLORS.primaryLight} />
+                      <Text style={[styles.slotText, on && styles.slotTextOn]}>{s.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+          </>
+        )}
+
+        <Text style={styles.panelLabel}>Voting closes</Text>
+        {choices.map((c) => {
+          const on = closeKey === c.key;
+          return (
+            <TouchableOpacity
+              key={c.key}
+              style={styles.radioRow}
+              onPress={() => pick(() => setCloseKey(c.key))}
+              activeOpacity={0.7}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+            >
+              <View style={styles.pickText}>
+                <Text style={[styles.pickName, on && styles.pickNameOn]}>{c.label}</Text>
+                {!!c.sub && <Text style={styles.pickSub}>{c.sub}</Text>}
+              </View>
+              <View style={[styles.radio, on && styles.radioOn]}>{on && <View style={styles.radioDot} />}</View>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+      <TouchableOpacity
+        style={panelStyles.button}
+        onPress={() => onDone({ day, slot: day != null ? slot : null, closeKey })}
+        activeOpacity={0.9}
+        accessibilityRole="button"
+      >
+        <Text style={panelStyles.buttonText}>Done</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+function DayTile({ top, bottom, on, onPress }) {
   return (
     <TouchableOpacity
-      style={[styles.chip, on && styles.chipOn]}
+      style={[styles.dayTile, on && styles.dayTileOn]}
       onPress={onPress}
-      activeOpacity={0.8}
-      accessibilityRole="button"
+      activeOpacity={0.85}
+      accessibilityRole="radio"
       accessibilityState={{ selected: on }}
     >
-      {!!icon && <Ionicons name={icon} size={14} color={on ? COLORS.white : COLORS.primaryLight} />}
-      <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-      {!!sub && <Text style={[styles.chipSub, on && styles.chipTextOn]}>{sub}</Text>}
+      <Text style={[styles.dayTileTop, on && styles.dayTileTextOn]}>{top}</Text>
+      <Text style={[styles.dayTileBottom, on && styles.dayTileTextOn]}>{bottom}</Text>
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
+  fill: {
     flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.4)',
   },
-  sheet: {
-    backgroundColor: COLORS.white,
-    borderTopLeftRadius: SIZES.radius_xl,
-    borderTopRightRadius: SIZES.radius_xl,
-    paddingHorizontal: SIZES.spacing_lg,
-    paddingTop: SIZES.spacing_sm,
-  },
-  scroll: {
-    flexShrink: 1,
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: COLORS.border,
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SIZES.spacing_md,
     marginBottom: SIZES.spacing_md,
   },
-  sheetTitle: {
-    fontSize: SIZES.xl,
+  title: {
+    fontSize: SIZES.lg,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.primary,
     includeFontPadding: false,
   },
-  sheetHint: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textSecondary,
-    marginBottom: SIZES.spacing_md,
+  start: {
+    minWidth: 76,
+    height: 36,
+    paddingHorizontal: SIZES.spacing_base,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: COLORS.accentDeep,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  startOff: {
+    backgroundColor: COLORS.cardBackground,
+  },
+  startText: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.white,
     includeFontPadding: false,
+  },
+  startTextOff: {
+    color: COLORS.textMuted,
   },
   questionInput: {
     minHeight: 52,
     maxHeight: 96,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: COLORS.border,
-    borderRadius: SIZES.radius_md,
+    borderRadius: SIZES.radius_lg,
     paddingHorizontal: SIZES.spacing_base,
     paddingTop: 14,
     paddingBottom: 14,
@@ -375,20 +596,40 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
-  chipRow: {
+  boxFocused: {
+    borderColor: COLORS.accentDeep,
+  },
+  // Ideas: a soft list under the question.
+  ideas: {
+    marginTop: SIZES.spacing_sm,
+    borderRadius: SIZES.radius_lg,
+    backgroundColor: COLORS.cardBackground,
+    overflow: 'hidden',
+  },
+  idea: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: SIZES.spacing_sm,
-    paddingVertical: SIZES.spacing_sm,
+    minHeight: 46,
+    paddingHorizontal: SIZES.spacing_md,
   },
-  starter: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+  ideaDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
-  starterText: {
+  ideaText: {
+    flexShrink: 1,
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  ideaSub: {
+    flex: 1,
+    textAlign: 'right',
     fontSize: SIZES.sm,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.accentDeep,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
     includeFontPadding: false,
   },
   label: {
@@ -399,24 +640,11 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     includeFontPadding: false,
   },
-  optional: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textMuted,
-    includeFontPadding: false,
-  },
-  subLabel: {
-    marginTop: SIZES.spacing_sm,
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
   optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: SIZES.spacing_sm,
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: COLORS.border,
     borderRadius: SIZES.radius_md,
     minHeight: 48,
@@ -436,13 +664,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: SIZES.spacing_sm,
     paddingHorizontal: SIZES.spacing_md,
-    paddingVertical: 8,
   },
   placeIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    backgroundColor: COLORS.sand,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: COLORS.cardBackground,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -455,97 +682,198 @@ const styles = StyleSheet.create({
   },
   removeOption: {
     paddingHorizontal: SIZES.spacing_md,
-    paddingVertical: 12,
+    alignSelf: 'stretch',
+    justifyContent: 'center',
   },
-  addOption: {
+  addRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SIZES.spacing_lg,
+    paddingVertical: SIZES.spacing_xs,
+  },
+  addButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
     gap: 4,
-    paddingVertical: 4,
+    paddingVertical: SIZES.spacing_xs,
   },
-  addOptionText: {
+  addText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primary,
     includeFontPadding: false,
   },
-  placeChip: {
+  moreRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    maxWidth: 220,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: SIZES.radius_full,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    gap: SIZES.spacing_md,
+    marginTop: SIZES.spacing_md,
+    paddingVertical: SIZES.spacing_md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
   },
-  placeChipText: {
-    flexShrink: 1,
+  moreText: {
+    flex: 1,
+  },
+  moreLabel: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  moreSummary: {
+    marginTop: 2,
     fontSize: SIZES.sm,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+  error: {
+    marginTop: SIZES.spacing_sm,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.error,
+    includeFontPadding: false,
+  },
+  // Panels
+  panelLabel: {
+    marginTop: SIZES.spacing_sm,
+    marginBottom: SIZES.spacing_sm,
+    fontSize: 11,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textMuted,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    includeFontPadding: false,
+  },
+  pickRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.borderLight,
+  },
+  pickRowOff: {
+    opacity: 0.4,
+  },
+  pickText: {
+    flex: 1,
+  },
+  pickName: {
+    fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
     includeFontPadding: false,
-    textAlignVertical: 'center',
+  },
+  pickNameOn: {
+    fontFamily: 'Poppins_600SemiBold',
+  },
+  pickSub: {
+    marginTop: 2,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+  check: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  checkOn: {
+    borderColor: COLORS.accentDeep,
+    backgroundColor: COLORS.accentDeep,
+  },
+  dayRow: {
+    gap: SIZES.spacing_sm,
+    paddingBottom: SIZES.spacing_xs,
+  },
+  dayTile: {
+    width: 64,
+    paddingVertical: SIZES.spacing_sm,
+    borderRadius: SIZES.radius_md,
+    borderWidth: 1.5,
+    borderColor: COLORS.borderLight,
+    alignItems: 'center',
+  },
+  dayTileOn: {
+    borderColor: COLORS.accentDeep,
+    backgroundColor: COLORS.accentDeep,
+  },
+  dayTileTop: {
+    fontSize: 11,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+  dayTileBottom: {
+    marginTop: 2,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  dayTileTextOn: {
+    color: COLORS.white,
   },
   slotRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: SIZES.spacing_sm,
-    marginTop: 2,
+    marginTop: SIZES.spacing_sm,
   },
-  chip: {
+  slot: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.backgroundWarm,
+    gap: 6,
+    paddingHorizontal: SIZES.spacing_md,
+    paddingVertical: SIZES.spacing_sm,
+    borderRadius: SIZES.radius_md,
+    borderWidth: 1.5,
+    borderColor: COLORS.borderLight,
   },
-  chipOn: {
+  slotOn: {
+    borderColor: COLORS.primary,
     backgroundColor: COLORS.primary,
   },
-  chipText: {
+  slotText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.primary,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-  chipSub: {
-    fontSize: SIZES.xs,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textMuted,
+    color: COLORS.textPrimary,
     includeFontPadding: false,
   },
-  chipTextOn: {
+  slotTextOn: {
     color: COLORS.white,
   },
-  error: {
-    marginTop: SIZES.spacing_md,
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.error,
-    includeFontPadding: false,
+  radioRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.borderLight,
   },
-  saveButton: {
-    marginTop: SIZES.spacing_sm,
-    height: 50,
-    borderRadius: SIZES.radius_full,
+  radio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.accent,
   },
-  saveButtonDisabled: {
-    opacity: 0.5,
+  radioOn: {
+    borderColor: COLORS.accentDeep,
   },
-  saveText: {
-    fontSize: SIZES.lg,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.white,
-    includeFontPadding: false,
+  radioDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: COLORS.accentDeep,
   },
 });

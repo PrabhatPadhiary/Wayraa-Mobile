@@ -43,7 +43,6 @@ import {
   reverseGeocode,
   getMyTrips,
   getFavourites,
-  useMyPhoto,
   getMyProfile,
 } from '../services';
 import GoogleMapsLogo, { GoogleMapsText } from '../components/GoogleMapsLogo';
@@ -74,7 +73,6 @@ const SEARCH_MORPH_EASE = REasing.bezier(0.2, 0.8, 0.2, 1);
 const SEARCH_FIELD_H = 54;
 import { BlurView, BlurTargetView } from 'expo-blur';
 import { ANDROID_BLUR, ANDROID_BLUR_METHOD } from '../utils/glass';
-import { initialsFor } from '../utils/avatars';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import { useBottomBar } from '../context/BottomBarContext';
 import { useTip } from '../components/Tips';
@@ -93,7 +91,6 @@ import {
 } from '../services/recentSearches';
 import RefreshSpinner from '../components/RefreshSpinner';
 import { useOnReconnect } from '../hooks/useNetwork';
-import { showSignIn } from '../components/SignInHost';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 // Home's background, top to bottom: a light slate tint, alpine frost, then
@@ -278,7 +275,6 @@ export default function ExploreScreen({ route, navigation }) {
   // Profile avatar: prefer the Firebase photo, else initials of the display
   // name (or email).
   // Updates live when you change it on the Profile page.
-  const profilePhoto = useMyPhoto(firebaseUser?.photoURL || routeUser?.photoUrl);
   const profileName = firebaseUser?.displayName || routeUser?.name || firebaseUser?.email || '';
 
 
@@ -659,33 +655,6 @@ export default function ExploreScreen({ route, navigation }) {
   // photo as a plain circle (no ring, so it doesn't read as a story), or
   // white initials on the brand navy gradient. No shadow: on iOS a shadow on an image/clipped view is drawn
   // around its square box, not the circle.
-  const renderAvatar = (size) => {
-    const outer = { width: size, height: size, borderRadius: size / 2 };
-    const inner = outer;
-    if (!isAuthenticated) {
-      return (
-        <View style={[styles.avatarRing, styles.avatarRingGuest, outer]}>
-          <Ionicons name="person-outline" size={size * 0.45} color={COLORS.primary} />
-        </View>
-      );
-    }
-    return (
-      <View style={[styles.avatarRing, outer]}>
-        {profilePhoto ? (
-          <Image source={{ uri: profilePhoto }} style={[styles.avatarInner, inner]} cachePolicy="memory-disk" transition={0} />
-        ) : (
-          <LinearGradient
-            colors={[COLORS.primary, COLORS.primaryLight]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={[styles.avatarInner, inner]}
-          >
-            <Text style={[styles.avatarInitials, { fontSize: size * 0.34 }]}>{initialsFor(profileName)}</Text>
-          </LinearGradient>
-        )}
-      </View>
-    );
-  };
 
 
   const [favourites, setFavourites] = useState(() => (peekPreloaded('favourites') || []).slice(0, HOME_FAVOURITES));
@@ -769,15 +738,6 @@ export default function ExploreScreen({ route, navigation }) {
   }, [isAuthReady, isAuthenticated, firebaseUser?.uid]);
   const [celebrateLevel, dismissCelebration] = useRankUp(rankProfile, firebaseUser?.uid);
 
-  const handleProfilePress = () => {
-    if (isAuthenticated) {
-      // Profile: account, stats, settings and log out.
-      navigation.navigate('Profile');
-    } else {
-      // Guest: sign in on a sheet right here.
-      showSignIn();
-    }
-  };
 
 
   // Android back on Home: close search if it's open, otherwise stay here (so
@@ -1792,16 +1752,7 @@ export default function ExploreScreen({ route, navigation }) {
           {/* Top bar, always shown (also once scrolled): your location, your
               next trip and your profile. */}
           <View style={styles.greetingRow}>
-            {/* Your photo first, your location right beside it (no gap). */}
-            <TouchableOpacity
-              style={styles.profileButton}
-              activeOpacity={0.85}
-              onPress={handleProfilePress}
-              accessibilityRole="button"
-              accessibilityLabel={isAuthenticated ? 'Open profile' : 'Sign in'}
-            >
-              {renderAvatar(42)}
-            </TouchableOpacity>
+            {/* Your location (your profile and Settings are in the Profile tab). */}
             <TouchableOpacity
               style={styles.locationWrap}
               onPress={() => setLocationSheetOpen(true)}
@@ -1811,30 +1762,17 @@ export default function ExploreScreen({ route, navigation }) {
                 ? `Exploring ${exploring.name}. Change location`
                 : `Your location${nearbyLabel ? `, ${nearbyLabel}` : ''}. Change location`}
             >
+              {/* One unit: the pin centred on both lines, the two lines starting
+                  on the same edge, and the ▾ for the whole thing at the end. */}
+              <Ionicons name={exploring ? 'compass' : 'location'} size={20} color={COLORS.primaryLight} />
               <View style={styles.locationText}>
                 <Text style={styles.locationKicker}>{exploring ? 'Exploring' : 'Your location'}</Text>
-                <View style={styles.locationRow}>
-                  <Ionicons name={exploring ? 'compass' : 'location'} size={13} color={COLORS.primaryLight} />
-                  <Text style={styles.locationName} numberOfLines={1}>
-                    {exploring ? exploring.name : (nearbyLabel || (locationDenied ? 'Turn on location' : 'Finding you…'))}
-                  </Text>
-                  <Ionicons name="chevron-down" size={13} color={COLORS.textSecondary} />
-                </View>
+                <Text style={styles.locationName} numberOfLines={1}>
+                  {exploring ? exploring.name : (nearbyLabel || (locationDenied ? 'Turn on location' : 'Finding you…'))}
+                </Text>
               </View>
+              <Ionicons name="chevron-down" size={16} color={COLORS.textSecondary} style={styles.locationChevron} />
             </TouchableOpacity>
-            {/* Exploring a city: × goes back to where you are. */}
-            {!!exploring && (
-              <TouchableOpacity
-                style={styles.exploreClear}
-                onPress={useCurrentLocation}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityRole="button"
-                accessibilityLabel={`Stop exploring ${exploring.name}, use my location`}
-              >
-                <Ionicons name="close" size={14} color={COLORS.textSecondary} />
-              </TouchableOpacity>
-            )}
-
             <View style={styles.headerActions}>
               {/* Bell: your notifications, with a dot while any are unread. */}
               {isAuthenticated && (
@@ -1853,18 +1791,6 @@ export default function ExploreScreen({ route, navigation }) {
                   {unreadNotifications > 0 && <View style={styles.bellDot} />}
                 </TouchableOpacity>
               )}
-              {/* Menu: Settings (account, privacy, about, log out), apart from
-                  your profile (your photo, on the left). */}
-              <TouchableOpacity
-                style={styles.menuButton}
-                onPress={() => navigation.navigate('Settings')}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-                accessibilityLabel="Settings"
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <Ionicons name="menu-outline" size={24} color={COLORS.textSecondary} />
-              </TouchableOpacity>
             </View>
           </View>
 
@@ -1955,7 +1881,7 @@ export default function ExploreScreen({ route, navigation }) {
       <RankCelebration
         level={celebrateLevel}
         onClose={dismissCelebration}
-        onSeeJourney={() => { dismissCelebration(); navigation.navigate('Profile'); }}
+        onSeeJourney={() => { dismissCelebration(); navigation.navigate('Profile', { screen: 'ProfileHome' }); }}
       />
 
       <LocationSheet
@@ -2030,14 +1956,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SIZES.spacing_md,
+    // Holds the height the avatar used to give it, so nothing below moves.
+    minHeight: 44,
   },
   locationWrap: {
     flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
   },
-  // Quiet: just the icon, no circle behind it.
-  // Bell + menu, pushed to the right end of the top bar.
+  locationChevron: {
+    marginLeft: -2,
+  },
+  // The bell, pushed to the right end of the top bar.
   headerActions: {
     marginLeft: 'auto',
     flexDirection: 'row',
@@ -2061,37 +1992,19 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: COLORS.white,
   },
-  menuButton: {
-    width: 36,
-    height: 42,
-    justifyContent: 'center',
-    alignItems: 'flex-end',
-  },
-  exploreClear: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(63, 90, 115, 0.1)',
-  },
   locationText: {
     flexShrink: 1,
   },
   locationKicker: {
-    fontSize: 11,
+    fontSize: 12,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     includeFontPadding: false,
   },
-  locationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
+  // The header's lead now (your profile moved to its tab): a size up.
   locationName: {
-    flexShrink: 1,
-    fontSize: SIZES.md,
+    marginTop: 1,
+    fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     includeFontPadding: false,
@@ -2144,31 +2057,6 @@ const styles = StyleSheet.create({
     elevation: 2,
     paddingHorizontal: SIZES.spacing_base,
     gap: SIZES.spacing_sm,
-  },
-  // Greeting-row avatar button: just the tap target (renderAvatar draws it).
-  profileButton: {
-    flexShrink: 0,
-    borderRadius: 24,
-  },
-  // Avatar: thin orange ring (white gap inside) around photo / initials.
-  avatarRing: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    overflow: 'hidden',
-    backgroundColor: COLORS.white,
-  },
-  avatarRingGuest: {
-    backgroundColor: COLORS.borderLight,
-  },
-  avatarInner: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    overflow: 'hidden',
-  },
-  avatarInitials: {
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.white,
-    includeFontPadding: false,
   },
   // As tall as the pill, so each hint centres exactly where the plain text did.
   searchHintClip: {
@@ -2266,7 +2154,9 @@ const styles = StyleSheet.create({
   },
   searchPlaceholder: {
     position: 'absolute',
-    left: 0,
+    // A hair in from the input's edge, so the blinking cursor sits just
+    // before the words instead of over the first letter.
+    left: 3,
     right: 0,
     fontSize: SIZES.base,
     fontFamily: 'Poppins_500Medium',
@@ -2325,6 +2215,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
     paddingVertical: 0,
+    paddingHorizontal: 0, // Android pads inputs by default; keep the cursor at the edge
     outlineStyle: 'none',
     includeFontPadding: false,
   },

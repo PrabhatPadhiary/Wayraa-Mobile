@@ -15,10 +15,15 @@ import { useBlurTarget } from '../context/BlurTargetContext';
 import { useBottomBar } from '../context/BottomBarContext';
 import { GlassView } from 'expo-glass-effect';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Reanimated, { useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import Reanimated, { useSharedValue, useAnimatedStyle, withSpring, withTiming, withSequence } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { tick } from '../hooks/usePillDrag';
 import { useGlassMode } from '../utils/glass';
+import { Image } from 'expo-image';
+import useAuth from '../hooks/useAuth';
+import { useMyPhoto } from '../services/profileService';
+import { initialsFor } from '../utils/avatars';
+import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
 
 const CIRCLE = 66; // collapsed circle diameter (matches the pill outer height)
 
@@ -48,14 +53,61 @@ const CIRCLE = 66; // collapsed circle diameter (matches the pill outer height)
  *    the pill just before it landed.
  */
 // The app's tabs as pill-row items (filled icons, so they read clearly on glass).
-const APP_TAB_ITEMS = MAIN_TABS.map((t) => ({ key: t.key, label: t.label, icon: t.activeIcon || t.icon }));
+const APP_TAB_ITEMS = MAIN_TABS.map((t) => ({ key: t.key, label: t.label, icon: t.activeIcon || t.icon, avatar: !!t.avatar }));
 
-const PILL_SPRING = { duration: 280, dampingRatio: 0.9 };
+/**
+ * The Profile tab's icon: your photo (your initials without one), ringed in
+ * orange while the tab is on; a person outline for guests.
+ */
+function TabAvatar({ active, size = 24 }) {
+  const { user, isAuthenticated } = useAuth();
+  const photo = useMyPhoto(user?.photoURL);
+  const color = active ? COLORS.accent : COLORS.textPrimary;
+  if (!isAuthenticated) return <Ionicons name={active ? 'person' : 'person-outline'} size={size} color={color} />;
+  const ring = size + 4;
+  return (
+    <View style={[styles.avatarRing, { width: ring, height: ring, borderRadius: ring / 2 }, active && styles.avatarRingOn]}>
+      {photo ? (
+        <Image
+          source={{ uri: cloudinarySized(photo, IMAGE_WIDTH.AVATAR) }}
+          style={{ width: size, height: size, borderRadius: size / 2 }}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          transition={0}
+        />
+      ) : (
+        <View style={[styles.avatarFallback, { width: size, height: size, borderRadius: size / 2 }]}>
+          <Text style={[styles.avatarInitials, { fontSize: size * 0.4 }]}>{initialsFor(user?.displayName || 'Traveller')}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+// A touch of bounce, like the iPhone's own tab bar capsule.
+const PILL_SPRING = { duration: 420, dampingRatio: 0.92 };
+// Row padding either side (matches styles.fullTabsRow): small, so each of the
+// five slots is wide enough for its label ("Community") inside the capsule.
+const ROW_PAD = SIZES.spacing_xs;
+// The capsule sits this far inside the bar on every side (top, bottom, and
+// at the ends via ROW_PAD), so its shape follows the bar's: same rounded ends,
+// radius smaller by the inset.
+const CAPSULE_INSET = ROW_PAD;
+// Gap between the bar and the screen edges.
+const BAR_SIDE = SIZES.spacing_base;
 // When the screen switches after a tap: the slide is visually done by then.
 const SWITCH_AFTER_MS = 240;
 
 function SectionTabs({ tabs, width }) {
-  const [layouts, setLayouts] = useState({});
+  // Every option gets exactly the same slot (and so the same capsule), worked
+  // out from the row width rather than measured: measured slots came out a
+  // little different per label ("Favourites" vs "Home").
+  const slotW = (width - ROW_PAD * 2) / Math.max(1, tabs.items.length);
+  const layouts = React.useMemo(() => {
+    const out = {};
+    tabs.items.forEach((t, i) => { out[t.key] = { x: ROW_PAD + i * slotW, width: slotW }; });
+    return out;
+  }, [tabs.items, slotW]);
   const [selected, setSelected] = useState(tabs.activeKey);
   // The screen's own section (e.g. "back" to Overview) wins once it changes.
   useEffect(() => { setSelected(tabs.activeKey); }, [tabs.activeKey]);
@@ -64,19 +116,35 @@ function SectionTabs({ tabs, width }) {
   const sx = useSharedValue(0);
   const sw = useSharedValue(0);
   const lift = useSharedValue(0);
-  const placed = useRef(false);
+  // The iPhone-style stretch: while sliding, the capsule's leading edge runs
+  // ahead (it widens towards where it's going) and it settles back as it lands.
+  const stretch = useSharedValue(0);
+  const dir = useSharedValue(1); // 1 = moving right, -1 = left
+  const placed = useRef(null); // the width it was placed at
   const target = layouts[selected];
   useEffect(() => {
     if (!target) return;
-    if (!placed.current) {
+    // First placement, or the row resized: jump there, no slide.
+    if (placed.current !== width) {
       sx.set(target.x);
       sw.set(target.width);
-      placed.current = true;
+      placed.current = width;
       return;
+    }
+    const from = sx.get();
+    const dist = Math.abs(target.x - from);
+    if (dist > 1) {
+      dir.set(target.x > from ? 1 : -1);
+      // Just a hint of stretch, eased in and out (no snap).
+      const peak = Math.min(dist * 0.1, target.width * 0.18);
+      stretch.set(withSequence(
+        withTiming(peak, { duration: 160 }),
+        withSpring(0, { duration: 460, dampingRatio: 1 }),
+      ));
     }
     sx.set(withSpring(target.x, PILL_SPRING));
     sw.set(withSpring(target.width, PILL_SPRING));
-  }, [target?.x, target?.width]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [target?.x, target?.width, width]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Latest values for the callbacks the gesture calls back into.
   const live = useRef({});
@@ -183,11 +251,14 @@ function SectionTabs({ tabs, width }) {
     onFinalize: () => { 'worklet'; finish(); },
   });
 
-  const capsuleStyle = useAnimatedStyle(() => ({
-    left: sx.get(),
-    width: sw.get(),
-    transform: [{ scale: 1 + lift.get() * 0.08 }],
-  }));
+  const capsuleStyle = useAnimatedStyle(() => {
+    const s = stretch.get();
+    return {
+      left: dir.get() < 0 ? sx.get() - s : sx.get(),
+      width: sw.get() + s,
+      transform: [{ scale: 1 + lift.get() * 0.05 }],
+    };
+  });
   const liquid = useGlassMode() === 'liquid';
 
   return (
@@ -209,15 +280,7 @@ function SectionTabs({ tabs, width }) {
         return (
           <TouchableOpacity
             key={tab.key}
-            style={styles.item}
-            onLayout={(e) => {
-              const { x: lx, width: lw } = e.nativeEvent.layout;
-              setLayouts((prev) => (
-                prev[tab.key]?.x === lx && prev[tab.key]?.width === lw
-                  ? prev
-                  : { ...prev, [tab.key]: { x: lx, width: lw } }
-              ));
-            }}
+            style={[styles.item, { width: slotW }]}
             onPress={() => {
               if (tab.key !== selected) tick();
               choose(tab.key);
@@ -227,7 +290,9 @@ function SectionTabs({ tabs, width }) {
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={tab.label}
           >
-            {tab.iconFamily === 'feather' ? (
+            {tab.avatar ? (
+              <TabAvatar active={isActive} />
+            ) : tab.iconFamily === 'feather' ? (
               // Line icon in both states; the active one is just orange.
               <Feather
                 name={tab.icon}
@@ -242,7 +307,14 @@ function SectionTabs({ tabs, width }) {
                 color={isActive ? COLORS.accent : COLORS.textPrimary}
               />
             )}
-            <Text style={[styles.label, isActive && styles.labelActive]} numberOfLines={1}>
+            <Text
+              style={[styles.label, isActive && styles.labelActive]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+              // Large system text still grows it a little, not out of the pill.
+              maxFontSizeMultiplier={1.15}
+            >
               {tab.label}
             </Text>
           </TouchableOpacity>
@@ -357,7 +429,7 @@ export default function AppTabBar({ state, navigation }) {
       ]}
       pointerEvents={hidden ? 'none' : 'box-none'}
       onLayout={(e) => {
-        setRowWidth(e.nativeEvent.layout.width - SIZES.spacing_lg * 2);
+        setRowWidth(e.nativeEvent.layout.width - BAR_SIDE * 2);
         setBarHeight(e.nativeEvent.layout.height);
       }}
     >
@@ -412,7 +484,9 @@ export default function AppTabBar({ state, navigation }) {
                 accessibilityLabel={activeTab.label}
                 accessibilityHint={cta ? 'Opens the menu' : undefined}
               >
-                <Ionicons name={activeTab.activeIcon || activeTab.icon} size={26} color={COLORS.accent} />
+                {activeTab.avatar
+                  ? <TabAvatar active size={26} />
+                  : <Ionicons name={activeTab.activeIcon || activeTab.icon} size={26} color={COLORS.accent} />}
               </TouchableOpacity>
             </Animated.View>
           </GlassSurface>
@@ -445,7 +519,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    paddingHorizontal: SIZES.spacing_lg,
+    paddingHorizontal: BAR_SIDE,
   },
   row: {
     flexDirection: 'row',
@@ -468,17 +542,18 @@ const styles = StyleSheet.create({
     left: 0,
     height: 64,
   },
+  // Concentric with the bar: inset evenly, radius = bar's (32) minus the inset.
   capsule: {
     position: 'absolute',
-    top: 6,
-    bottom: 6,
-    borderRadius: SIZES.radius_full,
+    top: CAPSULE_INSET,
+    bottom: CAPSULE_INSET,
+    borderRadius: 32 - CAPSULE_INSET,
     backgroundColor: 'rgba(217, 72, 28, 0.12)',
     borderWidth: 1,
     borderColor: 'rgba(217, 72, 28, 0.25)',
   },
   capsuleGlass: {
-    borderRadius: SIZES.radius_full,
+    borderRadius: 32 - CAPSULE_INSET,
   },
   iconOnly: {
     ...StyleSheet.absoluteFill,
@@ -492,14 +567,36 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   item: {
-    flex: 1,
     height: 64,
+    paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
   },
+  avatarRing: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  avatarRingOn: {
+    borderColor: COLORS.accent,
+  },
+  avatarFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.primary,
+  },
+  avatarInitials: {
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.white,
+    includeFontPadding: false,
+  },
+  // A bit under SIZES.xs and slightly tightened, so the longest label
+  // ("Community") clears the pill's edges with room to spare.
   label: {
-    fontSize: SIZES.xs,
+    fontSize: 9.5,
+    letterSpacing: -0.2,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textPrimary,
     includeFontPadding: false,
@@ -516,9 +613,8 @@ const styles = StyleSheet.create({
     left: 0,
     height: 64,
     flexDirection: 'row',
-    justifyContent: 'space-around',
     alignItems: 'center',
-    paddingHorizontal: SIZES.spacing_sm,
+    paddingHorizontal: ROW_PAD,
   },
   sectionLayer: {
     ...StyleSheet.absoluteFill,

@@ -4,7 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import { ScreenHeader, JournalCard, EmptyState } from '../components';
-import { getLikedJournals, getStoredUser, toggleLike, setLiked } from '../services';
+import { getLikedJournals, getStoredUser, toggleLike, setLiked, primeJournal, prefetchJournal } from '../services';
 import { openStoryMenu, isMyStory } from '../utils/storyActions';
 import { RowListSkeleton } from '../components/skeletons';
 import RefreshSpinner from '../components/RefreshSpinner';
@@ -89,7 +89,11 @@ export default function LikedStoriesScreen({ navigation }) {
         renderItem={({ item }) => (
           <JournalCard
             journal={item}
-            onPress={() => navigation.navigate('JournalDetail', { journalId: item.id, title: item.title })}
+            onWillOpen={() => prefetchJournal(item.id)}
+            onPress={(from) => {
+              primeJournal(item); // draws at once while the rest loads
+              navigation.navigate('JournalDetail', { journalId: item.id, title: item.title, ...from });
+            }}
             onToggleLike={() => toggleLike(item)}
             onDoubleTapLike={() => setLiked(item, true)}
             onMore={() => openStoryMenu({

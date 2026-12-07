@@ -312,13 +312,11 @@ export default function PlaceDetailScreen({ navigation, route }) {
   // Reviews pager: its width (one review per page) and the page shown.
   const [reviewWidth, setReviewWidth] = useState(0);
   const [reviewPage, setReviewPage] = useState(0);
-  // Reviews opened in full ("Read more"), by index.
-  const [openReviews, setOpenReviews] = useState(() => new Set());
-  const toggleReview = (i) => setOpenReviews((prev) => {
-    const next = new Set(prev);
-    if (next.has(i)) next.delete(i); else next.add(i);
-    return next;
-  });
+  // The review opened in full ("Read more"), by index: one at a time. The
+  // pager is as tall as its tallest review, so an open one would leave gaps
+  // under the short ones; it closes as soon as you start a swipe.
+  const [openReview, setOpenReview] = useState(null);
+  const toggleReview = (i) => setOpenReview((prev) => (prev === i ? null : i));
   // Roughly how many characters fit in a closed review (6 lines at its
   // width): longer ones get "Read more".
   const reviewFits = Math.floor(((reviewWidth || REVIEW_WIDTH) - SIZES.spacing_md * 2) / 6.8) * REVIEW_LINES;
@@ -800,6 +798,9 @@ export default function PlaceDetailScreen({ navigation, route }) {
                 pagingEnabled
                 showsHorizontalScrollIndicator={false}
                 onLayout={(e) => setReviewWidth(e.nativeEvent.layout.width)}
+                // Close an open review as the swipe starts, so the next one
+                // arrives at its own height rather than shrinking on landing.
+                onScrollBeginDrag={() => setOpenReview(null)}
                 onMomentumScrollEnd={(e) => {
                   if (reviewWidth) setReviewPage(Math.round(e.nativeEvent.contentOffset.x / reviewWidth));
                 }}
@@ -833,16 +834,16 @@ export default function PlaceDetailScreen({ navigation, route }) {
                       </View>
                       <RatingRow rating={review.rating} />
                     </TouchableOpacity>
-                    <Text style={styles.reviewText} numberOfLines={openReviews.has(i) ? undefined : REVIEW_LINES}>{review.text}</Text>
+                    <Text style={styles.reviewText} numberOfLines={openReview === i ? undefined : REVIEW_LINES}>{review.text}</Text>
                     {(review.text || '').length > reviewFits && (
                       <TouchableOpacity
                         onPress={() => toggleReview(i)}
                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         style={styles.reviewMore}
                         accessibilityRole="button"
-                        accessibilityLabel={openReviews.has(i) ? 'Show less of this review' : 'Read the full review'}
+                        accessibilityLabel={openReview === i ? 'Show less of this review' : 'Read the full review'}
                       >
-                        <Text style={styles.reviewMoreText}>{openReviews.has(i) ? 'Show less' : 'Read more'}</Text>
+                        <Text style={styles.reviewMoreText}>{openReview === i ? 'Show less' : 'Read more'}</Text>
                       </TouchableOpacity>
                     )}
                   </View>

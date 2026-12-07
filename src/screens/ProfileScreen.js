@@ -21,7 +21,7 @@ import Image from '../components/PlaceImage';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ProfileSceneBack, ProfileSceneFront, SCENE_W, SCENE_H } from '../components/ProfileScene';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { Feather } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import { SignInPrompt } from '../components';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
@@ -43,6 +43,7 @@ import {
   AuthRequiredError,
   peekMyProfile,
   peekMyTrips,
+  primeJournal,
 } from '../services';
 import { pickNextTrip, formatDateRange, daysUntil } from '../utils/tripDates';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
@@ -70,33 +71,13 @@ const AVATAR_SIZE = 96;
 // How much of the profile drawing shows (scene units, of SCENE_H = 340).
 const SCENE_SHOWN = 262;
 
-/** One row in a settings-style group. */
-function Row({ icon, label, value, onPress, danger, last }) {
-  const content = (
-    <View style={[styles.row, !last && styles.rowDivider]}>
-      <View style={[styles.rowIcon, danger && styles.rowIconDanger]}>
-        <Feather name={icon} size={17} color={danger ? COLORS.error : COLORS.primary} />
-      </View>
-      <Text style={[styles.rowLabel, danger && styles.rowLabelDanger]} numberOfLines={1}>{label}</Text>
-      {!!value && <Text style={styles.rowValue} numberOfLines={1}>{value}</Text>}
-      {onPress && !danger && <Feather name="chevron-right" size={18} color={COLORS.textMuted} />}
-    </View>
-  );
-  if (!onPress) return content;
-  return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={label}>
-      {content}
-    </TouchableOpacity>
-  );
-}
-
 /**
  * ProfileScreen — opened from the avatar on Home.
  *
  * About you: header with photo/initials, name (editable), email and
- * "exploring since"; travel stats from GET /api/users/me; the next trip; your
- * stuff (my trips, join a trip, favourites, your stories). Account security,
- * privacy, legal pages, log out and delete account are in Settings.
+ * "exploring since"; travel stats from GET /api/users/me; the next trip, travel
+ * style, places and stories. Everything else (account, privacy, help, legal,
+ * log out, delete account) is in Settings, behind the gear button.
  */
 export default function ProfileScreen({ navigation }) {
   // The bottom bar slides away while scrolling down, back on scroll up.
@@ -458,19 +439,21 @@ export default function ProfileScreen({ navigation }) {
             </View>
           )}
 
+          {/* Profile is a tab now (no back): Settings behind the gear, top right. */}
           <TouchableOpacity
-            style={[styles.backButton, { top: insets.top + SIZES.spacing_sm }]}
-            onPress={() => navigation.goBack()}
-            accessibilityLabel="Go back"
+            style={[styles.backButton, styles.settingsButton, { top: insets.top + SIZES.spacing_sm }]}
+            onPress={() => navigation.navigate('Settings')}
+            accessibilityRole="button"
+            accessibilityLabel="Settings"
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Feather name="chevron-left" size={22} color={COLORS.primary} />
+            <Feather name="settings" size={19} color={COLORS.primary} />
           </TouchableOpacity>
 
-          {/* Change the cover photo. */}
+          {/* Change the cover photo (top left). */}
           {!!profile && (
             <TouchableOpacity
-              style={[styles.backButton, styles.coverButton, { top: insets.top + SIZES.spacing_sm }]}
+              style={[styles.backButton, { top: insets.top + SIZES.spacing_sm }]}
               onPress={onCoverPress}
               accessibilityRole="button"
               accessibilityLabel={myCover ? 'Change or remove your cover photo' : 'Add a cover photo'}
@@ -673,50 +656,32 @@ export default function ProfileScreen({ navigation }) {
             <StoryGrid
               stories={shownStories}
               width={windowWidth - SIZES.spacing_base * 2}
-              onOpen={(item) => navigation.navigate('JournalDetail', { journalId: item.id, title: item.title })}
+              onOpen={(item) => {
+                primeJournal(item); // its top shows at once while the rest loads
+                navigation.navigate('JournalDetail', { journalId: item.id, title: item.title });
+              }}
             />
           </View>
         )}
 
-        {/* Shortcuts. My trips and Favourites have their own tabs, so they're
-            not repeated here. Your stories opens in the Community tab. */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Your travels</Text>
-          <View style={styles.group}>
-            <Row
-              icon="user-plus"
-              label="Join a trip with an invite"
-              onPress={() => navigation.navigate('MyTrips', { screen: 'JoinTrip', initial: false })}
-            />
-            <Row
-              icon="book-open"
-              label="Your stories"
-              onPress={openMyStories}
-              last
-            />
-          </View>
-        </View>
-
-        {/* Account security, privacy, legal, log out: all in Settings. */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Account</Text>
-          <View style={styles.group}>
-            <Row icon="settings" label="Settings" onPress={() => navigation.navigate('Settings')} last />
-          </View>
-        </View>
         </View>
       </Animated.ScrollView>
 
-      {/* Compact bar: fades in once the round back button scrolls away. */}
+      {/* Compact bar: fades in once the round buttons scroll away. */}
       <Animated.View
         style={[styles.stickyHeader, { opacity: barOpacity, transform: [{ translateY: barShift }], paddingTop: insets.top }]}
         pointerEvents={barOn ? 'auto' : 'none'}
       >
-        <TouchableOpacity style={styles.stickyButton} onPress={() => navigation.goBack()} accessibilityLabel="Go back">
-          <Ionicons name="chevron-back" size={22} color={COLORS.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.stickyTitle} numberOfLines={1}>Profile</Text>
         <View style={styles.stickyButtonSpacer} />
+        <Text style={styles.stickyTitle} numberOfLines={1}>Profile</Text>
+        <TouchableOpacity
+          style={styles.stickyButton}
+          onPress={() => navigation.navigate('Settings')}
+          accessibilityRole="button"
+          accessibilityLabel="Settings"
+        >
+          <Feather name="settings" size={19} color={COLORS.textPrimary} />
+        </TouchableOpacity>
       </Animated.View>
 
       <RankSheet
@@ -823,7 +788,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#D9F0FA',
   },
-  coverButton: {
+  settingsButton: {
     left: undefined,
     right: SIZES.spacing_lg,
   },
@@ -1163,54 +1128,6 @@ const styles = StyleSheet.create({
     textAlignVertical: 'center',
   },
 
-  group: {
-    borderRadius: SIZES.radius_lg,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: '#E9EDF1',
-    overflow: 'hidden',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SIZES.spacing_md,
-    minHeight: 54,
-    paddingHorizontal: SIZES.spacing_base,
-  },
-  rowDivider: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: COLORS.border,
-  },
-  rowIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: SIZES.radius_sm,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#ECF1F5',
-  },
-  rowIconDanger: {
-    backgroundColor: '#FBEEEC',
-  },
-  rowLabel: {
-    flex: 1,
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
-  rowLabelDanger: {
-    color: COLORS.error,
-    fontFamily: 'Poppins_600SemiBold',
-    includeFontPadding: false,
-  },
-  rowValue: {
-    maxWidth: '50%',
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
   deleteLink: {
     alignSelf: 'center',
     marginTop: SIZES.spacing_lg,

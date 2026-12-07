@@ -67,6 +67,15 @@ function Row({ icon, label, value, onPress, danger, last }) {
  *
  * Your photo, name, stats and trips live on Profile.
  */
+// Why someone is leaving (the keys the server accepts).
+const LEAVE_REASONS = [
+  { key: 'not_using', label: "I'm not using it anymore" },
+  { key: 'missing_feature', label: 'Missing a feature I need' },
+  { key: 'privacy', label: 'Privacy concerns' },
+  { key: 'other_app', label: 'Found another app' },
+  { key: 'other', label: 'Other' },
+];
+
 export default function SettingsScreen({ navigation }) {
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
@@ -84,6 +93,10 @@ export default function SettingsScreen({ navigation }) {
   const [deleteText, setDeleteText] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  // Why they're leaving: optional, one reason plus an optional note.
+  const [leaveReason, setLeaveReason] = useState(null);
+  const [leaveNote, setLeaveNote] = useState('');
+  const [reasonMenuOpen, setReasonMenuOpen] = useState(false);
 
   // The email shown under Account (from your profile, else the sign-in).
   useFocusEffect(useCallback(() => {
@@ -180,6 +193,9 @@ export default function SettingsScreen({ navigation }) {
   const openDelete = () => {
     setDeleteText('');
     setDeleteError('');
+    setLeaveReason(null);
+    setLeaveNote('');
+    setReasonMenuOpen(false);
     setDeleteOpen(true);
   };
 
@@ -188,7 +204,7 @@ export default function SettingsScreen({ navigation }) {
     setDeleting(true);
     setDeleteError('');
     try {
-      await deleteMyAccount();
+      await deleteMyAccount(leaveReason ? { reason: leaveReason, note: leaveNote } : undefined);
       setDeleteOpen(false);
       resetToWelcome();
       showAlert('Account deleted', 'Your account and data have been removed. Safe travels!');
@@ -282,14 +298,21 @@ export default function SettingsScreen({ navigation }) {
           </>
         )}
 
-        {/* About: the story, feedback, sharing and the legal pages (also linked on Welcome and Sign up). */}
+        {/* Help and feedback */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Help and feedback</Text>
+          <View style={styles.group}>
+            <Row icon="message-circle" label="Send feedback" onPress={sendFeedback} />
+            <Row icon="help-circle" label="Show tips again" onPress={showTipsAgain} />
+            <Row icon="share-2" label="Share Wayraa" onPress={shareApp} last />
+          </View>
+        </View>
+
+        {/* About: the story and the legal pages (also linked on Welcome and Sign up). */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>About</Text>
           <View style={styles.group}>
             <Row icon="heart" label="About Wayraa" onPress={openAbout} />
-            <Row icon="message-circle" label="Send feedback" onPress={sendFeedback} />
-            <Row icon="share-2" label="Share Wayraa" onPress={shareApp} />
-            <Row icon="help-circle" label="Show tips again" onPress={showTipsAgain} />
             <Row icon="shield" label="Privacy policy" onPress={openPrivacyPolicy} />
             <Row icon="file-text" label="Terms of use" onPress={openTerms} />
             <Row icon="info" label="Version" value={appConfig?.expo?.version ? `v${appConfig.expo.version}` : '—'} last />
@@ -327,8 +350,14 @@ export default function SettingsScreen({ navigation }) {
       {/* Delete account: explains what happens, then needs "DELETE" typed. */}
       <SheetModal visible={deleteOpen} onRequestClose={() => !deleting && setDeleteOpen(false)} style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => !deleting && setDeleteOpen(false)} accessibilityLabel="Close" />
-        <View style={[styles.sheet, { marginBottom: keyboardHeight, paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_lg }]}>
+        <View style={[styles.sheet, styles.deleteSheet, { marginBottom: keyboardHeight }]}>
           <View style={styles.grabber} />
+          <ScrollView
+            style={styles.deleteScroll}
+            contentContainerStyle={{ paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_lg }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
           <View style={styles.deleteIcon}>
             <Feather name="alert-triangle" size={22} color={COLORS.error} />
           </View>
@@ -345,6 +374,57 @@ export default function SettingsScreen({ navigation }) {
               <Text style={styles.deletePointText}>{line}</Text>
             </View>
           ))}
+
+          {/* Why they're leaving: optional, a dropdown that opens in place. */}
+          <Text style={styles.deleteType}>Why are you leaving? <Text style={styles.deleteOptional}>(optional)</Text></Text>
+          <TouchableOpacity
+            style={[styles.input, styles.reasonField, reasonMenuOpen && styles.reasonFieldOpen]}
+            onPress={() => setReasonMenuOpen((v) => !v)}
+            disabled={deleting}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={`Why are you leaving: ${LEAVE_REASONS.find((r) => r.key === leaveReason)?.label || 'not chosen'}`}
+            accessibilityState={{ expanded: reasonMenuOpen }}
+          >
+            <Text style={[styles.reasonFieldText, !leaveReason && styles.reasonFieldPlaceholder]} numberOfLines={1}>
+              {LEAVE_REASONS.find((r) => r.key === leaveReason)?.label || 'Choose a reason'}
+            </Text>
+            <Feather name={reasonMenuOpen ? 'chevron-up' : 'chevron-down'} size={18} color={COLORS.textMuted} />
+          </TouchableOpacity>
+          {reasonMenuOpen && (
+            <View style={styles.reasonMenu}>
+              {[{ key: null, label: 'Prefer not to say' }, ...LEAVE_REASONS].map((r, i, all) => {
+                const on = leaveReason === r.key;
+                return (
+                  <TouchableOpacity
+                    key={r.key || 'none'}
+                    style={[styles.reasonOption, i < all.length - 1 && styles.reasonOptionDivider]}
+                    onPress={() => { setLeaveReason(r.key); setReasonMenuOpen(false); }}
+                    activeOpacity={0.7}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Text style={[styles.reasonOptionText, !r.key && styles.reasonFieldPlaceholder, on && styles.reasonOptionTextOn]}>{r.label}</Text>
+                    {on && <Feather name="check" size={16} color={COLORS.primary} />}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+          {(leaveReason === 'missing_feature' || leaveReason === 'other') && (
+            <TextInput
+              style={[styles.input, styles.reasonNote]}
+              value={leaveNote}
+              onChangeText={setLeaveNote}
+              placeholder={leaveReason === 'missing_feature' ? 'What were you missing?' : 'Tell us a little more'}
+              placeholderTextColor={COLORS.textMuted}
+              maxLength={500}
+              multiline
+              editable={!deleting}
+              accessibilityLabel={leaveReason === 'missing_feature' ? 'What were you missing?' : 'Tell us a little more'}
+            />
+          )}
+
           <Text style={styles.deleteType}>Type DELETE to confirm</Text>
           <TextInput
             style={styles.input}
@@ -375,6 +455,7 @@ export default function SettingsScreen({ navigation }) {
           >
             <Text style={styles.cancelText}>Keep my account</Text>
           </TouchableOpacity>
+          </ScrollView>
         </View>
       </SheetModal>
 
@@ -497,6 +578,69 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
     includeFontPadding: false,
+  },
+  // The sheet scrolls once the keyboard or a small screen leaves no room.
+  deleteSheet: {
+    maxHeight: '92%',
+  },
+  deleteScroll: {
+    flexGrow: 0,
+  },
+  deleteOptional: {
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
+  },
+  reasonField: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_sm,
+  },
+  reasonFieldOpen: {
+    borderColor: COLORS.primary,
+  },
+  reasonFieldText: {
+    flex: 1,
+    fontSize: SIZES.base,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  reasonFieldPlaceholder: {
+    color: COLORS.textMuted,
+  },
+  reasonMenu: {
+    marginTop: 6,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: SIZES.radius_md,
+    backgroundColor: COLORS.white,
+    overflow: 'hidden',
+  },
+  reasonOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_sm,
+    paddingHorizontal: SIZES.spacing_base,
+    paddingVertical: SIZES.spacing_md,
+  },
+  reasonOptionDivider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.border,
+  },
+  reasonOptionText: {
+    flex: 1,
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  reasonOptionTextOn: {
+    fontFamily: 'Poppins_600SemiBold',
+  },
+  reasonNote: {
+    marginTop: SIZES.spacing_sm,
+    minHeight: 64,
+    textAlignVertical: 'top',
   },
   deleteType: {
     marginTop: SIZES.spacing_md,

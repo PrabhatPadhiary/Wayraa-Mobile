@@ -59,14 +59,9 @@ function ExploreStack({ route }) {
       <Stack.Screen name="JournalDetail" component={JournalDetailScreen} />
       {/* A story's author: their public profile. */}
       <Stack.Screen name="UserProfile" component={UserProfileScreen} />
-      {/* Opened from the avatar on Home. */}
-      <Stack.Screen name="Profile" component={ProfileScreen} />
-      {/* Settings (menu icon on Home, or Profile → Settings). */}
-      <Stack.Screen name="Settings" component={SettingsScreen} />
       {/* The bell on Home: your notifications. */}
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
-      {/* Blocked people (from Settings): unblock. */}
-      <Stack.Screen name="BlockedPeople" component={BlockedPeopleScreen} />
+      {/* Reports to review: from the bell's notifications (and their push). */}
       <Stack.Screen name="Reports" component={ReportsScreen} />
     </Stack.Navigator>
   );
@@ -110,6 +105,24 @@ function FavoritesStack() {
   );
 }
 
+/** The Profile tab: you, your stats and rank, and Settings behind the gear. */
+function ProfileStack() {
+  return (
+    <Stack.Navigator screenOptions={commonStackOptions}>
+      <Stack.Screen name="ProfileHome" component={ProfileScreen} />
+      <Stack.Screen name="Settings" component={SettingsScreen} />
+      {/* From Settings: blocked people, and reports to review (admins). */}
+      <Stack.Screen name="BlockedPeople" component={BlockedPeopleScreen} />
+      <Stack.Screen name="Reports" component={ReportsScreen} />
+      {/* Your stories on the profile, and what a report points at. */}
+      <Stack.Screen name="JournalDetail" component={JournalDetailScreen} />
+      <Stack.Screen name="UserProfile" component={UserProfileScreen} />
+      <Stack.Screen name="PlaceDetail" component={PlaceDetailScreen} />
+      <Stack.Screen name="ActivityDetail" component={ActivityDetailScreen} />
+    </Stack.Navigator>
+  );
+}
+
 function CommunityStack() {
   return (
     <Stack.Navigator screenOptions={commonStackOptions}>
@@ -134,6 +147,7 @@ const STACKS = {
   MyTrips: MyTripsStack,
   Favorites: FavoritesStack,
   Community: CommunityStack,
+  Profile: ProfileStack,
 };
 
 /**

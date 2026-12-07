@@ -118,7 +118,12 @@ let likesAccount; // undefined until sign-in state is first known
 export function likesAccountChanged(uid) {
   const prev = likesAccount;
   likesAccount = uid || null;
-  if (prev !== undefined && prev !== likesAccount) resetLikes(!!likesAccount);
+  if (prev !== undefined && prev !== likesAccount) {
+    resetLikes(!!likesAccount);
+    // Comments differ per account (blocked people's are left out).
+    storyCache.clear();
+    storyRequests.clear();
+  }
   else setLikesSignedIn(!!likesAccount);
   if (likesAccount && lastFeed && lastFeedAccount !== likesAccount) {
     getJournalFeed().catch(() => {});
@@ -134,7 +139,7 @@ export function peekJournalFeed() {
  * One journal with photos, places and comments.
  * Backend: GET /api/Journals/{id}
  */
-export async function getJournal(id) {
+async function fetchJournal(id) {
   const response = await fetch(`${API_URL}/Journals/${encodeURIComponent(id)}`, { headers: await headers() });
   if (response.status === 404) throw new Error('This journal is no longer available.');
   if (!response.ok) throw new Error(`Couldn't load this journal (${response.status})`);
@@ -142,6 +147,78 @@ export async function getJournal(id) {
   const journal = { ...j, vibes: vibesOf(j.vibes), isLiked: !!j.isLikedByMe };
   seedLikes([journal], !!(await getAuthToken()));
   return journal;
+}
+
+/*
+ * Opening a story fast. A story the app has already seen is drawn straight
+ * away from memory, and the full one replaces it when it arrives:
+ *  - a list's copy (`primeJournal`, on tap), marked `partial`. The feed,
+ *    your stories and liked stories carry everything but comments, "liked
+ *    by" and captions; a traveller's profile and a place's stories carry
+ *    less (no text or places), marked `thin` too: only the top of the story
+ *    shows until the rest arrives;
+ *  - a story opened before (the last few, kept whole).
+ * The request can start before the screen does (`prefetchJournal`, when a
+ * finger lands on the card); `getJournal` picks up that same request.
+ */
+const STORY_CACHE_MAX = 20;
+const PREFETCH_FRESH_MS = 5000; // a prefetch this recent is reused, not repeated
+const storyCache = new Map();   // id -> journal (newest last)
+const storyRequests = new Map(); // id -> { promise, at }
+
+function remember(journal) {
+  const id = String(journal.id);
+  storyCache.delete(id);
+  storyCache.set(id, journal);
+  while (storyCache.size > STORY_CACHE_MAX) storyCache.delete(storyCache.keys().next().value);
+}
+
+/** What we already have of a story to draw at once, or null. */
+export function peekJournal(id) {
+  return id == null ? null : storyCache.get(String(id)) || null;
+}
+
+/** A list's copy of a story, to show while the whole one loads. */
+export function primeJournal(journal) {
+  if (!journal?.id) return;
+  const thin = !('body' in journal) || !('places' in journal);
+  const have = storyCache.get(String(journal.id));
+  if (have && !have.partial) return; // the whole story beats a list's copy
+  if (have && thin && !have.thin) return; // so does a fuller copy
+  // Lists without a visibility only hold public stories.
+  remember({ visibility: 'public', ...journal, partial: true, thin });
+}
+
+/** Start loading a story (finger down on its card). Safe to call often. */
+export function prefetchJournal(id) {
+  if (id == null) return;
+  const key = String(id);
+  const pending = storyRequests.get(key);
+  if (pending && Date.now() - pending.at < PREFETCH_FRESH_MS) return;
+  const promise = fetchJournal(id);
+  storyRequests.set(key, { promise, at: Date.now() });
+  promise.catch(() => {}).finally(() => {
+    if (storyRequests.get(key)?.promise === promise) storyRequests.delete(key);
+  });
+}
+
+/**
+ * The whole story, fresh from the server (or the request a prefetch just
+ * started). Kept in memory for next time.
+ */
+export async function getJournal(id) {
+  const key = String(id);
+  const pending = storyRequests.get(key);
+  const promise = pending && Date.now() - pending.at < PREFETCH_FRESH_MS ? pending.promise : fetchJournal(id);
+  try {
+    const journal = await promise;
+    remember(journal);
+    return journal;
+  } catch (e) {
+    // Gone: don't keep showing it.
+    if (/no longer available/i.test(e?.message || '')) storyCache.delete(key);
+    throw e;
+  }
 }
 
 /**

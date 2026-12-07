@@ -13,7 +13,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
-import { ScreenBoundary } from '../components/StoryTransition';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import useAuth from '../hooks/useAuth';
 import StoryUploadCard from '../components/StoryUploadCard';
@@ -27,7 +26,7 @@ import {
 import { COLORS, SIZES } from '../constants';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { ScreenHeader, Skeleton, JournalCard, EmptyState } from '../components';
-import { getJournalFeed, peekJournalFeed, toggleLike, setLiked, getStoredUser, destinationsOf } from '../services';
+import { getJournalFeed, peekJournalFeed, toggleLike, setLiked, getStoredUser, destinationsOf, primeJournal, prefetchJournal } from '../services';
 import { openStoryMenu, isMyStory, openTraveller } from '../utils/storyActions';
 import { showAlert } from '../components/AppDialog';
 import RefreshSpinner from '../components/RefreshSpinner';
@@ -315,9 +314,7 @@ export default function CommunityScreen({ navigation }) {
   };
 
   return (
-    // The boundary: a card's photo can grow into the story it opens (StoryTransition).
     // Top padding comes from the floating header (it clears the notch itself).
-    <ScreenBoundary>
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
 
@@ -328,7 +325,12 @@ export default function CommunityScreen({ navigation }) {
         renderItem={({ item }) => (
           <JournalCard
             journal={item}
-            onPress={(from) => navigation.navigate('JournalDetail', { journalId: item.id, title: item.title, ...from })}
+            onWillOpen={() => prefetchJournal(item.id)}
+            onPress={(from) => {
+              // Its card's copy: the story draws at once while the rest loads.
+              primeJournal(item);
+              navigation.navigate('JournalDetail', { journalId: item.id, title: item.title, ...from });
+            }}
             onToggleLike={() => handleLike(item)}
             onDoubleTapLike={() => likeOnDoubleTap(item)}
             onLongPress={() => setPreviewId(item.id)}
@@ -461,7 +463,6 @@ export default function CommunityScreen({ navigation }) {
         }}
       />
     </SafeAreaView>
-    </ScreenBoundary>
   );
 }
 

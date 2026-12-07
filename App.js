@@ -24,6 +24,7 @@ import OfflineBanner from './src/components/OfflineBanner';
 import './src/config/offlineFetch';
 import { AppDialogHost } from './src/components/AppDialog';
 import { SignInHost } from './src/components/SignInHost';
+import { WebPageHost } from './src/components/WebPageHost';
 import { AppToastHost } from './src/components/AppToast';
 import { PassFlipHost } from './src/components/PassFlipOverlay';
 import { TicketHomeHost } from './src/components/TicketHomeOverlay';
@@ -337,6 +338,8 @@ export default function App() {
         <AppToastHost />
         {/* Sign in on a sheet over the page you're on (showSignIn). */}
         <SignInHost />
+        {/* Wayraa's own web pages (privacy, terms, About) as in-app pages (openWebPage). */}
+        <WebPageHost />
         {/* Wayraa's own alerts and menus (showAlert), above everything. */}
         <AppDialogHost />
       </BottomBarProvider>

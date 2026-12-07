@@ -304,14 +304,19 @@ export async function sendPasswordResetTo(email) {
  * Backend: DELETE /api/users/me — hands shared trips to another member,
  * deletes solo trips, journals, favourites, and the Firebase login.
  *
+ * @param {{ reason?: string, note?: string }} [why]  why they're leaving, if
+ *   they said; saved apart from the account, with nothing that identifies them
  * @returns {Promise<{ tripsTransferred: number, tripsDeleted: number }>}
  */
-export async function deleteMyAccount() {
+export async function deleteMyAccount(why) {
   const token = await getAuthToken();
   if (!token) throw new AuthRequiredError();
   const response = await fetch(`${API_URL}/users/me`, {
     method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
+    headers: why?.reason
+      ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+      : { Authorization: `Bearer ${token}` },
+    body: why?.reason ? JSON.stringify({ reason: why.reason, note: why.note?.trim() || undefined }) : undefined,
   });
   if (response.status === 401) throw new AuthRequiredError();
   if (!response.ok) throw new Error(`Could not delete your account (${response.status}). Please try again.`);

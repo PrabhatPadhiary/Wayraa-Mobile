@@ -45,8 +45,10 @@ let lastKeyboardHeight = Math.round(Dimensions.get('window').height * 0.38);
  * @param {() => void} onBack      Android back on a panel
  * @param {() => void} [focusMain] the main page's first box (back from a panel)
  * @param {React.ReactNode} [extras]  inside the modal, outside the sheet (iOS keyboard bar)
+ * @param {boolean} [opensWithKeyboard=true]  false: the sheet opens on its
+ *   own and rides up when a box is tapped (nothing focused on open)
  */
-export default function KeyboardSheet({ visible, view, main, panel, onClose, onBack, focusMain, extras }) {
+export default function KeyboardSheet({ visible, view, main, panel, onClose, onBack, focusMain, extras, opensWithKeyboard = true }) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const [mounted, setMounted] = useState(false);
@@ -64,6 +66,10 @@ export default function KeyboardSheet({ visible, view, main, panel, onClose, onB
   const waitingToOpen = useRef(false);
   const contentMeasured = useRef(false);
   const keyboardSeen = useRef(false);
+  // Whether the keyboard was up when a panel opened: back on the main page it
+  // comes back only then (a sheet opened without it stays down).
+  const keyboardUp = useRef(false);
+  const keyboardOnMain = useRef(true);
   const noKeyboardTimer = useRef(null);
 
   const onClosed = () => {
@@ -83,6 +89,7 @@ export default function KeyboardSheet({ visible, view, main, panel, onClose, onB
     const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
       const h = e?.endCoordinates?.height || 0;
       keyboardSeen.current = true;
+      keyboardUp.current = true;
       if (h) lastKeyboardHeight = h;
       // Up for a box on a panel (not the main page coming back).
       if (viewRef.current !== 'main' && p.value > 0.99) panelKb.value = 1;
@@ -90,6 +97,9 @@ export default function KeyboardSheet({ visible, view, main, panel, onClose, onB
       if (h && viewRef.current === 'main') extra.value = withTiming(Math.max(0, h - bottomInset), { duration: 250, easing: SHEET_EASE });
     });
     const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', (e) => {
+      keyboardUp.current = false;
+      // Opened without a keyboard: once it's gone, a panel is the main page's height.
+      if (!opensWithKeyboard && viewRef.current === 'main') extra.value = withTiming(0, { duration: 250, easing: SHEET_EASE });
       kb.value = withTiming(0, { duration: ios ? e?.duration || 250 : 300, easing: SHEET_EASE });
     });
     return () => { show.remove(); hide.remove(); };
@@ -101,14 +111,15 @@ export default function KeyboardSheet({ visible, view, main, panel, onClose, onB
       t.value = 0;
       // The keyboard opens with the sheet: aim for where it will be. If none
       // comes (a hardware keyboard), settle down to the bottom instead.
-      kb.value = lastKeyboardHeight;
-      extra.value = Math.max(0, lastKeyboardHeight - bottomInset);
+      kb.value = opensWithKeyboard ? lastKeyboardHeight : 0;
+      // A panel takes the keyboard's room; with no keyboard up, none.
+      extra.value = opensWithKeyboard ? Math.max(0, lastKeyboardHeight - bottomInset) : 0;
       p.value = 0;
       panelKb.value = 0;
       mainH.value = 0;
       keyboardSeen.current = false;
       clearTimeout(noKeyboardTimer.current);
-      noKeyboardTimer.current = setTimeout(() => {
+      if (opensWithKeyboard) noKeyboardTimer.current = setTimeout(() => {
         if (!keyboardSeen.current) kb.value = withTiming(0, { duration: 260, easing: SHEET_EASE });
       }, 900);
       waitingToOpen.current = true; // once the sheet and its page have measured themselves
@@ -131,9 +142,11 @@ export default function KeyboardSheet({ visible, view, main, panel, onClose, onB
     if (view === 'main') {
       // The keyboard comes back up as the panel goes: count on it now.
       panelKb.value = 0;
-      kb.value = keyboardSeen.current ? lastKeyboardHeight : 0;
-      setTimeout(() => focusMain?.(), 0);
+      const back = opensWithKeyboard ? keyboardSeen.current : keyboardOnMain.current;
+      kb.value = back ? lastKeyboardHeight : 0;
+      if (back) setTimeout(() => focusMain?.(), 0);
     } else {
+      if (viewRef.current !== 'main' && p.value < 0.01) keyboardOnMain.current = keyboardUp.current;
       Keyboard.dismiss();
     }
     p.value = withTiming(view === 'main' ? 0 : 1, { duration: reduced ? 120 : PAGE_MS, easing: SHEET_EASE });

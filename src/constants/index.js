@@ -20,4 +20,6 @@ export const MAIN_TABS = [
   { key: 'MyTrips', label: 'My trips', icon: 'map-outline', activeIcon: 'map', route: 'MyTrips' },
   { key: 'Favorites', label: 'Favourites', icon: 'heart-outline', activeIcon: 'heart', route: 'Favorites' },
   { key: 'Community', label: 'Community', icon: 'people-outline', activeIcon: 'people', route: 'Community' },
+  // Your photo as the icon (a person outline for guests): see AppTabBar.
+  { key: 'Profile', label: 'Profile', icon: 'person-outline', activeIcon: 'person', route: 'Profile', avatar: true },
 ];

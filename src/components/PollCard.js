@@ -23,6 +23,7 @@ import { normalizePhotoUrl } from '../utils/placePhotos';
 import { DAY_SLOTS, isoToDay, dayLabel, stopForDay, placeToItineraryCategory } from '../utils/itinerary';
 import { timeAgo } from '../utils/timeAgo';
 import { ArrivalGlow } from './Motion';
+import PollVotesSheet from './PollVotesSheet';
 
 const SLOT_LABEL = Object.fromEntries(DAY_SLOTS.map((s) => [s.key, s.label]));
 const BAR_EASE = Easing.out(Easing.cubic);
@@ -96,8 +97,12 @@ export default function PollCard({
   expanded = true, onToggle, onChange, onRemoved, onAddedToItinerary, arrived = false,
 }) {
   const [busy, setBusy] = useState(null); // null | 'close' | 'add'
+  const [votesOpen, setVotesOpen] = useState(false); // "who voted" sheet
+  const [myId, setMyId] = useState(null);
   const meRef = useRef(null);
-  useEffect(() => { getStoredUser().then((u) => { meRef.current = u; }).catch(() => {}); }, []);
+  useEffect(() => {
+    getStoredUser().then((u) => { meRef.current = u; setMyId(u?.id ?? null); }).catch(() => {});
+  }, []);
 
   // ── Open / fold ──────────────────────────────────────────────────────────
   const reduceMotion = useReducedMotion();
@@ -279,6 +284,7 @@ export default function PollCard({
             closed={poll.isClosed}
             disabled={!poll.canVote}
             onPress={() => vote(o)}
+            onShowVoters={() => setVotesOpen(true)}
           />
         ))}
       </View>
@@ -288,19 +294,20 @@ export default function PollCard({
           {asker} · {timeAgo(poll.createdAt)}{closes && !poll.isClosed ? ` · ${closes}` : ''}
         </Text>
         <View style={styles.footActions}>
-          {poll.canManage && !poll.isClosed && (
+          {poll.totalVotes > 0 && (
             <TouchableOpacity
-              style={styles.endButton}
-              onPress={endPoll}
-              disabled={busy === 'close'}
+              style={styles.seeVotesPill}
+              onPress={() => setVotesOpen(true)}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               activeOpacity={0.8}
               accessibilityRole="button"
+              accessibilityLabel="See who voted"
             >
-              {busy === 'close'
-                ? <ActivityIndicator size="small" color={COLORS.primary} />
-                : <Text style={styles.endText}>End poll</Text>}
+              <Ionicons name="people-outline" size={13} color={COLORS.primary} />
+              <Text style={styles.seeVotes}>See votes</Text>
             </TouchableOpacity>
           )}
+          {busy === 'close' && <ActivityIndicator size="small" color={COLORS.primary} />}
           {poll.canManage && (
             <TouchableOpacity
               onPress={openMenu}
@@ -375,11 +382,18 @@ export default function PollCard({
           </View>
         </Animated.View>
       ) : body}
+      <PollVotesSheet
+        poll={poll}
+        visible={votesOpen}
+        myId={myId}
+        winnerId={winner?.id ?? null}
+        onClose={() => setVotesOpen(false)}
+      />
     </View>
   );
 }
 
-function OptionRow({ option, share, fill, mine, leading, won, closed, disabled, onPress }) {
+function OptionRow({ option, share, fill, mine, leading, won, closed, disabled, onPress, onShowVoters }) {
   const width = useSharedValue(fill);
   useEffect(() => {
     width.value = withTiming(fill, { duration: 420, easing: BAR_EASE });
@@ -416,20 +430,28 @@ function OptionRow({ option, share, fill, mine, leading, won, closed, disabled, 
         <Text style={[styles.optionText, closed && !won && styles.optionTextFaded, highlighted && styles.optionTextOn]} numberOfLines={2}>
           {option.text}
         </Text>
-        <Faces voters={option.voters} />
+        <Faces voters={option.voters} onPress={onShowVoters} />
         <Text style={[styles.pct, highlighted && styles.optionTextOn]}>{option.votes ? `${pct}%` : ''}</Text>
       </View>
     </Pressable>
   );
 }
 
-/** Up to three faces, then "+n". */
-function Faces({ voters }) {
+/** Up to three faces, then "+n". Tap them to see everyone who voted. */
+function Faces({ voters, onPress }) {
   if (!voters?.length) return null;
   const shown = voters.slice(0, 3);
   const extra = voters.length - shown.length;
   return (
-    <View style={styles.faces}>
+    // Its own press target inside the option row, so tapping the faces opens
+    // the voter list instead of casting a vote.
+    <Pressable
+      onPress={onPress}
+      hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+      style={({ pressed }) => [styles.faces, pressed && styles.facesPressed]}
+      accessibilityRole="button"
+      accessibilityLabel={`${voters.length} ${voters.length === 1 ? 'vote' : 'votes'}. See who voted`}
+    >
       {shown.map((v, i) => {
         const name = v.name || 'Traveller';
         return (
@@ -441,7 +463,7 @@ function Faces({ voters }) {
         );
       })}
       {extra > 0 && <Text style={styles.facesMore}>+{extra}</Text>}
-    </View>
+    </Pressable>
   );
 }
 
@@ -558,7 +580,11 @@ const styles = StyleSheet.create({
     paddingBottom: SIZES.spacing_md,
   },
   menu: {
-    paddingHorizontal: 4,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   options: {
     gap: 6,
@@ -654,6 +680,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  facesPressed: {
+    opacity: 0.6,
+  },
+  seeVotesPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: COLORS.backgroundWarm,
+  },
+  seeVotes: {
+    fontSize: SIZES.xs,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.primary,
+    includeFontPadding: false,
+  },
   face: {
     width: 20,
     height: 20,
@@ -698,21 +742,7 @@ const styles = StyleSheet.create({
   footActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SIZES.spacing_sm,
-  },
-  endButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.backgroundWarm,
-    minWidth: 76,
-    alignItems: 'center',
-  },
-  endText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.primary,
-    includeFontPadding: false,
+    gap: SIZES.spacing_md,
   },
   planned: {
     flexDirection: 'row',

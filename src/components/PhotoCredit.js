@@ -1,5 +1,5 @@
 import React, { useSyncExternalStore } from 'react';
-import { Linking, StyleSheet, Text } from 'react-native';
+import { Linking, Platform, StyleSheet, Text } from 'react-native';
 import { photoCredit, subscribePhotoCredits } from '../services/placePhotoStore';
 import { SIZES } from '../constants';
 
@@ -17,6 +17,7 @@ export default function PhotoCredit({ uri, style }) {
     <Text
       style={[styles.text, style]}
       numberOfLines={1}
+      maxFontSizeMultiplier={1}
       suppressHighlighting
       onPress={credit.url ? () => Linking.openURL(credit.url).catch(() => {}) : undefined}
       accessibilityRole={credit.url ? 'link' : 'text'}
@@ -31,10 +32,12 @@ const styles = StyleSheet.create({
   text: {
     flexShrink: 1,
     paddingVertical: 6,
-    fontSize: SIZES.sm,
+    // Kept small and quiet: it's a legal credit, not content. Android draws
+    // Poppins a touch larger, so it gets a smaller size again.
+    fontSize: Platform.OS === 'android' ? SIZES.xs - 1 : SIZES.xs,
     fontFamily: 'Poppins_400Regular',
-    color: 'rgba(255,255,255,0.9)',
-    textShadowColor: 'rgba(0,0,0,0.5)',
+    color: 'rgba(255,255,255,0.7)',
+    textShadowColor: 'rgba(0,0,0,0.4)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
     includeFontPadding: false,

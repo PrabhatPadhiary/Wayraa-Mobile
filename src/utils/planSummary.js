@@ -55,7 +55,8 @@ export function summarizePlan(items, days) {
     stays.push({
       key: stayKey(n.item),
       id: n.item.id,
-      title: n.item.title,
+      // "Check in · Svamitva" → "Svamitva": the section already says it's a stay.
+      title: (n.item.title || '').replace(/^check (in|out)\s*·\s*/i, ''),
       stopName: days[i].stop?.name || '',
       fromNight: i + 1,
       toNight: i + 1,
