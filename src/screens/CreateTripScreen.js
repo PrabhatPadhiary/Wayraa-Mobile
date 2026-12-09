@@ -27,6 +27,7 @@ import SignInSheet from '../components/SignInSheet';
 import DestinationPicker from '../components/DestinationPicker';
 import CreateTripTicket from '../components/CreateTripTicket';
 import BookableActivities from '../components/BookableActivities';
+import SlideToConfirm from '../components/SlideToConfirm';
 import { openOffer } from '../services/offersService';
 
 import { formatDateRange } from '../utils/tripDates';
@@ -709,19 +710,15 @@ export default function CreateTripScreen({ navigation, route }) {
         {/* Create: pinned to the bottom, above the keyboard when it's up. */}
         <View style={[styles.footer, { paddingBottom: bottomPad }]}>
           {!!error && <Text style={styles.footerError}>{error}</Text>}
-            <TouchableOpacity
-              style={[styles.submitButton, submitting && styles.submitButtonDisabled]}
-              onPress={handleSubmit}
-              disabled={submitting}
-              activeOpacity={0.9}
-              accessibilityRole="button"
-            >
-              {submitting ? (
-                <ActivityIndicator color={COLORS.white} />
-              ) : (
-                <Text style={styles.submitText}>Create trip</Text>
-              )}
-            </TouchableOpacity>
+            {/* The last step: slide to create ("Plan a trip to Maldives"). */}
+            <SlideToConfirm
+              label={name
+                ? <>Plan a trip to <Text style={styles.submitName}>{name}</Text></>
+                : 'Slide to create your trip'}
+              accessibilityLabel={name ? `Plan a trip to ${name}` : 'Create trip'}
+              onConfirm={handleSubmit}
+              busy={submitting}
+            />
             {!isAuthenticated && isAuthReady && (
               <Text style={styles.guestNote}>Free. You'll sign in to save it.</Text>
             )}
@@ -986,14 +983,6 @@ const styles = StyleSheet.create({
 
 
 
-  submitButton: {
-    backgroundColor: COLORS.accent,
-    paddingVertical: SIZES.spacing_base,
-    borderRadius: SIZES.radius_full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 54,
-  },
   guestNote: {
     marginTop: SIZES.spacing_sm,
     textAlign: 'center',
@@ -1003,13 +992,8 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
 
-  submitButtonDisabled: {
-    opacity: 0.7,
-  },
-  submitText: {
-    fontSize: SIZES.base,
+  submitName: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
-    includeFontPadding: false,
   },
 });

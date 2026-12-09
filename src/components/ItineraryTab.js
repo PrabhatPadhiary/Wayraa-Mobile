@@ -211,6 +211,8 @@ function animateNext() {
  * @param {(pollId) => void} [onOpenPoll]  a slot's "being voted on" line: show the poll (Overview)
  * @param {number|null} [initialDay]  open on this day (a whole-day number),
  *   e.g. from a day tapped in the Overview's "Trip at a glance"
+ * @param {{ slot: string, key: any }|null} [focusSlot]  a notification's part
+ *   of that day: scroll to it and let it glow (a new key plays it again)
  */
 export default function ItineraryTab({
   trip,
@@ -226,6 +228,7 @@ export default function ItineraryTab({
   onOpenPoll,
   onTripChanged,
   initialDay = null,
+  focusSlot = null,
 }) {
   // The floating tab bar (higher on Android with the three-button navigation bar).
   const TAB_BAR_SPACE = useFloatingBarBottom() + 64 + SIZES.spacing_sm;
@@ -377,6 +380,34 @@ export default function ItineraryTab({
   useEffect(() => {
     if (initialDay != null && daySet.has(initialDay)) setSelectedDay(initialDay);
   }, [initialDay]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A notification's part of the day: back on its day, then (once that day
+  // is drawn) scroll so the part sits under the header, and it glows once.
+  const [flashSlot, setFlashSlot] = useState(null);
+  useEffect(() => {
+    if (!focusSlot) return undefined;
+    if (initialDay != null && daySet.has(initialDay)) setSelectedDay(initialDay);
+    const timers = [];
+    const go = (tries) => {
+      zones.measure(`slot:${focusSlot.slot}`, (rect) => {
+        if (!rect) {
+          // Not drawn yet (still loading, or an empty "anytime"): try a little later.
+          if (tries > 0) timers.push(setTimeout(() => go(tries - 1), 250));
+          return;
+        }
+        // From the top of the plan's own scroll (it starts under the header).
+        zones.measure('timeline', (list) => {
+          const top = list ? list.y : headerH;
+          const target = Math.max(0, scrollPos.current.y + rect.y - top - SIZES.spacing_sm);
+          scrollRef.current?.scrollTo({ y: target, animated: true });
+          setFlashSlot(focusSlot.slot);
+          timers.push(setTimeout(() => setFlashSlot(null), 1600));
+        });
+      });
+    };
+    timers.push(setTimeout(() => go(8), 350));
+    return () => timers.forEach(clearTimeout);
+  }, [focusSlot?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The dates are a wheel: the chosen day turns to the middle.
   const wheelX = useSharedValue(0);
@@ -1396,6 +1427,8 @@ export default function ItineraryTab({
         collapsable={false}
         style={[styles.slot, slot.key === DAY_SLOTS[0].key && styles.slotFirst]}
       >
+        {/* Opened from a notification about this part of the day: it glows once. */}
+        <ArrivalGlow active={flashSlot === slot.key} radius={SIZES.radius_xl} />
         {/* One line down the whole day, from "Your day" to the evening: the
             parts of the day are points on it, the stops hang off it. */}
         <View style={styles.slotSpine} pointerEvents="none" />

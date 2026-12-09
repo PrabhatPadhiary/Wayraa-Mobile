@@ -728,7 +728,7 @@ export default function ProfileScreen({ navigation }) {
           />
           {!!nameError && <Text style={styles.nameError}>{nameError}</Text>}
           <TouchableOpacity
-            style={[styles.saveButton, (savingName || !nameDraft.trim()) && styles.saveButtonDisabled]}
+            style={[styles.saveButton, (savingName || !nameDraft.trim()) && !nameSaved && styles.saveButtonDisabled, nameSaved && styles.saveButtonDone]}
             onPress={saveName}
             disabled={savingName || nameSaved || !nameDraft.trim()}
             activeOpacity={0.9}
@@ -761,7 +761,7 @@ export default function ProfileScreen({ navigation }) {
           <Text style={styles.bioCounter}>{bioDraft.length}/{MAX_BIO}</Text>
           {!!bioError && <Text style={styles.nameError}>{bioError}</Text>}
           <TouchableOpacity
-            style={[styles.saveButton, savingBio && styles.saveButtonDisabled]}
+            style={[styles.saveButton, savingBio && !bioSaved && styles.saveButtonDisabled, bioSaved && styles.saveButtonDone]}
             onPress={saveBio}
             disabled={savingBio || bioSaved}
             activeOpacity={0.9}
@@ -1261,6 +1261,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: COLORS.accent,
+  },
+  // Saved: green underneath the green wash (no orange edge).
+  saveButtonDone: {
+    backgroundColor: COLORS.success,
   },
   saveButtonDisabled: {
     opacity: 0.5,

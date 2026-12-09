@@ -6,7 +6,10 @@ import {
   TouchableOpacity,
   Pressable,
   TextInput,
+  Linking,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
 import SheetModal from './SheetModal';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,24 +34,184 @@ import { useOnReconnect } from '../hooks/useNetwork';
 
 /**
  * Announcements on the trip's Overview: notes from the owner to everyone
- * ("Flight PNR AB123, meet at Gate 4, 6am"). The newest is shown in full,
- * older ones behind "+N earlier". The owner posts (everyone else gets a
- * notification), edits and deletes; everyone else reads.
+ * ("Flight PNR AB123, meet at Gate 4, 6am").
+ *
+ *  - The newest is a pinned note: warm paper with an orange edge, the message
+ *    first and big, who and when underneath. Links open, phone numbers call,
+ *    times stand out, and codes (a PNR, a booking number) get a Copy chip.
+ *  - Older ones: a one-line timeline under "Earlier"; tap one to read it.
+ *  - The owner posts (everyone else gets a notification), edits and deletes;
+ *    nothing posted yet: quick starts (flight, meeting point, what to bring).
  *
  * Hidden for non-owners until there's something to read.
  *
  * @param {string} tripId
  * @param {boolean} isOwner
  * @param {number} liveKey  bumps when someone changes the trip (live updates): reload
+ * @param {boolean} [flash]  glows once (opened from a notification)
+ * @param {boolean} [highlight]  the last days before the trip: the card stands
+ *   out, and an announcement from the last two days is marked New
  */
-export default function AnnouncementsCard({ tripId, isOwner, liveKey }) {
+const NEW_FOR_MS = 48 * 60 * 60 * 1000;
+const EARLIER_SHOWN = 3;
+
+// Starters for an empty board: the composer opens with the text to fill in.
+const QUICK_STARTS = [
+  { key: 'flight', icon: 'airplane', label: 'Flight details', text: 'Flight: … leaves at … from …. PNR: …' },
+  { key: 'meet', icon: 'location', label: 'Meeting point', text: 'Meet at … by …' },
+  { key: 'bring', icon: 'bag-handle', label: 'What to bring', text: 'Please bring: …' },
+];
+
+const parseTime = (iso) => Date.parse(String(iso || '').replace(/(\.\d{3})\d+/, '$1'));
+
+/** "Mon" this week, else "3 Dec". */
+function shortWhen(iso) {
+  const t = parseTime(iso);
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t);
+  const days = (Date.now() - t) / 86400000;
+  if (days < 1) return timeAgo(iso);
+  if (days < 6) return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
+  return `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]}`;
+}
+
+// ── Smart text: links, phone numbers, times, codes ───────────────────────────
+const TOKEN = new RegExp([
+  '(https?:\\/\\/[^\\s]+|www\\.[^\\s]+)', // 1 link
+  '(\\+?\\d[\\d\\s-]{8,}\\d)', // 2 phone (10+ digits, spaces / dashes allowed)
+  '(\\b\\d{1,2}(?::\\d{2})?\\s?(?:am|pm|AM|PM)\\b|\\b\\d{1,2}:\\d{2}\\b)', // 3 time
+].join('|'), 'g');
+// A code worth copying: 5–10 letters and digits, with both, or all capitals
+// after PNR / booking / ref / code ("AB12CD", "6E-512", "PNR XKQ7TZ").
+const CODE = /\b(?=[A-Z0-9-]{5,12}\b)(?=[A-Z0-9-]*[A-Z])(?=[A-Z0-9-]*\d)[A-Z0-9]+(?:-[A-Z0-9]+)*\b/g;
+const LABELLED_CODE = /\b(?:PNR|booking|ref(?:erence)?|code|confirmation)\s*(?:no\.?|number|#)?\s*[:#-]?\s*([A-Z0-9]{4,12})\b/gi;
+
+function codesIn(text) {
+  const out = [];
+  const add = (c) => { if (c && !out.includes(c)) out.push(c); };
+  for (const m of text.matchAll(LABELLED_CODE)) add(m[1].toUpperCase());
+  for (const m of text.matchAll(CODE)) add(m[0]);
+  return out.slice(0, 3);
+}
+
+function SmartText({ text, style, numberOfLines }) {
+  const parts = [];
+  let last = 0;
+  for (const m of text.matchAll(TOKEN)) {
+    if (m.index > last) parts.push(text.slice(last, m.index));
+    const [whole, link, phone, time] = m;
+    if (link) {
+      const url = link.replace(/[).,;!?]+$/, '');
+      const rest = link.slice(url.length);
+      parts.push(
+        <Text key={m.index} style={styles.link} onPress={() => Linking.openURL(/^https?:/i.test(url) ? url : `https://${url}`).catch(() => {})}>
+          {url}
+        </Text>
+      );
+      if (rest) parts.push(rest);
+    } else if (phone) {
+      parts.push(
+        <Text key={m.index} style={styles.link} onPress={() => Linking.openURL(`tel:${phone.replace(/[\s-]/g, '')}`).catch(() => {})}>
+          {phone}
+        </Text>
+      );
+    } else if (time) {
+      parts.push(<Text key={m.index} style={styles.time}>{whole}</Text>);
+    }
+    last = m.index + whole.length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return <Text style={style} selectable={!numberOfLines} numberOfLines={numberOfLines}>{parts}</Text>;
+}
+
+/** "Copy AB12CD" → "Copied" for a moment. */
+function CopyChip({ code }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const t = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(t);
+  }, [copied]);
+  return (
+    <TouchableOpacity
+      style={[styles.copyChip, copied && styles.copyChipDone]}
+      onPress={() => {
+        Clipboard.setStringAsync(code).catch(() => {});
+        Haptics.selectionAsync().catch(() => {});
+        setCopied(true);
+      }}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={copied ? `${code} copied` : `Copy ${code}`}
+    >
+      <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={13} color={copied ? COLORS.success : COLORS.accentDeep} />
+      <Text style={[styles.copyText, copied && styles.copyTextDone]}>{copied ? 'Copied' : code}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function Byline({ item, isNew, onMenu }) {
+  const name = item.author?.name || 'Former traveller';
+  return (
+    <View style={styles.byline}>
+      <View style={[styles.avatar, { backgroundColor: avatarColorFor(name) }]}>
+        {item.author?.photoUrl
+          ? <Image source={{ uri: cloudinarySized(item.author.photoUrl, IMAGE_WIDTH.AVATAR) }} style={[StyleSheet.absoluteFill, styles.avatarImage]} contentFit="cover" />
+          : <Text style={styles.avatarText}>{initialsFor(name)}</Text>}
+      </View>
+      <Text style={styles.author} numberOfLines={1}>{name.split(' ')[0]}</Text>
+      <Text style={styles.when}>· {timeAgo(item.createdAt)}{item.editedAt ? ' · edited' : ''}</Text>
+      {isNew && (
+        <View style={styles.newBadge}>
+          <Text style={styles.newBadgeText}>NEW</Text>
+        </View>
+      )}
+      {onMenu && (
+        <TouchableOpacity
+          style={styles.menu}
+          onPress={onMenu}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="Edit or delete announcement"
+        >
+          <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.textMuted} />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
+/** One announcement in full: the pinned note. */
+function Note({ item, isNew, arrived, onMenu }) {
+  const codes = codesIn(item.text);
+  const copyAll = () => {
+    Clipboard.setStringAsync(item.text).catch(() => {});
+    Haptics.selectionAsync().catch(() => {});
+  };
+  return (
+    <Pressable style={styles.note} onLongPress={copyAll} delayLongPress={350} accessibilityHint="Long press to copy">
+      <ArrivalGlow active={arrived} radius={14} />
+      <SmartText text={item.text} style={styles.noteText} />
+      {codes.length > 0 && (
+        <View style={styles.codes}>
+          {codes.map((c) => <CopyChip key={c} code={c} />)}
+        </View>
+      )}
+      <Byline item={item} isNew={isNew} onMenu={onMenu} />
+    </Pressable>
+  );
+}
+
+export default function AnnouncementsCard({ tripId, isOwner, liveKey, highlight = false, flash = false }) {
   // As last loaded, at once; the fresh copy loads behind it.
   const [items, setItems] = useState(() => peekAnnouncements(tripId) || []);
   const [loaded, setLoaded] = useState(() => !!peekAnnouncements(tripId));
   useEffect(() => {
     if (loaded) rememberAnnouncements(tripId, items);
   }, [loaded, items, tripId]);
-  const [expanded, setExpanded] = useState(false);
+  // Earlier: which one is open in full, and whether all of them are listed.
+  const [openId, setOpenId] = useState(null);
+  const [allEarlier, setAllEarlier] = useState(false);
   // An announcement that just came in (live): it glows once.
   const freshIds = useLiveArrivals(items, liveKey);
   const [composer, setComposer] = useState(null); // null | { id?, text }
@@ -104,10 +267,13 @@ export default function AnnouncementsCard({ tripId, isOwner, liveKey }) {
   }
 
   const [latest, ...earlier] = items;
-  const shown = expanded ? items : (latest ? [latest] : []);
+  const earlierShown = allEarlier ? earlier : earlier.slice(0, EARLIER_SHOWN);
+  const latestIsNew = !!latest && highlight && Date.now() - parseTime(latest.createdAt) < NEW_FOR_MS;
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, highlight && styles.cardHighlight]}>
+      {/* A notification opened it: a short glow. */}
+      <ArrivalGlow active={flash} radius={SIZES.radius_xl} />
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
           <View style={styles.titleIcon}>
@@ -119,93 +285,117 @@ export default function AnnouncementsCard({ tripId, isOwner, liveKey }) {
           <TouchableOpacity
             style={styles.postButton}
             onPress={() => setComposer({ text: '' })}
-            activeOpacity={0.8}
+            activeOpacity={0.7}
+            hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Post an announcement"
           >
-            <Ionicons name="add" size={16} color={COLORS.accent} />
+            <Ionicons name="add" size={18} color={COLORS.accentDeep} />
             <Text style={styles.postButtonText}>Post</Text>
           </TouchableOpacity>
         )}
       </View>
 
       {items.length === 0 ? (
-        // Owner, nothing posted yet: a gentle nudge.
-        <TouchableOpacity
-          style={styles.empty}
-          onPress={() => setComposer({ text: '' })}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel="Post an announcement"
-        >
+        // Owner, nothing posted yet: one line and quick starts.
+        <View>
           <Text style={styles.emptyText}>
-            Share flight details, meeting points or reminders. Everyone on the trip gets a notification.
+            {highlight ? 'The trip is close. Tell everyone what they need to know.' : 'Tell everyone on the trip. They get a notification.'}
           </Text>
-          <View style={styles.emptyCta}>
-            <Ionicons name="create-outline" size={15} color={COLORS.white} />
-            <Text style={styles.emptyCtaText}>Post an announcement</Text>
+          <View style={styles.starts}>
+            {QUICK_STARTS.map((q) => (
+              <TouchableOpacity
+                key={q.key}
+                style={styles.start}
+                onPress={() => setComposer({ text: q.text })}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={`Post ${q.label.toLowerCase()}`}
+              >
+                <Ionicons name={q.icon} size={14} color={COLORS.accentDeep} />
+                <Text style={styles.startText}>{q.label}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity
+              style={styles.start}
+              onPress={() => setComposer({ text: '' })}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Write an announcement"
+            >
+              <Ionicons name="create-outline" size={14} color={COLORS.accentDeep} />
+              <Text style={styles.startText}>Write your own</Text>
+            </TouchableOpacity>
           </View>
-        </TouchableOpacity>
+        </View>
       ) : (
         <>
-          {shown.map((item, i) => (
-            <AnnouncementRow
-              key={item.id}
-              item={item}
-              first={i === 0}
-              arrived={freshIds.has(item.id)}
-              onMenu={isOwner ? () => openMenu(item) : null}
-            />
-          ))}
+          <Note
+            item={latest}
+            isNew={latestIsNew}
+            arrived={freshIds.has(latest.id)}
+            onMenu={isOwner ? () => openMenu(latest) : null}
+          />
+
           {earlier.length > 0 && (
-            <TouchableOpacity
-              style={styles.more}
-              onPress={() => setExpanded((v) => !v)}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-            >
-              <Text style={styles.moreText}>
-                {expanded ? 'Show less' : `+${earlier.length} earlier`}
-              </Text>
-              <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color={COLORS.primaryLight} />
-            </TouchableOpacity>
+            <View style={styles.earlier}>
+              <Text style={styles.earlierTitle}>EARLIER</Text>
+              {earlierShown.map((item, i) => {
+                const open = openId === item.id;
+                const lastRow = i === earlierShown.length - 1;
+                return (
+                  <View key={item.id} style={styles.earlierRow}>
+                    {/* The timeline: a dot per announcement, a line between. */}
+                    <View style={styles.rail}>
+                      <View style={styles.railDot} />
+                      {!lastRow && <View style={styles.railLine} />}
+                    </View>
+                    {/* Up to three lines; tap for all of it, its codes and who posted it. */}
+                    <Pressable
+                      style={styles.earlierBody}
+                      onPress={() => setOpenId(open ? null : item.id)}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: open }}
+                      accessibilityHint={open ? 'Tap to fold' : 'Tap to read all of it'}
+                    >
+                      <View style={styles.earlierHead}>
+                        <Text style={styles.earlierWhen}>{shortWhen(item.createdAt)}</Text>
+                        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={COLORS.textMuted} />
+                      </View>
+                      <SmartText text={item.text} style={styles.earlierText} numberOfLines={open ? undefined : 3} />
+                      {open && codesIn(item.text).length > 0 && (
+                        <View style={[styles.codes, styles.earlierCodes]}>
+                          {codesIn(item.text).map((c) => <CopyChip key={c} code={c} />)}
+                        </View>
+                      )}
+                      {open && (
+                        <View style={styles.earlierByline}>
+                          <Byline item={item} onMenu={isOwner ? () => openMenu(item) : null} />
+                        </View>
+                      )}
+                    </Pressable>
+                  </View>
+                );
+              })}
+              {earlier.length > EARLIER_SHOWN && (
+                <TouchableOpacity
+                  style={styles.more}
+                  onPress={() => setAllEarlier((v) => !v)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.moreText}>
+                    {allEarlier ? 'Show less' : `Show all ${earlier.length}`}
+                  </Text>
+                  <Ionicons name={allEarlier ? 'chevron-up' : 'chevron-down'} size={14} color={COLORS.primaryLight} />
+                </TouchableOpacity>
+              )}
+            </View>
           )}
         </>
       )}
 
       <Composer tripId={tripId} draft={composer} onClose={() => setComposer(null)} onSaved={onSaved} />
-    </View>
-  );
-}
-
-function AnnouncementRow({ item, first, onMenu, arrived }) {
-  const name = item.author?.name || 'Former traveller';
-  return (
-    <View style={[styles.item, !first && styles.itemDivider]}>
-      <ArrivalGlow active={arrived} radius={12} style={styles.itemGlow} />
-      <View style={styles.itemHead}>
-        <View style={[styles.avatar, { backgroundColor: avatarColorFor(name) }]}>
-          {item.author?.photoUrl
-            ? <Image source={{ uri: cloudinarySized(item.author.photoUrl, IMAGE_WIDTH.AVATAR) }} style={[StyleSheet.absoluteFill, styles.avatarImage]} contentFit="cover" />
-            : <Text style={styles.avatarText}>{initialsFor(name)}</Text>}
-        </View>
-        <Text style={styles.author} numberOfLines={1}>{name.split(' ')[0]}</Text>
-        <Text style={styles.time}>
-          · {timeAgo(item.createdAt)}{item.editedAt ? ' · edited' : ''}
-        </Text>
-        {onMenu && (
-          <TouchableOpacity
-            style={styles.menu}
-            onPress={onMenu}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityRole="button"
-            accessibilityLabel="Edit or delete announcement"
-          >
-            <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.textMuted} />
-          </TouchableOpacity>
-        )}
-      </View>
-      <Text style={styles.text} selectable>{item.text}</Text>
     </View>
   );
 }
@@ -277,7 +467,9 @@ function Composer({ tripId, draft, onClose, onSaved }) {
           </Text>
         </View>
         <TouchableOpacity
-          style={[styles.saveButton, !canSave && !saved && styles.saveButtonDisabled]}
+          // Posted: the button itself turns green too, so no orange edge
+          // shows around the green wash.
+          style={[styles.saveButton, !canSave && !saved && styles.saveButtonDisabled, saved && styles.saveButtonDone]}
           onPress={save}
           disabled={!canSave}
           activeOpacity={0.9}
@@ -297,18 +489,23 @@ const styles = StyleSheet.create({
     padding: SIZES.spacing_base,
     marginBottom: SIZES.spacing_md,
     borderWidth: 1,
-    borderColor: '#F6DCCF',
+    borderColor: '#E9EDF1',
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
     shadowRadius: 10,
     elevation: 2,
   },
+  // Close to the trip: the card stands out from the rest of the page.
+  cardHighlight: {
+    borderWidth: 1.5,
+    borderColor: COLORS.accent,
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: SIZES.spacing_sm,
+    marginBottom: SIZES.spacing_md,
   },
   titleRow: {
     flexDirection: 'row',
@@ -329,52 +526,96 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     includeFontPadding: false,
   },
+  // A plain text button, like "+ Add" elsewhere on the page.
   postButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    paddingVertical: 4,
   },
   postButtonText: {
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accent,
+    color: COLORS.accentDeep,
     includeFontPadding: false,
-    textAlignVertical: 'center',
   },
-  item: {
-    paddingVertical: SIZES.spacing_sm,
+
+  // The newest: a pinned note (warm paper, an orange edge).
+  note: {
+    borderRadius: 14,
+    backgroundColor: '#FFF7F2',
+    borderLeftWidth: 4,
+    borderLeftColor: COLORS.accent,
+    paddingVertical: SIZES.spacing_md,
+    paddingLeft: SIZES.spacing_md,
+    paddingRight: SIZES.spacing_md,
+    gap: SIZES.spacing_sm,
   },
-  itemGlow: {
-    left: -8,
-    right: -8,
+  noteText: {
+    fontSize: SIZES.base,
+    lineHeight: 24,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
-  itemDivider: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: COLORS.border,
+  link: {
+    color: COLORS.accentDeep,
+    fontFamily: 'Poppins_600SemiBold',
+    textDecorationLine: 'underline',
   },
-  itemHead: {
+  time: {
+    fontFamily: 'Poppins_700Bold',
+    color: COLORS.textPrimary,
+  },
+  codes: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  copyChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#F3C9B6',
+    backgroundColor: COLORS.white,
+  },
+  copyChipDone: {
+    borderColor: '#BFE3CE',
+  },
+  copyText: {
+    fontSize: SIZES.sm,
+    fontFamily: 'DMMono_500Medium',
+    letterSpacing: 0.5,
+    color: COLORS.accentDeep,
+    includeFontPadding: false,
+  },
+  copyTextDone: {
+    fontFamily: 'Poppins_600SemiBold',
+    letterSpacing: 0,
+    color: COLORS.success,
+  },
+  byline: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 6,
   },
   avatar: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
   },
   avatarImage: {
-    borderRadius: 12,
+    borderRadius: 11,
   },
   avatarText: {
-    fontSize: 10,
+    fontSize: 9,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
     includeFontPadding: false,
@@ -383,24 +624,97 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
+    color: COLORS.textSecondary,
     includeFontPadding: false,
   },
-  time: {
+  when: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+  newBadge: {
+    marginLeft: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 5,
+    backgroundColor: COLORS.accentDeep,
+  },
+  newBadgeText: {
+    fontSize: 9,
+    lineHeight: 14,
+    fontFamily: 'DMMono_500Medium',
+    letterSpacing: 0.8,
+    color: COLORS.white,
     includeFontPadding: false,
   },
   menu: {
     marginLeft: 'auto',
     paddingHorizontal: 4,
   },
-  text: {
+
+  // Earlier: a one-line timeline.
+  earlier: {
+    marginTop: SIZES.spacing_md,
+  },
+  earlierTitle: {
+    fontSize: 10,
+    fontFamily: 'DMMono_500Medium',
+    letterSpacing: 1.2,
+    color: COLORS.textMuted,
+    marginBottom: 4,
+  },
+  earlierRow: {
+    flexDirection: 'row',
+    gap: SIZES.spacing_md,
+  },
+  rail: {
+    width: 10,
+    alignItems: 'center',
+    paddingTop: 12,
+  },
+  railDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: COLORS.primaryLight,
+    backgroundColor: COLORS.white,
+  },
+  railLine: {
+    flex: 1,
+    width: 1.5,
+    marginTop: 2,
+    backgroundColor: COLORS.border,
+  },
+  earlierBody: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 8,
+  },
+  earlierHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 2,
+  },
+  earlierText: {
     fontSize: SIZES.md,
     lineHeight: 21,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  earlierCodes: {
+    marginTop: SIZES.spacing_sm,
+  },
+  earlierByline: {
+    marginTop: SIZES.spacing_sm,
+  },
+  earlierWhen: {
+    fontSize: SIZES.xs,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textMuted,
     includeFontPadding: false,
   },
   more: {
@@ -408,7 +722,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 4,
-    paddingTop: SIZES.spacing_xs,
+    marginLeft: 10 + SIZES.spacing_md,
+    paddingTop: 4,
   },
   moreText: {
     fontSize: SIZES.sm,
@@ -416,11 +731,8 @@ const styles = StyleSheet.create({
     color: COLORS.primaryLight,
     includeFontPadding: false,
   },
-  empty: {
-    padding: SIZES.spacing_md,
-    borderRadius: SIZES.radius_lg,
-    backgroundColor: '#FFF6F1',
-  },
+
+  // Nothing posted yet (owner): a line and quick starts.
   emptyText: {
     fontSize: SIZES.sm,
     lineHeight: 19,
@@ -428,23 +740,28 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     includeFontPadding: false,
   },
-  emptyCta: {
+  starts: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SIZES.spacing_sm,
+    marginTop: SIZES.spacing_md,
+  },
+  start: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
     gap: 6,
-    marginTop: SIZES.spacing_sm,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.accent,
+    borderRadius: 12,
+    backgroundColor: '#FFF7F2',
+    borderWidth: 1,
+    borderColor: '#F6DCCF',
   },
-  emptyCtaText: {
+  startText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.white,
+    color: COLORS.accentDeep,
     includeFontPadding: false,
-    textAlignVertical: 'center',
   },
   backdrop: {
     flex: 1,
@@ -526,6 +843,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: COLORS.accent,
+  },
+  saveButtonDone: {
+    backgroundColor: COLORS.success,
   },
   saveButtonDisabled: {
     opacity: 0.5,

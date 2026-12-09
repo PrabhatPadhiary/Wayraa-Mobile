@@ -19,6 +19,7 @@ import { FilterChips, GridSkeleton } from '../components';
 import BookableActivities from '../components/BookableActivities';
 import FilterSheet from '../components/FilterSheet';
 import PickToggle from '../components/PickToggle';
+import StopMenu from '../components/StopMenu';
 import { useBottomBar } from '../context/BottomBarContext';
 import {
   getPlaceDetails,
@@ -78,6 +79,9 @@ const FILTER_ICONS = {
  * picker for that trip: each card gets an add/remove toggle instead of a heart,
  * and the bottom button becomes "Done".
  */
+// No stops to switch between (one-stop trips, or not picking).
+const NO_STOPS = [];
+
 export default function DestinationDetailScreen({ navigation, route }) {
   // The bottom bar slides away while scrolling down, back on scroll up.
   const { placeId, name, secondary, pickForTrip } = route.params || {};
@@ -392,6 +396,29 @@ export default function DestinationDetailScreen({ navigation, route }) {
     });
   }, [pickForTrip, isFocused, doneLabel, pickChanged, pickSaving, confirmPicks, claimBar, barOwner]);
 
+  // Multi-stop trips: switch which stop the picks go to, from a dropdown
+  // under "Adding to …". The page reopens for that stop (unsaved ticks get
+  // the usual "Discard?" first).
+  const pickStops = pickForTrip?.stops || NO_STOPS;
+  const stopSwitchRef = useRef(null);
+  const [stopMenu, setStopMenu] = useState(null); // null | { top }
+  const openStopMenu = useCallback(() => {
+    stopSwitchRef.current?.measureInWindow((x, y, w, h) => setStopMenu({ top: y + h + 8 }));
+  }, []);
+  const closeStopMenu = useCallback(() => setStopMenu(null), []);
+  const pickStop = useCallback((st) => {
+    setStopMenu(null);
+    if (st.id === pickForTrip?.destinationId) return;
+    navigation.replace('DestinationDetail', {
+      placeId: st.googlePlaceId,
+      name: st.name,
+      secondary: '',
+      // Keep the type being browsed (Food stays Food).
+      startCategory: activeCategory,
+      pickForTrip: { ...pickForTrip, destinationId: st.id, saved: st.saved },
+    });
+  }, [pickForTrip, navigation, activeCategory]);
+
   // Leaving with ticks that aren't saved: ask before throwing them away.
   // (Reads the draft as it is now: right after saving, this runs before the
   // screen has re-rendered.)
@@ -695,9 +722,27 @@ export default function DestinationDetailScreen({ navigation, route }) {
             </Animated.Text>
             {!!(pickForTrip || secondary || details?.formattedAddress) && (
               <Animated.View style={fold(24)}>
-                <Text style={styles.headerSubtitle} numberOfLines={1}>
-                  {pickForTrip ? `Adding to ${pickForTrip.tripName}` : (secondary || details?.formattedAddress)}
-                </Text>
+                {pickStops.length > 1 ? (
+                  // Multi-stop trip: which stop the picks go to, and a switch.
+                  <TouchableOpacity
+                    ref={stopSwitchRef}
+                    style={styles.stopSwitch}
+                    onPress={stopMenu ? closeStopMenu : openStopMenu}
+                    activeOpacity={0.7}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Adding to ${name} in ${pickForTrip.tripName}. Change stop`}
+                  >
+                    <Text style={[styles.headerSubtitle, styles.stopSwitchText]} numberOfLines={1}>
+                      Adding to {(name || '').split(',')[0]}
+                    </Text>
+                    <Ionicons name={stopMenu ? 'chevron-up' : 'chevron-down'} size={16} color={COLORS.accentDeep} />
+                  </TouchableOpacity>
+                ) : (
+                  <Text style={styles.headerSubtitle} numberOfLines={1}>
+                    {pickForTrip ? `Adding to ${pickForTrip.tripName}` : (secondary || details?.formattedAddress)}
+                  </Text>
+                )}
               </Animated.View>
             )}
           </View>
@@ -750,6 +795,20 @@ export default function DestinationDetailScreen({ navigation, route }) {
         selected={activeChip}
         onApply={(choice) => { if (choice !== activeChip) handleChipSelect(choice); }}
         onClose={() => setFiltersOpen(false)}
+      />
+
+      {/* Which stop to add to: a dropdown under "Adding to …". */}
+      <StopMenu
+        top={stopMenu?.top ?? null}
+        title="ADD PLACES TO"
+        stops={pickStops.map((st) => ({
+          ...st,
+          // This stop: what's ticked now; the others: as saved when Explore opened.
+          count: st.id === pickForTrip?.destinationId && pickedMap ? pickedMap.size : (st.saved || []).length,
+        }))}
+        currentId={pickForTrip?.destinationId}
+        onPick={pickStop}
+        onClose={closeStopMenu}
       />
     </SafeAreaView>
   );
@@ -862,6 +921,19 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     textAlign: 'center',
     includeFontPadding: false,
+  },
+  stopSwitch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    marginTop: 2,
+  },
+  stopSwitchText: {
+    marginTop: 0,
+    flexShrink: 1,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentDeep,
   },
   headerSubtitle: {
     fontSize: SIZES.md,

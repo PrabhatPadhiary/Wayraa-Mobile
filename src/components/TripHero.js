@@ -39,7 +39,7 @@ function HeroPage({ photo, width, height, load }) {
 }
 
 /**
- * @param {string} title
+ * @param {string} [title]   left out where the page shows the name elsewhere (the trip's ticket)
  * @param {object|null} countdown  { icon, value, label, sub, progress, color }
  * @param {Array<{ key: string, uri: string|null, name: string }>} photos
  * @param {number} height
@@ -103,9 +103,11 @@ export default function TripHero({ title, countdown, photos, height, bottomInset
             Stop {page + 1} of {photos.length} · {photos[page]?.name}
           </Text>
         )}
-        <Text style={styles.title} numberOfLines={2} accessibilityRole="header">
-          {title}
-        </Text>
+        {!!title && (
+          <Text style={styles.title} numberOfLines={2} accessibilityRole="header">
+            {title}
+          </Text>
+        )}
 
         {pillText && (
           <View style={styles.pill} accessible accessibilityLabel={pillText}>

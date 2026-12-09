@@ -24,6 +24,7 @@ import RefreshSpinner from '../components/RefreshSpinner';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { useOnReconnect } from '../hooks/useNetwork';
 import { showSignIn } from '../components/SignInHost';
+import { tripOpenParams } from '../utils/notificationTarget';
 
 const PAGE = 30;
 
@@ -116,12 +117,10 @@ export default function NotificationsScreen({ navigation }) {
       navigation.navigate('Reports'); // same stack as the bell
       return;
     }
+    // Stories and trips open on top of the notifications (this stack has
+    // them), so back comes back here, and Home stays the Home tab.
     if (item.journalId) {
-      navigation.navigate('Community', {
-        screen: 'JournalDetail',
-        params: { journalId: item.journalId, title: item.title, focusComments: true },
-        initial: false,
-      });
+      navigation.navigate('JournalDetail', { journalId: item.journalId, title: item.title, focusComments: true });
       return;
     }
     if (!item.tripId) return;
@@ -130,12 +129,8 @@ export default function NotificationsScreen({ navigation }) {
       navigation.navigate('WriteJournal', { tripId: item.tripId });
       return;
     }
-    navigation.navigate('MyTrips', {
-      screen: 'TripDetail',
-      // A checklist reminder opens the trip's checklist.
-      params: { tripId: item.tripId, tripName: item.title, initialTab: item.type === 'reminder' ? 'checklist' : undefined },
-      initial: false, // keep My Trips underneath, so back lands there
-    });
+    // Itinerary changes open that day (and part of it); a reminder, the checklist.
+    navigation.navigate('TripDetail', { tripId: item.tripId, tripName: item.title, ...tripOpenParams(item) });
   };
 
   const today = items.filter((n) => isToday(n.createdAt));

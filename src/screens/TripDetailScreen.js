@@ -12,6 +12,7 @@ import {
   Dimensions,
   ActivityIndicator,
   BackHandler,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
@@ -19,6 +20,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useReducedMotion } from 'react-native-reanimated';
+import { ArrivalGlow } from '../components/Motion';
 import GoogleMapsLogo from '../components/GoogleMapsLogo';
 import RatingRow from '../components/RatingRow';
 import { COLORS, SIZES, TRIP_HERO_HEIGHT } from '../constants';
@@ -27,6 +29,9 @@ import { avatarColorFor, initialsFor } from '../utils/avatars';
 import TripHero from '../components/TripHero';
 import AnnouncementsCard from '../components/AnnouncementsCard';
 import PollsCard from '../components/PollsCard';
+import BeforeYouGoCard from '../components/BeforeYouGoCard';
+import StopMenu from '../components/StopMenu';
+import { isStay, stayNights } from '../utils/stays';
 import { showTripActionMenu, showMemberTripMenu, confirmDeleteTrip, confirmLeaveTrip } from '../utils/tripActions';
 import { useBottomBar } from '../context/BottomBarContext';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
@@ -36,6 +41,7 @@ import {
   getExpenses,
   getItinerary,
   getTripWeather,
+  peekTripWeather,
   peekExpenses,
   peekItinerary,
   getStoredUser,
@@ -163,52 +169,6 @@ function SectionTitle({ icon, tint, color, title }) {
   );
 }
 
-/** Icon colors for the countdown pill on the hero, by tone. */
-const COUNTDOWN_TONES = {
-  soon: { tint: '#FDEFEA', color: COLORS.accent },
-  later: { tint: '#ECF1F5', color: COLORS.primaryLight },
-  done: { tint: '#E8F5EE', color: '#327956' },
-};
-
-/**
- * Countdown copy for the trip, or null when there are no dates.
- * `progress` (0..1) is set while the trip is under way.
- */
-function countdownInfo(trip) {
-  const status = (trip.status || '').toLowerCase();
-  const until = daysUntil(trip.startDate);
-  const left = trip.endDate ? daysUntil(trip.endDate) : null;
-  const startLabel = trip.startDate ? formatDay(new Date(trip.startDate), true) : null;
-  const endLabel = trip.endDate ? formatDay(new Date(trip.endDate), true) : null;
-
-  if (status === 'completed' || (left !== null && left < 0)) {
-    return {
-      icon: 'checkmark-circle', tone: 'done', value: 'Trip complete', label: '',
-      sub: endLabel ? `Ended ${endLabel}` : 'Hope it was a good one',
-    };
-  }
-  if (until === null) return null;
-  if (until > 0) {
-    return {
-      icon: 'time', tone: until <= 7 ? 'soon' : 'later',
-      value: String(until), label: until === 1 ? 'day to go' : 'days to go',
-      sub: `Starts ${startLabel}`,
-    };
-  }
-  if (until === 0) {
-    return { icon: 'airplane', tone: 'soon', value: 'Today', label: 'your trip starts', sub: endLabel ? `Until ${endLabel}` : '' };
-  }
-  // Under way.
-  const total = dayCount(trip.startDate, trip.endDate);
-  const dayNo = 1 - until;
-  return {
-    icon: 'airplane', tone: 'soon',
-    value: `Day ${dayNo}`, label: total ? `of ${total}` : 'of your trip',
-    sub: endLabel ? `Ends ${endLabel}` : '',
-    progress: total ? Math.min(1, dayNo / total) : null,
-  };
-}
-
 function formatBudget(amount, currency) {
   if (amount == null) return null;
   return formatMoney(amount, currency);
@@ -217,7 +177,9 @@ function formatBudget(amount, currency) {
 /**
  * TripDetailScreen - overview of one trip: hero, summary and saved places.
  *
- * Route params: { tripId, tripName, initialTab? }  initialTab: overview |
+ * Route params: { tripId, tripName, initialTab?, initialDay?, initialSlot?, openAt? }
+ * initialDay (yyyy-MM-dd) / initialSlot: a notification's itinerary day and
+ * part of it; openAt: set on each notification tap. initialTab: overview |
  * itinerary | budget | checklist (My Trips' quick buttons open a tab directly).
  */
 // "Trip at a glance": a colour per stay on the nights bar.
@@ -275,8 +237,18 @@ export default function TripDetailScreen({ navigation, route }) {
   // header). The other tabs start at the top; coming back to Overview returns
   // to where you were on it (e.g. after opening a day from "Trip at a glance"),
   // with the header bar and status bar to match.
-  // A day tapped in "Trip at a glance": the Itinerary tab opens on it.
-  const [itinStartDay, setItinStartDay] = useState(null);
+  // A day tapped in "Trip at a glance" (or a notification's day): the
+  // Itinerary tab opens on it.
+  const [itinStartDay, setItinStartDay] = useState(() => (
+    route.params?.initialTab === 'itinerary' && route.params?.initialDay ? itinDay(route.params.initialDay) : null
+  ));
+  // A notification's part of that day: the Itinerary scrolls to it and it
+  // glows ({ slot, key }: a new key each time, so the same one plays again).
+  const [itinFocusSlot, setItinFocusSlot] = useState(() => (
+    route.params?.initialTab === 'itinerary' && route.params?.initialSlot
+      ? { slot: route.params.initialSlot, key: route.params.openAt || 1 }
+      : null
+  ));
   // A poll asked for from the Itinerary ("being voted on"): Overview shows it.
   const [focusPollId, setFocusPollId] = useState(null);
   // A stay made by hand (an Airbnb) tapped on Overview: it has no place page.
@@ -297,6 +269,40 @@ export default function TripDetailScreen({ navigation, route }) {
     darkStatusBarRef.current = dark;
     setDarkStatusBar(dark);
   }, [scrollY]);
+
+  // A notification tapped while this trip is already open (or open below):
+  // go to the tab, day and part of the day it's about.
+  const openAt = route.params?.openAt;
+  const seenOpenAt = useRef(openAt);
+  useEffect(() => {
+    if (!openAt || openAt === seenOpenAt.current) return;
+    seenOpenAt.current = openAt;
+    const { initialTab, initialDay, initialSlot } = route.params || {};
+    if (!TRIP_TABS.some((t) => t.key === initialTab)) return;
+    selectTab(initialTab);
+    if (initialTab === 'itinerary') {
+      if (initialDay) setItinStartDay(itinDay(initialDay));
+      setItinFocusSlot(initialSlot ? { slot: initialSlot, key: openAt } : null);
+    }
+  }, [openAt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A notification's spot (see tripOpenParams): an expense in Budget, or on
+  // Overview the Saved spots of a stop, the Announcements card, a poll or the
+  // Travellers sheet. `pendingFocus` waits until the trip has loaded.
+  const [pendingFocus, setPendingFocus] = useState(() => (
+    route.params?.focus ? { focus: route.params.focus, id: route.params.focusId, key: route.params.openAt || 1 } : null
+  ));
+  const seenFocusAt = useRef(route.params?.focus ? route.params.openAt : null);
+  useEffect(() => {
+    const p = route.params || {};
+    if (!p.focus || !p.openAt || p.openAt === seenFocusAt.current) return;
+    seenFocusAt.current = p.openAt;
+    setPendingFocus({ focus: p.focus, id: p.focusId, key: p.openAt });
+  }, [route.params?.openAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [focusExpense, setFocusExpense] = useState(null);
+  const [flashCard, setFlashCard] = useState(null); // 'announcements' | 'spots'
+  const announcementsRef = useRef(null);
+  const savedSpotsRef = useRef(null);
 
   // Budget / Itinerary / Checklist are sections of this screen, not screens of
   // their own, so "back" from one returns to Overview instead of leaving the
@@ -323,7 +329,8 @@ export default function TripDetailScreen({ navigation, route }) {
   // Selected stop: its places are listed and "Add place" adds to it.
   const [addDestId, setAddDestId] = useState('');
   // Active tab of the saved-places switcher.
-  const [placeTab, setPlaceTab] = useState('all');
+  // Saved spots shows every kind, grouped (no type filters).
+  const placeTab = 'all';
   // Destination sheet: null (closed) | { mode: 'add' } | { mode: 'edit', dest }
   const [destSheet, setDestSheet] = useState(null);
   // Destination id currently being removed (shows a spinner on its row).
@@ -542,6 +549,46 @@ export default function TripDetailScreen({ navigation, route }) {
   const [tripDatesOpen, setTripDatesOpen] = useState(false);
   // Travellers sheet: who's on the trip, and inviting friends.
   const [travellersOpen, setTravellersOpen] = useState(false);
+
+  // Carry out a notification's spot once the trip is on screen. Timers live
+  // in a ref: clearing pendingFocus re-runs this effect, which mustn't cancel them.
+  const focusTimers = useRef([]);
+  useEffect(() => () => focusTimers.current.forEach(clearTimeout), []);
+  useEffect(() => {
+    if (!pendingFocus || !trip) return undefined;
+    const { focus, id, key } = pendingFocus;
+    setPendingFocus(null);
+    if (focus === 'expense') {
+      if (id) setFocusExpense({ id, key });
+      return undefined;
+    }
+    if (focus === 'travellers') {
+      setTravellersOpen(true);
+      return undefined;
+    }
+    if (focus === 'poll' && id) {
+      setFocusPollId(id); // PollsCard opens it and scrolls to it
+      return undefined;
+    }
+    if (focus === 'spots' && id && (trip.destinations || []).some((d) => d.id === id)) setAddDestId(id);
+    const ref = focus === 'announcements' ? announcementsRef : focus === 'spots' ? savedSpotsRef : null;
+    if (!ref) return undefined;
+    const timers = focusTimers.current;
+    const go = (tries) => {
+      if (!ref.current?.measureInWindow) {
+        if (tries > 0) timers.push(setTimeout(() => go(tries - 1), 300));
+        return;
+      }
+      ref.current.measureInWindow((x, y) => {
+        // Its top a little under the header bar, like a poll.
+        overviewScrollRef.current?.scrollTo({ y: Math.max(0, overviewYRef.current + y - insets.top - 90), animated: true });
+        setFlashCard(focus);
+        timers.push(setTimeout(() => setFlashCard(null), 1600));
+      });
+    };
+    timers.push(setTimeout(() => go(10), 400));
+    return undefined;
+  }, [pendingFocus, !!trip]); // eslint-disable-line react-hooks/exhaustive-deps
   // The ticket's invite QR, for people who can invite; tapping it shows it big.
   // Saved from last time, so the QR is there straight away.
   const [shareLinks, setShareLinks] = useState(() => peekShareLinks(tripId) || null);
@@ -598,10 +645,15 @@ export default function TripDetailScreen({ navigation, route }) {
       .catch(() => { if (!cancelled && !savedPlan) setPlanItems(null); });
     return () => { cancelled = true; };
   }, [tripLoaded, activeTab, isFocused, tripId]);
+  // Day 1's sky for Before you go (the saved copy at once).
+  const [weather, setWeather] = useState(() => peekTripWeather(tripId));
   // The day card's weather, asked for as the trip opens: by the time the
   // Itinerary tab is tapped it's usually there (it's saved, and shared).
   useEffect(() => {
-    if (tripLoaded) getTripWeather(tripId);
+    if (!tripLoaded) return undefined;
+    let cancelled = false;
+    getTripWeather(tripId).then((w) => { if (!cancelled && w) setWeather(w); });
+    return () => { cancelled = true; };
   }, [tripLoaded, tripId]);
   useEffect(() => {
     if (!isFocused || !tripLoaded) return;
@@ -1156,6 +1208,13 @@ export default function TripDetailScreen({ navigation, route }) {
     : (['stays', 'food', 'activities'].find((k) => !shownPlaces.some((p) => sectionKeyFor(p.category) === k)) || 'stays');
   const addSection = PLACE_FILTERS.find((s) => s.key === addCategory) || PLACE_FILTERS[1];
 
+  // Saved spots' stop dropdown (multi-stop trips), under "in Bengaluru ▾".
+  const spotsStopRef = useRef(null);
+  const [spotsStopMenu, setSpotsStopMenu] = useState(null); // null | { top }
+  const openSpotsStopMenu = () => {
+    spotsStopRef.current?.measureInWindow((x, y, w, h) => setSpotsStopMenu({ top: y + h + 8 }));
+  };
+
   const openAddPlaces = () => {
     if (!trip || !addTarget?.googlePlaceId) return;
     navigation.navigate('DestinationDetail', {
@@ -1169,6 +1228,17 @@ export default function TripDetailScreen({ navigation, route }) {
         tripName: trip.name,
         // Already-saved places, so the picker can show its ticks immediately.
         saved: (addTarget.places || []).map((p) => [p.placeId, p.id]),
+        // Multi-stop trips: every stop, so Explore can switch which one it adds to.
+        stops: sortedDestinations.length > 1
+          ? sortedDestinations
+            .filter((d) => d.googlePlaceId && !d.saving)
+            .map((d) => ({
+              id: d.id,
+              name: d.name,
+              googlePlaceId: d.googlePlaceId,
+              saved: (d.places || []).map((p) => [p.placeId, p.id]),
+            }))
+          : undefined,
       },
     });
   };
@@ -1321,18 +1391,19 @@ export default function TripDetailScreen({ navigation, route }) {
       memberCount: listTrip?.memberCount ?? ticketProps.memberCount,
     },
     isOwner: passLook.isOwner ?? isOwner,
+    // The page's Travellers card shows who's going: the ticket says your role.
+    role: trip.myRole || null,
     hostName: passLook.host ?? null,
     showYear: passLook.showYear ?? false,
   };
   // A copy for the rip when the trip is deleted (see removeTrip), and for the
   // flight back to My Trips.
   ticketCopy.current = <TripBoardingPass {...passProps} />;
-  // Countdown pill on the hero ("9 days to go", "Day 3 of 8", ...), with its
-  // icon color picked by tone.
-  const countdownBase = countdownInfo(trip);
-  const countdown = countdownBase
-    ? { ...countdownBase, color: COUNTDOWN_TONES[countdownBase.tone]?.color }
-    : null;
+  // The last days before the trip (3 days out to the day it starts): the
+  // page leads with what's left (Before you go, announcements, polls).
+  const untilStart = daysUntil(trip.startDate);
+  const almostThere = (trip.status || '').toLowerCase() !== 'completed'
+    && untilStart != null && untilStart >= 0 && untilStart <= 3;
   const createdOn = trip.createdAt ? formatDay(new Date(trip.createdAt), true) : null;
 
   // Shared by the Saved spots card and list layouts.
@@ -1376,8 +1447,122 @@ export default function TripDetailScreen({ navigation, route }) {
     );
   };
 
+  // Stays in Saved spots: each one's colour, the same as its piece in Trip at
+  // a glance's "Where you'll stay" bar (by the order you sleep there).
+  // (Worked out here, not in a hook: this is past the screen's early returns.)
+  const stayColorById = (() => {
+    const out = {};
+    const days = tripDays(trip, sortedDestinations);
+    if (!days.length || !planItems) return out;
+    summarizePlan(planItems, days).stays.forEach((st, i) => {
+      if (st.key && out[st.key] == null) out[st.key] = STAY_COLORS[i % STAY_COLORS.length];
+    });
+    return out;
+  })();
+  const tripStartDay = itinDay(trip?.startDate);
+
+  /**
+   * A stay's extra lines: its nights ("3 nights · Sat 13 Dec → Tue 16 Dec")
+   * and N1–3 against the trip's nights; where it's booked ("via Airbnb"),
+   * and the check-in / out times.
+   */
+  const stayInfo = (place) => {
+    const n = stayNights(place);
+    const count = n ? n.to - n.from : 0;
+    const first = n && tripStartDay != null ? n.from - tripStartDay + 1 : null;
+    const nightsTag = first != null && first > 0 ? (count > 1 ? `N${first}–${first + count - 1}` : `N${first}`) : null;
+    const url = (place.bookingUrl || '').trim();
+    let via = null;
+    if (/^https?:\/\//i.test(url)) {
+      const host = url.replace(/^https?:\/\//i, '').split('/')[0].replace(/^www\./i, '').toLowerCase();
+      via = /airbnb\./.test(host) ? 'Airbnb'
+        : /booking\.com/.test(host) ? 'Booking.com'
+          : /agoda\./.test(host) ? 'Agoda'
+            : /makemytrip\./.test(host) ? 'MakeMyTrip'
+              : /goibibo\./.test(host) ? 'Goibibo'
+                : /expedia\./.test(host) ? 'Expedia'
+                  : /hotels\.com/.test(host) ? 'Hotels.com'
+                    : host;
+    }
+    const times = [place.checkInTime && `in ${place.checkInTime}`, place.checkOutTime && `out ${place.checkOutTime}`].filter(Boolean);
+    return {
+      nightsLine: n ? `${count} ${count === 1 ? 'night' : 'nights'} · ${itinDayLabel(n.from)} → ${itinDayLabel(n.to)}` : null,
+      nightsTag,
+      bookingLine: [via && `via ${via}`, ...times].filter(Boolean).join(' · '),
+      url: via ? url : null,
+      color: stayColorById[place.id] || STAY_COLORS[0],
+    };
+  };
+  const openBooking = (url) => {
+    Linking.openURL(url).catch(() => showAlert("Couldn't open the booking", 'Check the link in the stay.'));
+  };
+
+  // One saved stay's row: its nights and booking, so it isn't just a name.
+  const renderStayRow = (place, index) => {
+    const { thumb, locationLine } = spotInfo(place);
+    const st = stayInfo(place);
+    // Hand-made stays (no photo): the line under the nights says where it's
+    // booked, or else where it is.
+    const second = st.bookingLine || (place.isCustom ? locationLine : null);
+    return (
+      <FadeInCard key={place.id} index={index}>
+        <TouchableOpacity
+          style={styles.placeRow}
+          onPress={() => openPlace(place)}
+          activeOpacity={0.9}
+          accessibilityRole="button"
+          accessibilityLabel={[place.placeName, st.nightsLine || 'no nights set', st.bookingLine].filter(Boolean).join(', ')}
+        >
+          {thumb ? (
+            <View>
+              <LazyPhoto
+                uri={thumb}
+                style={[styles.placeThumb, styles.placeThumbWaiting]}
+                onError={() => setBrokenPlaceImages((prev) => ({ ...prev, [place.id]: true }))}
+              />
+              {!!st.nightsTag && (
+                <View style={[styles.stayTagOnPhoto, { backgroundColor: st.color }]}>
+                  <Text style={styles.stayTagText}>{st.nightsTag}</Text>
+                </View>
+              )}
+            </View>
+          ) : (
+            <View style={[styles.placeThumb, styles.stayTile, { backgroundColor: st.color }]}>
+              <Ionicons name="bed" size={22} color={COLORS.white} />
+              {!!st.nightsTag && <Text style={styles.stayTileTag}>{st.nightsTag}</Text>}
+            </View>
+          )}
+          <View style={styles.placeRowBody}>
+            <Text style={styles.placeRowName} numberOfLines={1}>{place.placeName}</Text>
+            <Text style={[styles.placeRowArea, !st.nightsLine && styles.stayNoNights]} numberOfLines={1}>
+              {st.nightsLine || 'No nights set'}
+            </Text>
+            {second ? (
+              <Text style={styles.placeRowArea} numberOfLines={1}>{second}</Text>
+            ) : place.rating > 0 ? (
+              <RatingRow rating={place.rating} reviews={place.userRatingsTotal} style={styles.placeRowRating} />
+            ) : null}
+          </View>
+          {!!st.url && (
+            <TouchableOpacity
+              style={styles.removePlaceButton}
+              onPress={() => openBooking(st.url)}
+              hitSlop={6}
+              accessibilityRole="link"
+              accessibilityLabel={`Open the booking for ${place.placeName}`}
+            >
+              <Ionicons name="open-outline" size={18} color={COLORS.accentDeep} />
+            </TouchableOpacity>
+          )}
+          {renderRemoveSpot(place, styles.removePlaceButton, 17)}
+        </TouchableOpacity>
+      </FadeInCard>
+    );
+  };
+
   // One saved spot's row (Saved spots list).
   const renderSpotRow = (place, index) => {
+    if (isStay(place)) return renderStayRow(place, index);
     const { locationLine, section, thumb } = spotInfo(place);
     return (
       <FadeInCard key={place.id} index={index}>
@@ -1437,6 +1622,7 @@ export default function TripDetailScreen({ navigation, route }) {
           canEdit={canEdit}
           onSetTripDates={handleSetTripDates}
           initialDay={itinStartDay}
+          focusSlot={itinFocusSlot}
           renderOverlay={setTabOverlay}
           onListScroll={onBarScroll}
           onBack={() => selectTab('overview')}
@@ -1511,6 +1697,12 @@ export default function TripDetailScreen({ navigation, route }) {
                   onBudgetSheetOpened={() => setOpenBudgetSheet(false)}
                   openExpenseSheet={openExpenseSheet}
                   onExpenseSheetOpened={expenseSheetOpened}
+                  focusExpense={focusExpense}
+                  // A notification's expense: its window y to just under the header.
+                  onRevealWindowY={(wy) => tabScrollRef.current?.scrollTo({
+                    y: Math.max(0, tabScrollPos.current.y + wy - tabHeaderHeight - SIZES.spacing_md),
+                    animated: true,
+                  })}
                   // Content starts below the floating header (paddingTop), so
                   // y + spacing_md is where it sits; leave a small gap under the header.
                   onRevealY={(y) => tabScrollRef.current?.scrollTo({ y: Math.max(0, y + SIZES.spacing_md - SIZES.spacing_sm), animated: true })}
@@ -1559,197 +1751,24 @@ export default function TripDetailScreen({ navigation, route }) {
     );
   };
 
-  const renderOverview = () => (
-    <View style={styles.container}>
-
-      <Animated.ScrollView
-        ref={overviewScrollRef}
-        showsVerticalScrollIndicator={false}
-        scrollEventThrottle={16}
-        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
-          useNativeDriver: true,
-          listener: (e) => { onOverviewScroll(e); spotsArea.current?.check(); },
-        })}
-        // Back on Overview: return to where you were once the page is tall enough.
-        onMomentumScrollEnd={() => spotsArea.current?.check()}
-        onContentSizeChange={(w, h) => {
-          spotsArea.current?.check();
-          const y = restoreOverviewYRef.current;
-          if (y == null || h < y) return;
-          restoreOverviewYRef.current = null;
-          overviewScrollRef.current?.scrollTo({ y, animated: false });
-        }}
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.accent} colors={[COLORS.accent]} progressViewOffset={insets.top} />
-        }
-      >
-        {/* Hero: stop photos (swipe), title and countdown; scrolls with the page. */}
-        <Animated.View style={{ transform: [{ scale: heroSettle }] }}>
-        <TripHero
-          title={trip.name}
-          countdown={countdown}
-          photos={heroPhotos}
-          height={HERO_HEIGHT}
-          bottomInset={SIZES.spacing_lg}
-        >
-          {/* Round buttons on the photo, like the place page. */}
-          <View style={[styles.heroControls, { top: insets.top + SIZES.spacing_sm }]} pointerEvents="box-none">
-            {heroRoundButton('chevron-back', goBack, 'Go back')}
-            <View style={styles.headerRight}>
-                <ViewerFaces viewers={viewers} />
-                {heroRoundButton('ellipsis-horizontal', openTripMenu, 'Trip options', deletingTrip)}
-              </View>
-          </View>
-        </TripHero>
-        </Animated.View>
-
-        {/* Sheet overlapping the hero */}
-        <View style={styles.sheet}>
-
-          {(
-          <>
-          {/* Summary: status + dates, three key numbers, and who's going
-              (opens the Travellers sheet to see everyone and invite friends). */}
-          <Animated.View
-            ref={summaryRef}
-            style={[styles.ticket, { opacity: summaryReveal }]}
-            onLayout={sendPassTarget}
-          >
-            {/* The trip's ticket (the same one that prints when it's
-                created): its route, dates, stops, spots and crew, and a stub
-                with the countdown and the invite QR. Tap the dates to change them. */}
-            <Animated.View ref={ticketPassRef} collapsable={false} style={{ opacity: ticketFade }}>
-              <TripBoardingPass
-                {...passProps}
-                onPress={canEdit ? openTripDates : undefined}
-              />
-            </Animated.View>
-            {/* The trip's description, if it has one: its own card, titled. */}
-            {!!trip.description && (
-              <View style={[styles.ticketBottom, styles.descriptionCard]}>
-                <View style={styles.descriptionHead}>
-                  <Ionicons name="document-text-outline" size={15} color={COLORS.primaryLight} />
-                  <Text style={styles.descriptionTitle}>About this trip</Text>
-                </View>
-                <Text style={styles.description}>{trip.description}</Text>
-              </View>
-            )}
-            {/* Under the ticket, its own card: who's going and Invite. */}
-            <View style={styles.ticketBottom}>
-
-            <TouchableOpacity
-              ref={inviteTipRef}
-              style={styles.travellersRow}
-              onPress={() => setTravellersOpen(true)}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={`${travellerCount} ${travellerCount === 1 ? 'traveller' : 'travellers'}${openSeats > 0 ? `, ${openSeats} yet to join` : ''}${canInvite ? ', invite friends' : ''}`}
-            >
-              <View style={styles.avatarStack}>
-                {Array.from({ length: Math.min(travellerCount, 4) }, (_, i) => {
-                  const m = members[i];
-                  return (
-                    <View
-                      key={m?.userId || `t${i}`}
-                      style={[
-                        styles.avatar,
-                        styles.avatarSmall,
-                        i > 0 && styles.avatarOverlap,
-                        { zIndex: 10 - i, backgroundColor: m ? avatarColorFor(m.name) : COLORS.borderLight },
-                      ]}
-                    >
-                      {m?.photoUrl ? (
-                        <Image source={{ uri: cloudinarySized(m.photoUrl, IMAGE_WIDTH.AVATAR) }} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} contentFit="cover" />
-                      ) : m ? (
-                        <Text style={styles.avatarTextSmall}>{initialsFor(m.name)}</Text>
-                      ) : (
-                        <Ionicons name="person" size={13} color={COLORS.textMuted} />
-                      )}
-                      {!!m && viewingIds.has(m.userId) && <View style={styles.hereDot} />}
-                    </View>
-                  );
-                })}
-                {travellerCount > 4 && (
-                  <View style={[styles.avatar, styles.avatarSmall, styles.avatarOverlap, styles.avatarDefault]}>
-                    <Text style={styles.avatarMoreText}>+{travellerCount - 4}</Text>
-                  </View>
-                )}
-              </View>
-              <View style={styles.travellersText}>
-                <Text style={styles.travellersTitle} numberOfLines={1}>
-                  {travellerCount} {travellerCount === 1 ? 'traveller' : 'travellers'}
-                </Text>
-                {hereNow ? (
-                  <View style={styles.hereRow}>
-                    <View style={styles.hereRowDot} />
-                    <Text style={styles.hereText} numberOfLines={1}>{hereNow}</Text>
-                  </View>
-                ) : (members.length > 0 || openSeats > 0) && (
-                  <Text style={styles.travellersNames} numberOfLines={1}>
-                    {[
-                      members.map((m) => (m.name || '').split(' ')[0]).filter(Boolean).join(', '),
-                      openSeats > 0 ? `${openSeats} yet to join` : null,
-                    ].filter(Boolean).join(' · ')}
-                  </Text>
-                )}
-              </View>
-              {canInvite ? (
-                <TouchableOpacity
-                  style={styles.inviteButton}
-                  onPress={inviteNow}
-                  activeOpacity={0.85}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel="Invite friends"
-                >
-                  <Ionicons name="person-add" size={14} color={COLORS.white} />
-                  <Text style={styles.inviteButtonText}>Invite</Text>
-                </TouchableOpacity>
-              ) : null}
-              {/* The invite QR (it used to be on the ticket): a friend scans it to join. */}
-              {canInvite && !!inviteLink && (
-                <TouchableOpacity
-                  style={styles.qrButton}
-                  onPress={() => setQrOpen(true)}
-                  activeOpacity={0.85}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel="Show the invite QR code"
-                >
-                  <Ionicons name="qr-code-outline" size={17} color={COLORS.textPrimary} />
-                </TouchableOpacity>
-              )}
-              {!canInvite && (
-                <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
-              )}
-            </TouchableOpacity>
-            </View>
-          </Animated.View>
-
-          {/* Announcements from the owner (flight details, meeting points...).
-              Owner: post / edit / delete. Others: shown once there's one. */}
-          <AnnouncementsCard tripId={trip.id} isOwner={isOwner} liveKey={liveKey} />
-
-          {/* Polls: "Dinner on Day 2: where?". Owner and members start and vote;
-              viewers see them once there are any. */}
-          <PollsCard
-            trip={trip}
-            sortedDests={sortedDestinations}
-            canEdit={canEdit}
-            liveKey={liveKey}
-            onItineraryChanged={(item) => setPlanItems((prev) => (prev ? [...prev, item] : prev))}
-            focusPollId={focusPollId}
-            // Its top a little under the header bar.
-            onReveal={(y) => overviewScrollRef.current?.scrollTo({
-              y: Math.max(0, overviewYRef.current + y - insets.top - 90),
-              animated: true,
-            })}
-            onFocused={() => setFocusPollId(null)}
-          />
-
-          {/* Destinations card: the trip's stops. On multi-stop trips, tapping a stop
-              picks whose places the Places card below shows. */}
+  // Overview sections that move with the trip's phase (see almostThere).
+  // The trip's description, if it has one: its own card, titled. Under the
+  // ticket, or (`inList`) among the cards further down, spaced like them.
+  const renderDescription = (inList = false) => (
+    !!trip.description && (
+      <View style={[styles.ticketBottom, styles.descriptionCard, inList && styles.descriptionInList]}>
+        <View style={styles.descriptionHead}>
+          <Ionicons name="document-text-outline" size={15} color={COLORS.primaryLight} />
+          <Text style={styles.descriptionTitle}>About this trip</Text>
+        </View>
+        <Text style={styles.description}>{trip.description}</Text>
+      </View>
+    )
+  );
+  const renderDestinationsCard = () => (
+    <>
+          {/* Destinations card: the trip's stops, to read (each stop's ⋯ has
+              its options). Saved spots has its own stop chips. */}
           <View style={styles.card}>
           <View style={styles.sectionHeaderRow}>
             <SectionTitle icon="navigate" tint="#ECF1F5" color={COLORS.primaryLight} title="Destinations" />
@@ -1761,7 +1780,7 @@ export default function TripDetailScreen({ navigation, route }) {
                 accessibilityRole="button"
                 accessibilityLabel="Add a destination"
               >
-                <Ionicons name="add" size={16} color={COLORS.primary} />
+                <Ionicons name="add" size={18} color={COLORS.accentDeep} />
                 <Text style={styles.addStopText}>Add stop</Text>
               </TouchableOpacity>
             )}
@@ -1776,28 +1795,19 @@ export default function TripDetailScreen({ navigation, route }) {
                 ? formatDateRange(trip.startDate, trip.endDate)
                 : formatDateRange(d.startDate, d.endDate);
               const count = (d.places || []).length;
-              const active = multi && addTarget?.id === d.id;
               const isPrimary = d.id === primaryDestination?.id;
               return (
-                <TouchableOpacity
+                <View
                   key={d.id}
                   style={styles.timelineRow}
-                  onPress={() => {
-                    if (!multi || d.saving) return;
-                    setAddDestId(d.id);
-                  }}
-                  activeOpacity={multi ? 0.85 : 1}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  accessibilityHint={multi ? 'Shows this stop\'s saved places' : undefined}
                 >
                   <View style={styles.timelineRail}>
-                    <View style={[styles.timelineDot, (active || !multi) && styles.timelineDotActive]}>
+                    <View style={[styles.timelineDot, styles.timelineDotActive]}>
                       <Text style={styles.timelineDotText}>{i + 1}</Text>
                     </View>
                     {i < sortedDestinations.length - 1 && <View style={styles.timelineLine} />}
                   </View>
-                  <View style={[styles.timelineBody, active && styles.timelineBodyActive]}>
+                  <View style={styles.timelineBody}>
                     <View style={styles.timelineText}>
                       <View style={styles.timelineNameRow}>
                         <Text style={styles.timelineName} numberOfLines={1}>{d.name}</Text>
@@ -1823,13 +1833,16 @@ export default function TripDetailScreen({ navigation, route }) {
                       </TouchableOpacity>
                     )}
                   </View>
-                </TouchableOpacity>
+                </View>
               );
             })}
           </View>
 
           </View>
-
+    </>
+  );
+  const renderGlanceCard = () => (
+    <>
           {/* Trip at a glance: where you sleep, then what each day holds, kept
               short (what a traveller, or an agency's customer, wants to see). */}
           {(() => {
@@ -1935,86 +1948,260 @@ export default function TripDetailScreen({ navigation, route }) {
               </View>
             );
           })()}
+    </>
+  );
 
-          {/* Saved spots: a simple header with one Add button (Explore, which
-              has its own search), light type filters, and the list. */}
-          <View style={styles.card}>
+  const renderOverview = () => (
+    <View style={styles.container}>
+
+      <Animated.ScrollView
+        ref={overviewScrollRef}
+        showsVerticalScrollIndicator={false}
+        // Sheets opened from Overview's cards (announcements, polls) sit
+        // inside this in the tree: with the keyboard up, their buttons take
+        // the first tap (not just closing the keyboard).
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+          useNativeDriver: true,
+          listener: (e) => { onOverviewScroll(e); spotsArea.current?.check(); },
+        })}
+        // Back on Overview: return to where you were once the page is tall enough.
+        onMomentumScrollEnd={() => spotsArea.current?.check()}
+        onContentSizeChange={(w, h) => {
+          spotsArea.current?.check();
+          const y = restoreOverviewYRef.current;
+          if (y == null || h < y) return;
+          restoreOverviewYRef.current = null;
+          overviewScrollRef.current?.scrollTo({ y, animated: false });
+        }}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.accent} colors={[COLORS.accent]} progressViewOffset={insets.top} />
+        }
+      >
+        {/* Hero: stop photos (swipe); scrolls with the page. */}
+        <Animated.View style={{ transform: [{ scale: heroSettle }] }}>
+        <TripHero
+          title={null}
+          countdown={null}
+          photos={heroPhotos}
+          height={HERO_HEIGHT}
+          bottomInset={SIZES.spacing_lg}
+        >
+          {/* Round buttons on the photo, like the place page. */}
+          <View style={[styles.heroControls, { top: insets.top + SIZES.spacing_sm }]} pointerEvents="box-none">
+            {heroRoundButton('chevron-back', goBack, 'Go back')}
+            <View style={styles.headerRight}>
+                <ViewerFaces viewers={viewers} />
+                {heroRoundButton('ellipsis-horizontal', openTripMenu, 'Trip options', deletingTrip)}
+              </View>
+          </View>
+        </TripHero>
+        </Animated.View>
+
+        {/* Sheet overlapping the hero */}
+        <View style={styles.sheet}>
+
+          {(
+          <>
+          {/* Summary: status + dates, three key numbers, and who's going
+              (opens the Travellers sheet to see everyone and invite friends). */}
+          <Animated.View
+            ref={summaryRef}
+            style={[styles.ticket, { opacity: summaryReveal }]}
+            onLayout={sendPassTarget}
+          >
+            {/* The trip's ticket (the same one that prints when it's
+                created): its route, dates, stops, spots and crew, and a stub
+                with the countdown and the invite QR. Tap the dates to change them. */}
+            <Animated.View ref={ticketPassRef} collapsable={false} style={{ opacity: ticketFade }}>
+              <TripBoardingPass
+                {...passProps}
+                onPress={canEdit ? openTripDates : undefined}
+              />
+            </Animated.View>
+            {!almostThere && renderDescription()}
+            {/* Under the ticket, its own card: who's going and Invite. */}
+            <View style={styles.ticketBottom}>
+
+            <TouchableOpacity
+              ref={inviteTipRef}
+              style={styles.travellersRow}
+              onPress={() => setTravellersOpen(true)}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`${travellerCount} ${travellerCount === 1 ? 'traveller' : 'travellers'}${openSeats > 0 ? `, ${openSeats} yet to join` : ''}${canInvite ? ', invite friends' : ''}`}
+            >
+              <View style={styles.avatarStack}>
+                {Array.from({ length: Math.min(travellerCount, 4) }, (_, i) => {
+                  const m = members[i];
+                  return (
+                    <View
+                      key={m?.userId || `t${i}`}
+                      style={[
+                        styles.avatar,
+                        styles.avatarSmall,
+                        i > 0 && styles.avatarOverlap,
+                        { zIndex: 10 - i, backgroundColor: m ? avatarColorFor(m.name) : COLORS.borderLight },
+                      ]}
+                    >
+                      {m?.photoUrl ? (
+                        <Image source={{ uri: cloudinarySized(m.photoUrl, IMAGE_WIDTH.AVATAR) }} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} contentFit="cover" />
+                      ) : m ? (
+                        <Text style={styles.avatarTextSmall}>{initialsFor(m.name)}</Text>
+                      ) : (
+                        <Ionicons name="person" size={13} color={COLORS.textMuted} />
+                      )}
+                      {!!m && viewingIds.has(m.userId) && <View style={styles.hereDot} />}
+                    </View>
+                  );
+                })}
+                {travellerCount > 4 && (
+                  <View style={[styles.avatar, styles.avatarSmall, styles.avatarOverlap, styles.avatarDefault]}>
+                    <Text style={styles.avatarMoreText}>+{travellerCount - 4}</Text>
+                  </View>
+                )}
+              </View>
+              <View style={styles.travellersText}>
+                <Text style={styles.travellersTitle} numberOfLines={1}>
+                  {travellerCount} {travellerCount === 1 ? 'traveller' : 'travellers'}
+                </Text>
+                {hereNow ? (
+                  <View style={styles.hereRow}>
+                    <View style={styles.hereRowDot} />
+                    <Text style={styles.hereText} numberOfLines={1}>{hereNow}</Text>
+                  </View>
+                ) : (members.length > 0 || openSeats > 0) && (
+                  <Text style={styles.travellersNames} numberOfLines={1}>
+                    {[
+                      members.map((m) => (m.name || '').split(' ')[0]).filter(Boolean).join(', '),
+                      openSeats > 0 ? `${openSeats} yet to join` : null,
+                    ].filter(Boolean).join(' · ')}
+                  </Text>
+                )}
+              </View>
+              {canInvite ? (
+                <TouchableOpacity
+                  style={styles.inviteButton}
+                  onPress={inviteNow}
+                  activeOpacity={0.85}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Invite friends"
+                >
+                  <Ionicons name="person-add" size={14} color={COLORS.white} />
+                  <Text style={styles.inviteButtonText}>Invite</Text>
+                </TouchableOpacity>
+              ) : null}
+              {/* The invite QR (it used to be on the ticket): a friend scans it to join. */}
+              {canInvite && !!inviteLink && (
+                <TouchableOpacity
+                  style={styles.qrButton}
+                  onPress={() => setQrOpen(true)}
+                  activeOpacity={0.85}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Show the invite QR code"
+                >
+                  <Ionicons name="qr-code-outline" size={17} color={COLORS.textPrimary} />
+                </TouchableOpacity>
+              )}
+              {!canInvite && (
+                <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+              )}
+            </TouchableOpacity>
+            </View>
+          </Animated.View>
+
+          {/* Announcements from the owner (flight details, meeting points...).
+              Owner: post / edit / delete. Others: shown once there's one. */}
+          {/* The last days before the trip: what's left, first. */}
+          {almostThere && (
+            <BeforeYouGoCard
+              trip={passProps.trip}
+              until={untilStart}
+              days={tripDays(trip, sortedDestinations)}
+              planItems={planItems}
+              weather={weather}
+              onOpenDay={(day) => { setItinStartDay(day); selectTab('itinerary'); }}
+              onOpenChecklist={() => selectTab('checklist')}
+            />
+          )}
+
+          <View ref={announcementsRef} collapsable={false}>
+            <AnnouncementsCard
+              tripId={trip.id}
+              isOwner={isOwner}
+              liveKey={liveKey}
+              highlight={almostThere}
+              flash={flashCard === 'announcements'}
+            />
+          </View>
+
+          {/* Polls: "Dinner on Day 2: where?". Owner and members start and vote;
+              viewers see them once there are any. */}
+          <PollsCard
+            trip={trip}
+            sortedDests={sortedDestinations}
+            canEdit={canEdit}
+            liveKey={liveKey}
+            onItineraryChanged={(item) => setPlanItems((prev) => (prev ? [...prev, item] : prev))}
+            focusPollId={focusPollId}
+            // Its top a little under the header bar.
+            onReveal={(y) => overviewScrollRef.current?.scrollTo({
+              y: Math.max(0, overviewYRef.current + y - insets.top - 90),
+              animated: true,
+            })}
+            onFocused={() => setFocusPollId(null)}
+          />
+
+          {renderDestinationsCard()}
+
+          {/* Saved spots: the stop in the header ("in Bengaluru ▾", a
+              dropdown on multi-stop trips), one Add, and the list grouped
+              under Stays / Food / Activities. */}
+          <View style={styles.card} ref={savedSpotsRef} collapsable={false}>
+            <ArrivalGlow active={flashCard === 'spots'} radius={SIZES.radius_xl} />
             <View style={styles.sectionHeaderRow}>
               <View style={styles.flexShrink}>
                 <View style={styles.placesTitleRow}>
                   <SectionTitle icon="bookmark" tint="#FDEFEA" color={COLORS.accent} title="Saved spots" />
                   <Text style={styles.sectionCount}>{shownPlaces.length}</Text>
                 </View>
-                {/* One stop: say where. Several: the stop chips below say it. */}
-                {!!addTarget && !multiStop && (
-                  <Text style={styles.spotsWhere} numberOfLines={1}>In {addTarget.name}</Text>
-                )}
+                {!!addTarget && (multiStop ? (
+                  <TouchableOpacity
+                    ref={spotsStopRef}
+                    style={styles.spotsWhereRow}
+                    onPress={spotsStopMenu ? () => setSpotsStopMenu(null) : openSpotsStopMenu}
+                    activeOpacity={0.7}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Showing ${addTarget.name}. Change stop`}
+                  >
+                    <Text style={[styles.spotsWhere, styles.spotsWhereSwitch]} numberOfLines={1}>
+                      in {addTarget.name.split(',')[0]}
+                    </Text>
+                    <Ionicons name={spotsStopMenu ? 'chevron-up' : 'chevron-down'} size={15} color={COLORS.accentDeep} />
+                  </TouchableOpacity>
+                ) : (
+                  <Text style={styles.spotsWhere} numberOfLines={1}>in {addTarget.name.split(',')[0]}</Text>
+                ))}
               </View>
               {canEdit && !!addTarget?.googlePlaceId && (
                 <TouchableOpacity
                   style={styles.addStopButton}
                   onPress={openAddPlaces}
-                  activeOpacity={0.85}
+                  activeOpacity={0.7}
+                  hitSlop={8}
                   accessibilityRole="button"
                   accessibilityLabel={`Add ${addSection.noun} in ${addTarget.name}`}
                 >
-                  <Ionicons name="add" size={16} color={COLORS.primary} />
+                  <Ionicons name="add" size={18} color={COLORS.accentDeep} />
                   <Text style={styles.addStopText}>Add</Text>
                 </TouchableOpacity>
               )}
             </View>
-
-            {/* Several stops: which stop's spots these are, numbered like the
-                Destinations timeline. Picking one here picks it up there too. */}
-            {multiStop && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stopChips}>
-                {sortedDestinations.map((d, i) => {
-                  const on = addTarget?.id === d.id;
-                  return (
-                    <TouchableOpacity
-                      key={d.id}
-                      style={[styles.stopChip, on && styles.stopChipOn]}
-                      onPress={() => { if (!d.saving) setAddDestId(d.id); }}
-                      activeOpacity={0.8}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: on }}
-                      accessibilityLabel={`Stop ${i + 1}, ${d.name}`}
-                    >
-                      <View style={[styles.stopChipDot, on && styles.stopChipDotOn]}>
-                        <Text style={styles.stopChipDotText}>{i + 1}</Text>
-                      </View>
-                      <Text style={[styles.stopChipName, on && styles.stopChipNameOn]} numberOfLines={1}>{d.name}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            )}
-
-            {/* Type filters: plain text chips with counts. */}
-            {allPlaces.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.spotFilters}>
-                {PLACE_FILTERS.map((f) => {
-                  const on = f.key === placeTab;
-                  const n = f.key === 'all'
-                    ? shownPlaces.length
-                    : shownPlaces.filter((p) => sectionKeyFor(p.category) === f.key).length;
-                  return (
-                    <TouchableOpacity
-                      key={f.key}
-                      style={[styles.spotFilter, on && styles.spotFilterOn]}
-                      onPress={() => setPlaceTab(f.key)}
-                      activeOpacity={0.8}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: on }}
-                      accessibilityLabel={`${f.label}, ${n}`}
-                    >
-                      <Text style={[styles.spotFilterText, on && styles.spotFilterTextOn]}>{f.label}</Text>
-                      <Text style={[styles.spotFilterCount, on && styles.spotFilterCountOn]}>{n}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            )}
 
             <View style={styles.placeList} key={`${placeTab}-${addTarget?.id || ''}`}>
               {tabPlaces.length === 0 ? (
@@ -2075,6 +2262,10 @@ export default function TripDetailScreen({ navigation, route }) {
             </View>
             {tabPlaces.length > 0 && <GoogleMapsLogo style={styles.googleLogo} />}
           </View>
+
+          {/* The plan, then (in the last days before the trip) About this trip. */}
+          {renderGlanceCard()}
+          {almostThere && renderDescription(true)}
 
           {/* Budget + Itinerary: compact side-by-side tiles; tap to open the tab. */}
           {(() => {
@@ -2307,6 +2498,15 @@ export default function TripDetailScreen({ navigation, route }) {
       )}
       <LiveToast toast={liveToast} top={liveToastTop} />
       {editSheet}
+      {/* Saved spots' stop dropdown. */}
+      <StopMenu
+        top={activeTab === 'overview' ? spotsStopMenu?.top ?? null : null}
+        title="SAVED SPOTS IN"
+        stops={sortedDestinations.filter((d) => !d.saving).map((d) => ({ id: d.id, name: d.name, count: (d.places || []).length }))}
+        currentId={addTarget?.id}
+        onPick={(d) => { setSpotsStopMenu(null); setAddDestId(d.id); }}
+        onClose={() => setSpotsStopMenu(null)}
+      />
     </View>
   );
 }
@@ -2333,6 +2533,74 @@ const TabLayer = React.memo(
 );
 
 const styles = StyleSheet.create({
+  avatarMoreText: {
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
+  },
+  avatarDefault: {
+    backgroundColor: COLORS.borderLight,
+  },
+  avatarOverlap: {
+    marginLeft: -10,
+  },
+  avatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: COLORS.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: COLORS.white,
+  },
+  // Members
+  avatarStack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatarTextSmall: {
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.white,
+    includeFontPadding: false,
+  },
+  avatarSmall: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+  },
+  hereText: {
+    flexShrink: 1,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_600SemiBold',
+    color: '#2B6A4B',
+    includeFontPadding: false,
+  },
+  hereRowDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#43A474',
+  },
+  hereRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  // Green "here now" dot on a traveller's avatar.
+  hereDot: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 2,
+    borderColor: COLORS.white,
+    backgroundColor: '#43A474',
+  },
   hiddenLayer: {
     opacity: 0,
     transform: [{ translateX: 100000 }],
@@ -2420,36 +2688,6 @@ const styles = StyleSheet.create({
     zIndex: 30,
     elevation: 9,
   },
-  // Green "here now" dot on a traveller's avatar.
-  hereDot: {
-    position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 2,
-    borderColor: COLORS.white,
-    backgroundColor: '#43A474',
-  },
-  hereRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  hereRowDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: '#43A474',
-  },
-  hereText: {
-    flexShrink: 1,
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: '#2B6A4B',
-    includeFontPadding: false,
-  },
   heroControls: {
     position: 'absolute',
     left: SIZES.spacing_base,
@@ -2530,17 +2768,6 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-  avatarSmall: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-  },
-  avatarTextSmall: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.white,
-    includeFontPadding: false,
-  },
   ticketBottom: {
     marginTop: SIZES.spacing_md,
     backgroundColor: COLORS.white,
@@ -2572,6 +2799,20 @@ const styles = StyleSheet.create({
   flexShrink: {
     flexShrink: 1,
   },
+  spotsWhereRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    marginTop: 2,
+    marginLeft: 38,
+  },
+  spotsWhereSwitch: {
+    marginTop: 0,
+    marginLeft: 0,
+    flexShrink: 1,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentDeep,
+  },
   spotsWhere: {
     marginTop: 2,
     marginLeft: 38,
@@ -2580,95 +2821,6 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     includeFontPadding: false,
   },
-  stopChips: {
-    gap: SIZES.spacing_sm,
-    paddingTop: SIZES.spacing_md,
-  },
-  stopChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    maxWidth: 220,
-    paddingLeft: 5,
-    paddingRight: SIZES.spacing_md,
-    paddingVertical: 5,
-    borderRadius: SIZES.radius_full,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
-  },
-  stopChipOn: {
-    borderColor: COLORS.accent,
-    backgroundColor: '#FDEFEA',
-  },
-  stopChipDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: COLORS.textMuted,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  stopChipDotOn: {
-    backgroundColor: COLORS.accent,
-  },
-  stopChipDotText: {
-    fontSize: 11,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.white,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-  stopChipName: {
-    flexShrink: 1,
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
-  stopChipNameOn: {
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
-  spotFilters: {
-    gap: SIZES.spacing_sm,
-    paddingTop: SIZES.spacing_md,
-    paddingBottom: SIZES.spacing_sm,
-  },
-  spotFilter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: SIZES.spacing_base,
-    paddingVertical: 8,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.cardBackground,
-  },
-  spotFilterOn: {
-    backgroundColor: COLORS.primary,
-  },
-  spotFilterText: {
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-  },
-  spotFilterTextOn: {
-    color: COLORS.white,
-    fontFamily: 'Poppins_600SemiBold',
-    includeFontPadding: false,
-  },
-  spotFilterCount: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textMuted,
-    includeFontPadding: false,
-  },
-  spotFilterCountOn: {
-    color: 'rgba(255,255,255,0.75)',
-  },
   placesTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2676,20 +2828,17 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   // ── Overview: destinations (stop timeline) ──
+  // A plain text button ("+ Add", "+ Add stop"): no pill.
   addStopButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: SIZES.spacing_md,
-    paddingVertical: 7,
-    borderRadius: SIZES.radius_full,
-    borderWidth: 1.5,
-    borderColor: COLORS.primary,
+    gap: 2,
+    paddingVertical: 4,
   },
   addStopText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.primary,
+    color: COLORS.accentDeep,
     includeFontPadding: false,
   },
   timeline: {
@@ -2739,10 +2888,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderLight,
   },
-  timelineBodyActive: {
-    borderColor: COLORS.accent,
-    backgroundColor: '#FEF6F4',
-  },
   timelineText: {
     flex: 1,
   },
@@ -2790,11 +2935,11 @@ const styles = StyleSheet.create({
     marginLeft: 0,
   },
   placeRows: {
-    gap: SIZES.spacing_sm,
+    gap: 0,
   },
   // All tab: rows under a small heading per kind.
   spotGroup: {
-    gap: SIZES.spacing_sm,
+    gap: 0,
   },
   spotGroupHeading: {
     flexDirection: 'row',
@@ -2817,21 +2962,19 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     includeFontPadding: false,
   },
+  // A plain list row: photo, text, ⋯; a thin line between rows.
   placeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SIZES.spacing_md,
-    padding: 6,
-    paddingRight: SIZES.spacing_md,
-    borderRadius: 26,
-    borderWidth: 1,
-    borderColor: '#EEF1F4',
-    backgroundColor: COLORS.white,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.border,
   },
   placeThumb: {
-    width: 62,
-    height: 62,
-    borderRadius: 20,
+    width: 58,
+    height: 58,
+    borderRadius: 12,
   },
   placeThumbWaiting: {
     backgroundColor: COLORS.cardBackground,
@@ -2853,11 +2996,39 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     includeFontPadding: false,
   },
+  // Stays: a coloured tile (hand-made ones), or a night tag on the photo.
+  stayTile: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 1,
+  },
+  stayTileTag: {
+    fontSize: 10,
+    fontFamily: 'DMMono_500Medium',
+    color: COLORS.white,
+    includeFontPadding: false,
+  },
+  stayTagOnPhoto: {
+    position: 'absolute',
+    left: 4,
+    bottom: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 6,
+  },
+  stayTagText: {
+    fontSize: 9,
+    fontFamily: 'DMMono_500Medium',
+    color: COLORS.white,
+    includeFontPadding: false,
+  },
+  stayNoNights: {
+    color: COLORS.accentDeep,
+    fontFamily: 'Poppins_500Medium',
+  },
   removePlaceButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.cardBackground,
+    width: 32,
+    height: 32,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -2943,8 +3114,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+
   descriptionCard: {
     paddingVertical: SIZES.spacing_md,
+  },
+  descriptionInList: {
+    marginTop: 0,
+    marginBottom: SIZES.spacing_md,
   },
   descriptionHead: {
     flexDirection: 'row',
@@ -2981,33 +3157,6 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
 
-  // Members
-  avatarStack: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: COLORS.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: COLORS.white,
-  },
-  avatarOverlap: {
-    marginLeft: -10,
-  },
-  avatarDefault: {
-    backgroundColor: COLORS.borderLight,
-  },
-  avatarMoreText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
 
   // Destination timeline
   createdText: {

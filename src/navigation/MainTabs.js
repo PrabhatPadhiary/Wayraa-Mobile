@@ -59,8 +59,10 @@ function ExploreStack({ route }) {
       <Stack.Screen name="JournalDetail" component={JournalDetailScreen} />
       {/* A story's author: their public profile. */}
       <Stack.Screen name="UserProfile" component={UserProfileScreen} />
-      {/* The bell on Home: your notifications. */}
+      {/* The bell on Home: your notifications. A trip opened from one opens
+          here too, on top of them: back returns to the notifications. */}
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
+      <Stack.Screen name="TripDetail" component={TripDetailScreen} />
       {/* Reports to review: from the bell's notifications (and their push). */}
       <Stack.Screen name="Reports" component={ReportsScreen} />
     </Stack.Navigator>

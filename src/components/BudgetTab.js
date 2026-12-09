@@ -271,11 +271,15 @@ function TransfersSheet({ visible, transfers, renderTransfer, onClose }) {
  *   { cx, cy, r } where it is, so the sheet pours out of it)
  * @param {() => void} [onExpenseSheetOpened]  called once it has been opened
  * @param {(y: number) => void} [onRevealY]  scroll the page so this y (in the tab) is in view
+ * @param {{ id: string, key: any }|null} [focusExpense]  a notification's expense:
+ *   show it (filters off, the whole list), scroll to it and let it glow
+ * @param {(windowY: number) => void} [onRevealWindowY]  scroll the page so this
+ *   window y comes to the top
  */
 export default function BudgetTab({
   trip, canEdit, onBudgetSaved, openBudgetSheet, onBudgetSheetOpened,
   openExpenseSheet, onExpenseSheetOpened, onRevealY, liveKey = 0,
-  playIntro = false, onIntroPlayed,
+  playIntro = false, onIntroPlayed, focusExpense = null, onRevealWindowY,
 }) {
   // Opening the tab for the first time on this visit to the trip (the trip
   // page keeps track): the total counts up and the bars fill. Fixed for this
@@ -453,6 +457,33 @@ export default function BudgetTab({
   // "Paid by me" chip on the Expenses card (group trips).
   const [paidByMe, setPaidByMe] = useState(false);
   const [showAllExpenses, setShowAllExpenses] = useState(false);
+
+  // A notification's expense: filters off and the whole list, then (once it's
+  // drawn) scroll to it and it glows.
+  const expenseRowRefs = useRef(new Map());
+  const [flashExpenseId, setFlashExpenseId] = useState(null);
+  useEffect(() => {
+    if (!focusExpense?.id) return undefined;
+    setCategoryFilter(null);
+    setPaidByMe(false);
+    setShowAllExpenses(true);
+    const timers = [];
+    const go = (tries) => {
+      const node = expenseRowRefs.current.get(focusExpense.id);
+      if (!node?.measureInWindow) {
+        // Not loaded / drawn yet: try a little later.
+        if (tries > 0) timers.push(setTimeout(() => go(tries - 1), 300));
+        return;
+      }
+      node.measureInWindow((x, y) => {
+        onRevealWindowY?.(y);
+        setFlashExpenseId(focusExpense.id);
+        timers.push(setTimeout(() => setFlashExpenseId(null), 1600));
+      });
+    };
+    timers.push(setTimeout(() => go(10), 350));
+    return () => timers.forEach(clearTimeout);
+  }, [focusExpense?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   // Where the Expenses card sits, so picking a category can bring it into view.
   const expensesY = React.useRef(0);
   // Only yours on the card; everyone else's fold into one row that opens
@@ -947,6 +978,11 @@ export default function BudgetTab({
                     // fades out (the total and bars count down with it).
                     <Animated.View
                       key={rowKey}
+                      ref={(node) => {
+                        if (node) expenseRowRefs.current.set(e.id, node);
+                        else expenseRowRefs.current.delete(e.id);
+                      }}
+                      collapsable={false}
                       entering={added ? FadeInUp.duration(320) : undefined}
                       exiting={removing?.id === e.id ? FadeOut.duration(220) : undefined}
                     >
@@ -961,7 +997,7 @@ export default function BudgetTab({
                       accessibilityLabel={`${e.title}, ${formatMoney(e.amount, currency)}, ${payerLabel(e)} paid`}
                       accessibilityHint={editable ? 'Edit this expense' : 'See its details'}
                     >
-                      <ArrivalGlow active={freshExpenses.has(e.id) || added} radius={12} style={styles.expenseGlow} />
+                      <ArrivalGlow active={freshExpenses.has(e.id) || added || flashExpenseId === e.id} radius={12} style={styles.expenseGlow} />
                       <View style={[styles.expenseIcon, { backgroundColor: c.tint }]}>
                         <Ionicons name={c.icon} size={16} color={c.color} />
                       </View>

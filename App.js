@@ -12,7 +12,8 @@ import { DMMono_400Regular, DMMono_500Medium } from '@expo-google-fonts/dm-mono'
 import { View, Text, StyleSheet, LogBox } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef, CommonActions } from '@react-navigation/native';
+import { tripOpenParams } from './src/utils/notificationTarget';
 import * as Linking from 'expo-linking';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -130,13 +131,18 @@ function openTripFromNotification(data) {
     navigationRef.navigate('WriteJournal', { tripId: data.tripId });
     return;
   }
-  if (openTripId() === data.tripId) return;
+  // Each kind opens its own spot (see tripOpenParams).
+  const target = tripOpenParams(data);
+  if (openTripId() === data.tripId) {
+    // Already on that trip: move it to the notification's spot.
+    if (target.initialTab) navigationRef.dispatch(CommonActions.setParams(target));
+    return;
+  }
   navigationRef.navigate('Main', {
     screen: 'MyTrips',
     params: {
       screen: 'TripDetail',
-      // A checklist reminder opens the trip's checklist.
-      params: { tripId: data.tripId, tripName: data.tripName, initialTab: data.type === 'reminder' ? 'checklist' : undefined },
+      params: { tripId: data.tripId, tripName: data.tripName, ...target },
       initial: false,
     },
   });

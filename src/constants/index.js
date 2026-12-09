@@ -9,7 +9,7 @@ export { COLORS, FONTS, SIZES, PALETTE } from './theme';
 /** Top tab headers: a soft brand-blue wash fading into white. */
 export const HEADER_TINT = ['#E8EEF3', '#F4F7F9', '#ffffff'];
 
-export const TRIP_HERO_HEIGHT = Math.round(Dimensions.get('window').height * 0.46);
+export const TRIP_HERO_HEIGHT = Math.round(Dimensions.get('window').height * 0.38);
 
 /**
  * Global bottom navigation tabs, shared across main screens.

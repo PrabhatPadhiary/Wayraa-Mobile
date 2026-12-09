@@ -241,7 +241,7 @@ export default function EditTripSheet({ visible, trip, onClose, onSaved }) {
                 <Text style={styles.secondaryButtonText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.primaryButton, saving && !saved && styles.buttonDisabled]}
+                style={[styles.primaryButton, saving && !saved && styles.buttonDisabled, saved && styles.buttonDone]}
                 onPress={save}
                 disabled={saving || saved}
                 activeOpacity={0.9}
@@ -424,6 +424,10 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     includeFontPadding: false,
     textAlignVertical: 'center',
+  },
+  // Saved: green underneath the green wash (no orange edge).
+  buttonDone: {
+    backgroundColor: COLORS.success,
   },
   buttonDisabled: {
     opacity: 0.6,

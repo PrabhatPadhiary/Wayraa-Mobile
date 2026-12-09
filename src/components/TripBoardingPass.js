@@ -14,9 +14,16 @@ import { ticketColours } from '../utils/ticketColours';
 // The stub's text: the ticket's own ink, green while you're on the trip,
 // grey once it's over.
 const LIVE_INK = '#2E7D4F';
+
+// Your part in the trip, as the Travellers sheet names it.
+const ROLES = {
+  owner: { label: 'Owner' },
+  member: { label: 'Editor' },
+  viewer: { label: 'Viewer' },
+};
 const DONE_INK = '#5E6B77';
 
-export const PASS_HEIGHT = 162;
+export const PASS_HEIGHT = 174;
 // The card's thickness: its face sits this much above a darker edge, so
 // each pass reads as a real piece of card, not a flat sticker.
 const EDGE = 4;
@@ -27,7 +34,7 @@ function mix(a, b, t) {
   const [x, y] = [p(a), p(b)];
   return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
 }
-const STUB_WIDTH = 104;
+const STUB_WIDTH = 92;
 // The stub is a rounded panel inset from the pass's edges, like the trip
 // page's ticket (so the one becomes the other without a change).
 const STUB_INSET = 8;
@@ -47,6 +54,18 @@ export const PASS_TIP_SHAPE = {
   ],
 };
 const AVATAR = 22;
+const PLANE = 16;
+
+
+/** A stretch of the dotted route: `share` of the line's room, dots spread evenly. */
+function RouteDots({ share, total, ink }) {
+  const n = Math.max(1, Math.round(total * share));
+  return (
+    <View style={[styles.routeLine, { flex: share }]}>
+      {Array.from({ length: n }).map((_, i) => <View key={i} style={[styles.routeDot, { backgroundColor: ink }]} />)}
+    </View>
+  );
+}
 const MAX_AVATARS = 3;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -56,6 +75,28 @@ export function placeName(trip) {
     || (Array.isArray(trip.stops) && trip.stops[0]?.name)
     || '';
   return raw.split(',')[0].trim();
+}
+
+/** The trip's stops in route order, by name (list trips: `stops`; the trip page: `destinations`). */
+function stopNames(trip) {
+  const list = Array.isArray(trip.stops) && trip.stops.length
+    ? trip.stops
+    : [...(trip.destinations || [])].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  return list.map((d) => (d?.name || '').split(',')[0].trim()).filter(Boolean);
+}
+
+/**
+ * How far along the trip is, 0..1, for the plane on the route: at the start
+ * until it begins, then a step a day, at the end once it's over.
+ */
+function routeProgress(trip) {
+  const phase = tripPhase(trip);
+  if (phase === 'past') return 1;
+  if (phase !== 'now') return 0;
+  const total = dayCount(trip.startDate, trip.endDate);
+  if (!total || total < 2) return 0.5;
+  const dayNo = 1 - daysUntil(trip.startDate);
+  return Math.min(1, Math.max(0, (dayNo - 1) / (total - 1)));
 }
 
 /**
@@ -167,11 +208,14 @@ function stubInfo(trip) {
   if (until === null) {
     return { label: 'DATES', value: 'TBD', sub: 'not set', a11y: 'No dates yet' };
   }
+  if (until === 1) {
+    return { label: 'DEPARTS', value: 'Tomorrow', small: true, a11y: 'Starts tomorrow' };
+  }
   if (until > 0) {
-    return { label: 'DEPARTS IN', value: String(until), sub: until === 1 ? 'DAY' : 'DAYS', a11y: until === 1 ? 'Starts tomorrow' : `Starts in ${until} days` };
+    return { label: 'DEPARTS IN', value: String(until), sub: 'DAYS', a11y: `Starts in ${until} days` };
   }
   if (until === 0) {
-    return { label: 'DEPARTS', value: 'TODAY', sub: 'bon voyage', small: true, a11y: 'Starts today' };
+    return { label: 'DEPARTS', value: 'Today', sub: 'bon voyage', small: true, a11y: 'Starts today' };
   }
   const dayNo = 1 - until;
   return {
@@ -199,6 +243,8 @@ function stubInfo(trip) {
  * @param {() => void} [onLongPress]
  * @param {string} [notchColor]     no longer used: the notches are real cut-outs
  * @param {boolean} [flatBottom]    square bottom (another section attaches below)
+ * @param {'owner'|'member'|'viewer'} [role]  the trip page: your ROLE in place of
+ *   CREW (the page has its own Travellers card)
  */
 export default function TripBoardingPass({
   trip,
@@ -211,7 +257,10 @@ export default function TripBoardingPass({
   accessibilityActions,
   onAccessibilityAction,
   flatBottom = false,
+  role,
 }) {
+  const H = PASS_HEIGHT;
+  const { notches } = PASS_TIP_SHAPE;
   // Presses in while held, with a tick when the menu opens.
   const hold = useHoldPress();
   // The pass's width, for its notched white background.
@@ -221,6 +270,11 @@ export default function TripBoardingPass({
 
   const place = placeName(trip) || trip.name;
   const code = placeCode(place);
+  // Multi-stop trips: a real route, first stop to last ("GOA ··✈·· MUM").
+  const stops = stopNames(trip);
+  const endCode = stops.length > 1 ? placeCode(stops[stops.length - 1]) : null;
+  const toCode = endCode && endCode !== code ? endCode : null;
+  const progress = routeProgress(trip);
   const days = dayCount(trip.startDate, trip.endDate);
   const stub = stubInfo(trip);
   // The place's ticket colour (the same on Create and the trip page).
@@ -232,6 +286,7 @@ export default function TripBoardingPass({
   const memberCount = typeof trip.memberCount === 'number' ? trip.memberCount : members.length;
   const extra = Math.max(0, memberCount - members.length);
 
+  const roleInfo = role ? ROLES[String(role).toLowerCase()] || null : null;
   const attention = tripAttention(trip);
   const subline = !isOwner && hostName ? `Hosted by ${hostName.split(' ')[0]}` : trip.primaryDestination || '';
 
@@ -241,7 +296,7 @@ export default function TripBoardingPass({
     isOwner ? 'Your trip' : `Joined${hostName ? `, hosted by ${hostName}` : ''}`,
     shortRange(trip, true),
     days ? `${days} ${days === 1 ? 'day' : 'days'}` : null,
-    memberCount ? `${memberCount} ${memberCount === 1 ? 'traveller' : 'travellers'}` : null,
+    roleInfo ? `Your role: ${roleInfo.label}` : memberCount ? `${memberCount} ${memberCount === 1 ? 'traveller' : 'travellers'}` : null,
     stub.a11y,
     ...attention.map((a) => a.text),
   ].filter(Boolean).join(', ');
@@ -274,7 +329,7 @@ export default function TripBoardingPass({
         {/* The white ticket, with its two notches cut out (see-through). Plain
             white for the first frame, until its width is known. */}
         {passW ? (
-          <Svg width={passW} height={PASS_HEIGHT} style={styles.fill} pointerEvents="none">
+          <Svg width={passW} height={H} style={styles.fill} pointerEvents="none">
             <Defs>
               {/* Light falling on the top of the card, fading out by the middle. */}
               <SvgGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
@@ -284,15 +339,15 @@ export default function TripBoardingPass({
             </Defs>
             {/* The edge (the card's thickness), peeking out under the face. */}
             {!flatBottom && (
-              <Path d={ticketPath(passW, PASS_HEIGHT, { radius: RADIUS, notches: PASS_TIP_SHAPE.notches })} fill={mix(front.bg, ink, 0.28)} />
+              <Path d={ticketPath(passW, H, { radius: RADIUS, notches })} fill={mix(front.bg, ink, 0.28)} />
             )}
             {[front.bg, 'url(#sheen)'].map((fill) => (
               <Path
                 key={fill}
-                d={ticketPath(passW, flatBottom ? PASS_HEIGHT : PASS_HEIGHT - EDGE, {
+                d={ticketPath(passW, flatBottom ? H : H - EDGE, {
                   radius: RADIUS,
                   flatBottom,
-                  notches: PASS_TIP_SHAPE.notches.filter((n) => !flatBottom || n.side === 'top'),
+                  notches: notches.filter((n) => !flatBottom || n.side === 'top'),
                 })}
                 fill={fill}
               />
@@ -305,12 +360,15 @@ export default function TripBoardingPass({
         <View style={styles.main}>
           <View style={styles.codeRow}>
             <Text style={[styles.code, { color: ink }]} numberOfLines={1}>{code}</Text>
-            <View style={styles.route}>
-              <View style={styles.routeLine}>
-                {Array.from({ length: 6 }).map((_, i) => <View key={i} style={[styles.routeDot, { backgroundColor: ink }]} />)}
-              </View>
-              <Ionicons name="airplane" size={14} color={ink} />
+            {/* The route: dots before and after the plane, which sits where
+                the trip is (at the start until it begins, moving along a day
+                at a time). In the line, not over it, so it's always centred. */}
+            <View style={[styles.route, { height: PLANE }]}>
+              {progress > 0 && <RouteDots share={progress} total={toCode ? 5 : 7} ink={ink} />}
+              <Ionicons name="airplane" size={PLANE} color={ink} />
+              {progress < 1 && <RouteDots share={1 - progress} total={toCode ? 5 : 7} ink={ink} />}
             </View>
+            {toCode && <Text style={[styles.code, styles.codeTo, { color: ink }]} numberOfLines={1}>{toCode}</Text>}
             {!isOwner && (
               <View style={[styles.tag, { borderColor: ink }]}>
                 <Ionicons name="people" size={10} color={ink} />
@@ -321,7 +379,7 @@ export default function TripBoardingPass({
 
           {/* The trip's name on a black label, stuck on at an angle. */}
           <View style={styles.nameTag}>
-            <Text style={styles.name} numberOfLines={1}>{trip.name}</Text>
+            <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{trip.name}</Text>
           </View>
           {!!subline && <Text style={styles.subline} numberOfLines={1}>{subline}</Text>}
           {attention.length > 0 && (
@@ -344,28 +402,35 @@ export default function TripBoardingPass({
               <Text style={[styles.fieldLabel, { color: ink }]}>DAYS</Text>
               <Text style={styles.fieldValue}>{days || '–'}</Text>
             </View>
-            <View style={styles.fieldShort}>
-              <Text style={[styles.fieldLabel, { color: ink }]}>CREW</Text>
-              {members.length > 0 ? (
-                <View style={styles.avatars}>
-                  {members.map((m, i) => (
-                    <View
-                      key={m.userId || i}
-                      style={[styles.avatar, { backgroundColor: avatarColorFor(m.name), borderColor: front.bg, marginLeft: i ? -7 : 0, zIndex: MAX_AVATARS - i }]}
-                    >
-                      {m.photoUrl ? (
-                        <Image source={{ uri: m.photoUrl }} style={styles.avatarImg} contentFit="cover" />
-                      ) : (
-                        <Text style={styles.avatarText}>{initialsFor(m.name)}</Text>
-                      )}
-                    </View>
-                  ))}
-                  {extra > 0 && <Text style={styles.extra}>+{extra}</Text>}
-                </View>
-              ) : (
-                <Text style={styles.fieldValue}>{trip.travelersCount || 1}</Text>
-              )}
-            </View>
+            {roleInfo ? (
+              <View style={styles.fieldShort}>
+                <Text style={[styles.fieldLabel, { color: ink }]}>ROLE</Text>
+                <Text style={styles.fieldValue} numberOfLines={1}>{roleInfo.label}</Text>
+              </View>
+            ) : (
+              <View style={styles.fieldShort}>
+                <Text style={[styles.fieldLabel, { color: ink }]}>CREW</Text>
+                {members.length > 0 ? (
+                  <View style={styles.avatars}>
+                    {members.map((m, i) => (
+                      <View
+                        key={m.userId || i}
+                        style={[styles.avatar, { backgroundColor: avatarColorFor(m.name), borderColor: front.bg, marginLeft: i ? -7 : 0, zIndex: MAX_AVATARS - i }]}
+                      >
+                        {m.photoUrl ? (
+                          <Image source={{ uri: m.photoUrl }} style={styles.avatarImg} contentFit="cover" />
+                        ) : (
+                          <Text style={styles.avatarText}>{initialsFor(m.name)}</Text>
+                        )}
+                      </View>
+                    ))}
+                    {extra > 0 && <Text style={styles.extra}>+{extra}</Text>}
+                  </View>
+                ) : (
+                  <Text style={styles.fieldValue}>{trip.travelersCount || 1}</Text>
+                )}
+              </View>
+            )}
           </View>
         </View>
 
@@ -484,10 +549,14 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   routeLine: {
-    flex: 1,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 2,
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+  },
+  codeTo: {
+    fontSize: 18,
+    lineHeight: 30,
+    letterSpacing: 1.5,
   },
   routeDot: {
     width: 3,
@@ -531,20 +600,27 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     flexShrink: 1,
   },
+  // The trip's name: the biggest words on the pass, on a black label.
   nameTag: {
     alignSelf: 'flex-start',
     maxWidth: '100%',
-    marginTop: 2,
-    marginBottom: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 1,
-    borderRadius: 5,
+    marginTop: 4,
+    marginBottom: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 7,
     backgroundColor: '#14171A',
     transform: [{ rotate: '-2deg' }],
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.18,
+    shadowRadius: 3,
+    elevation: 2,
   },
   name: {
-    fontSize: SIZES.base - 1,
-    lineHeight: 21,
+    fontSize: 19,
+    lineHeight: 26,
+    letterSpacing: -0.2,
     fontFamily: 'Poppins_700Bold',
     color: COLORS.white,
     includeFontPadding: false,
@@ -646,14 +722,15 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   stubValue: {
-    fontSize: 38,
-    lineHeight: 44,
+    fontSize: 34,
+    lineHeight: 40,
     fontFamily: 'Poppins_700Bold',
     includeFontPadding: false,
   },
   stubValueSmall: {
-    fontSize: 22,
-    lineHeight: 30,
+    fontSize: 18,
+    lineHeight: 26,
+    marginTop: 2,
   },
   stubSub: {
     fontSize: SIZES.xs,

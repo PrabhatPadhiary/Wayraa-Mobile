@@ -239,7 +239,7 @@ export default function FeaturedTripPass({ trip, imageUri, onOpen, style, onLong
             <View style={styles.photoBottom}>
               <View style={styles.photoText}>
                 <Text style={styles.code}>{placeCode(place)}</Text>
-                <Text style={styles.name} numberOfLines={1}>{trip.name}</Text>
+                <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{trip.name}</Text>
               </View>
               <View style={styles.legs}>
                 <View>
@@ -508,11 +508,15 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   name: {
-    fontSize: SIZES.md,
-    lineHeight: 19,
-    fontFamily: 'Poppins_600SemiBold',
-    color: 'rgba(255,255,255,0.92)',
+    fontSize: 19,
+    lineHeight: 25,
+    letterSpacing: -0.2,
+    fontFamily: 'Poppins_700Bold',
+    color: COLORS.white,
     includeFontPadding: false,
+    textShadowColor: 'rgba(0,0,0,0.3)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
   legs: {
     flexDirection: 'row',

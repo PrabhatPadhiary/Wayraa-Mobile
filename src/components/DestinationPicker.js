@@ -462,14 +462,11 @@ export default function DestinationPicker({
                 onPress={() => pickCard(focusedCard, focusIndex)}
                 activeOpacity={0.85}
                 accessibilityRole="button"
-                accessibilityLabel={`Plan a trip to ${focusedCard.name}`}
+                accessibilityLabel={`Choose ${focusedCard.name}`}
               >
                 <Text style={styles.ctaText} numberOfLines={1}>
-                  Plan a trip to <Text style={styles.ctaName}>{focusedCard.name}</Text>
+                  Choose <Text style={styles.ctaName}>{focusedCard.name}</Text>
                 </Text>
-                <View style={styles.ctaArrow}>
-                  <Ionicons name="arrow-forward" size={18} color={COLORS.primary} />
-                </View>
               </TouchableOpacity>
             )}
 
@@ -718,20 +715,19 @@ const styles = StyleSheet.create({
     width: 16,
     backgroundColor: COLORS.primary,
   },
+  // A plain button (the slide is on the form, the last step).
   cta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: SIZES.spacing_lg,
+    alignSelf: 'center',
+    maxWidth: '80%',
     marginTop: SIZES.spacing_xl,
     marginBottom: SIZES.spacing_base,
-    paddingVertical: 10,
-    paddingLeft: SIZES.spacing_lg,
-    paddingRight: 8,
+    paddingVertical: 12,
+    paddingHorizontal: SIZES.spacing_xl,
     borderRadius: SIZES.radius_full,
     backgroundColor: COLORS.primary,
   },
   ctaText: {
-    flex: 1,
+    textAlign: 'center',
     fontSize: SIZES.base,
     fontFamily: 'Poppins_400Regular',
     color: 'rgba(255,255,255,0.8)',
@@ -740,14 +736,6 @@ const styles = StyleSheet.create({
   ctaName: {
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
-  },
-  ctaArrow: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.white,
   },
 
   cards: {

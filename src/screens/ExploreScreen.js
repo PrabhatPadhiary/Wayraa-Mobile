@@ -1774,7 +1774,7 @@ export default function ExploreScreen({ route, navigation }) {
               <Ionicons name="chevron-down" size={16} color={COLORS.textSecondary} style={styles.locationChevron} />
             </TouchableOpacity>
             <View style={styles.headerActions}>
-              {/* Bell: your notifications, with a dot while any are unread. */}
+              {/* Bell: your notifications, with the unread count (9+ past nine). */}
               {isAuthenticated && (
                 <TouchableOpacity
                   ref={bellTipRef}
@@ -1788,7 +1788,13 @@ export default function ExploreScreen({ route, navigation }) {
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 >
                   <Ionicons name="notifications-outline" size={23} color={COLORS.textSecondary} />
-                  {unreadNotifications > 0 && <View style={styles.bellDot} />}
+                  {unreadNotifications > 0 && (
+                    <View style={styles.bellBadge}>
+                      <Text style={styles.bellBadgeText} allowFontScaling={false}>
+                        {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                      </Text>
+                    </View>
+                  )}
                 </TouchableOpacity>
               )}
             </View>
@@ -1981,16 +1987,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  bellDot: {
+  // Sits on the bell's top-right shoulder; a pill that widens for "9+".
+  bellBadge: {
     position: 'absolute',
-    top: 10,
-    right: 7,
-    width: 9,
-    height: 9,
-    borderRadius: 5,
+    top: 5,
+    left: 18,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
     backgroundColor: COLORS.accent,
     borderWidth: 1.5,
     borderColor: COLORS.white,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  bellBadgeText: {
+    fontFamily: 'Poppins_600SemiBold',
+    fontSize: 10,
+    lineHeight: 13,
+    color: COLORS.white,
+    includeFontPadding: false,
+    textAlign: 'center',
   },
   locationText: {
     flexShrink: 1,
