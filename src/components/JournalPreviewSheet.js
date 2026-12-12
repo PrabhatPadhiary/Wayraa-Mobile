@@ -15,6 +15,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
+import { HeartPop } from './Motion';
 import SheetModal from './SheetModal';
 import { fallbackGradientFor } from './PlaceTile';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
@@ -178,7 +179,9 @@ export default function JournalPreviewSheet({ journal, onClose, onToggleLike, on
             accessibilityState={{ selected: !!j.isLiked }}
             accessibilityLabel={j.isLiked ? 'Unlike' : 'Like'}
           >
-            <Ionicons name={j.isLiked ? 'heart' : 'heart-outline'} size={19} color={j.isLiked ? COLORS.white : '#E05024'} />
+            <HeartPop liked={!!j.isLiked} size={19} color={COLORS.white}>
+              <Ionicons name={j.isLiked ? 'heart' : 'heart-outline'} size={19} color={j.isLiked ? COLORS.white : '#E05024'} />
+            </HeartPop>
             <Text style={[styles.likeText, j.isLiked && styles.likeTextOn]}>{j.isLiked ? 'Liked' : 'Like'}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.openButton} onPress={onOpen} activeOpacity={0.9} accessibilityRole="button">

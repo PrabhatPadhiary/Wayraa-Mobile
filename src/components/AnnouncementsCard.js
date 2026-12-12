@@ -11,6 +11,7 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import SheetModal from './SheetModal';
+import WhyDisabled from './WhyDisabled';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -421,6 +422,13 @@ function Composer({ tripId, draft, onClose, onSaved }) {
   const trimmed = text.trim();
   const tooLong = text.length > ANNOUNCEMENT_MAX_LENGTH;
   const canSave = !!trimmed && !tooLong && !saving && (!isEdit || trimmed !== draft?.text);
+  // Why the button is grey, for a tap on it.
+  let whyNotSave = null;
+  if (!saving && !saved) {
+    if (!trimmed) whyNotSave = 'Write something first';
+    else if (tooLong) whyNotSave = `Too long: cut it to ${ANNOUNCEMENT_MAX_LENGTH} characters`;
+    else if (isEdit && trimmed === draft?.text) whyNotSave = 'Nothing has changed yet';
+  }
 
   const save = async () => {
     if (!canSave) return;
@@ -466,17 +474,19 @@ function Composer({ tripId, draft, onClose, onSaved }) {
             {text.length}/{ANNOUNCEMENT_MAX_LENGTH}
           </Text>
         </View>
-        <TouchableOpacity
-          // Posted: the button itself turns green too, so no orange edge
-          // shows around the green wash.
-          style={[styles.saveButton, !canSave && !saved && styles.saveButtonDisabled, saved && styles.saveButtonDone]}
-          onPress={save}
-          disabled={!canSave}
-          activeOpacity={0.9}
-          accessibilityRole="button"
-        >
-          <SaveLabel saving={saving} saved={saved} label={isEdit ? 'Save' : 'Post to everyone'} savedLabel={isEdit ? 'Saved' : 'Posted'} textStyle={styles.saveText} />
-        </TouchableOpacity>
+        <WhyDisabled reason={whyNotSave} label={isEdit ? 'Save' : 'Post to everyone'}>
+          <TouchableOpacity
+            // Posted: the button itself turns green too, so no orange edge
+            // shows around the green wash.
+            style={[styles.saveButton, !canSave && !saved && styles.saveButtonDisabled, saved && styles.saveButtonDone]}
+            onPress={save}
+            disabled={!canSave}
+            activeOpacity={0.9}
+            accessibilityRole="button"
+          >
+            <SaveLabel saving={saving} saved={saved} label={isEdit ? 'Save' : 'Post to everyone'} savedLabel={isEdit ? 'Saved' : 'Posted'} textStyle={styles.saveText} />
+          </TouchableOpacity>
+        </WhyDisabled>
       </View>
     </SheetModal>
   );

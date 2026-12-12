@@ -24,7 +24,7 @@ export function confirmLeaveTrip(tripName, onConfirm) {
     "It's removed from your trips. Expenses you paid or shared stay on the trip. You'll need a new invite to rejoin.",
     [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Leave', style: 'destructive', onPress: onConfirm },
+      { text: 'Leave', style: 'destructive', hold: true, onPress: onConfirm },
     ]
   );
 }
@@ -36,7 +36,7 @@ export function confirmDeleteTrip(tripName, onConfirm) {
     'This permanently removes the trip with its stops, saved places, expenses, checklist and itinerary for everyone on it. This can\'t be undone.',
     [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: onConfirm },
+      { text: 'Delete', style: 'destructive', hold: true, onPress: onConfirm },
     ]
   );
 }

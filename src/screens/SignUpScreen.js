@@ -14,12 +14,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { SwapIcon } from '../components/Motion';
+import WhyDisabled from '../components/WhyDisabled';
 import { COLORS, SIZES } from '../constants';
 import { createAccountWithEmail } from '../services';
 import { openPrivacyPolicy, openTerms } from '../utils/legal';
 import { checkPassword, initialPasswordRules } from '../utils/passwordPolicy';
-import { LoaderOverlay } from '../components/WayraaLoader';
 import { finishSignIn } from '../utils/authNavigation';
+import { welcomeFrom } from '../components/WelcomeBurst';
 
 /**
  * SignUpScreen - Shown when a new user needs to create an account.
@@ -30,6 +31,7 @@ export default function SignUpScreen({ navigation, route }) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const createRef = useRef(null);
   const [error, setError] = useState(null);
   const [focusedField, setFocusedField] = useState(null);
   // Password rules from the Firebase password policy, re-checked as you type.
@@ -48,6 +50,15 @@ export default function SignUpScreen({ navigation, route }) {
   }, [password]);
 
   const isFormValid = !!name.trim() && passwordCheck.isValid;
+  // Why Create account is grey, for a tap on it.
+  const unmetRule = passwordCheck.rules.find((r) => !r.met);
+  let whyNotValid = null;
+  if (!isLoading && !isFormValid) {
+    if (!name.trim()) whyNotValid = 'Add your name first';
+    else if (!password) whyNotValid = 'Choose a password first';
+    else if (unmetRule) whyNotValid = `Your password needs ${unmetRule.label.charAt(0).toLowerCase()}${unmetRule.label.slice(1)}`;
+    else whyNotValid = 'Your password doesn\'t meet the rules yet';
+  }
 
   const handleSignUp = async () => {
     if (!name.trim()) {
@@ -62,10 +73,16 @@ export default function SignUpScreen({ navigation, route }) {
     setIsLoading(true);
     setError(null);
     const result = await createAccountWithEmail(email, password, name.trim());
-    setIsLoading(false);
     if (result.success) {
-      finishSignIn(navigation, result.user);
+      // The button grows into "Welcome to Wayraa"; the app opens under it.
+      welcomeFrom(createRef, {
+        color: COLORS.accent,
+        user: result.user,
+        kind: 'new',
+        onCovered: () => { setIsLoading(false); finishSignIn(navigation, result.user); },
+      });
     } else {
+      setIsLoading(false);
       setError(result.error);
     }
   };
@@ -163,18 +180,21 @@ export default function SignUpScreen({ navigation, route }) {
           {error && <Text style={styles.errorText}>{error}</Text>}
 
           {/* Create Account Button */}
-          <TouchableOpacity
-            style={[styles.primaryButton, !isFormValid && styles.buttonDisabled]}
-            onPress={handleSignUp}
-            activeOpacity={0.85}
-            disabled={isLoading || !isFormValid}
-          >
-            {isLoading ? (
-              <ActivityIndicator color={COLORS.white} />
-            ) : (
-              <Text style={styles.primaryButtonText}>Create account</Text>
-            )}
-          </TouchableOpacity>
+          <WhyDisabled reason={whyNotValid} label="Create account">
+            <TouchableOpacity
+              ref={createRef}
+              style={[styles.primaryButton, !isFormValid && styles.buttonDisabled]}
+              onPress={handleSignUp}
+              activeOpacity={0.85}
+              disabled={isLoading || !isFormValid}
+            >
+              {isLoading ? (
+                <ActivityIndicator color={COLORS.white} />
+              ) : (
+                <Text style={styles.primaryButtonText}>Create account</Text>
+              )}
+            </TouchableOpacity>
+          </WhyDisabled>
 
           <Text style={styles.legalText}>
             By creating an account, you agree to Wayraa's{' '}
@@ -185,7 +205,6 @@ export default function SignUpScreen({ navigation, route }) {
         </ScrollView>
       </KeyboardAvoidingView>
       {/* Waiting: the animated logo over the page (which can't be touched meanwhile). */}
-      <LoaderOverlay visible={isLoading} message="Creating your account…" />
     </SafeAreaView>
   );
 }

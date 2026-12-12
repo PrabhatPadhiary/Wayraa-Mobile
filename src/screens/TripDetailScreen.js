@@ -24,7 +24,7 @@ import { ArrivalGlow } from '../components/Motion';
 import GoogleMapsLogo from '../components/GoogleMapsLogo';
 import RatingRow from '../components/RatingRow';
 import { COLORS, SIZES, TRIP_HERO_HEIGHT } from '../constants';
-import { SignInPrompt, TripDetailSkeleton, TripMap, DestinationSheet, ChecklistTab, BudgetTab, ItineraryTab, ScreenHeader, EditTripSheet, TravellersSheet, DateRangeSheet } from '../components';
+import { SignInPrompt, TripDetailSkeleton, TripMap, DestinationSheet, ChecklistTab, BudgetTab, ItineraryTab, ScreenHeader, EditTripSheet, TravellersSheet, TripDatesSheet } from '../components';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import TripHero from '../components/TripHero';
 import AnnouncementsCard from '../components/AnnouncementsCard';
@@ -73,14 +73,12 @@ import { showAlert } from '../components/AppDialog';
 import { registerPassTarget, onPassLanded } from '../components/PassFlipOverlay';
 import { flyTicketHome } from '../components/TicketHomeOverlay';
 import { LazyPhoto, LazyPhotoArea } from '../components/LazyPhotos';
-import TripBoardingPass, { TEAR_FROM_RIGHT } from '../components/TripBoardingPass';
+import TripBoardingPass from '../components/TripBoardingPass';
 import InviteQrSheet from '../components/InviteQrSheet';
 import FloatingAddButton from '../components/FloatingAddButton';
 import StaySheet from '../components/StaySheet';
 import { shareInvite } from '../components/TravellersSheet';
 import { onTripPicksSaving } from '../hooks/useTripPicks';
-import { ripTicket, RIP_FALL_AT } from '../components/TicketRipOverlay';
-import { LoaderOverlay } from '../components/WayraaLoader';
 import LiveToast, { describeTripChange, ViewerFaces } from '../components/LiveToast';
 import useTripLive from '../hooks/useTripLive';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
@@ -546,7 +544,7 @@ export default function TripDetailScreen({ navigation, route }) {
   const expenseSheetOpened = useCallback(() => setOpenExpenseSheet(false), []);
   // Owner trip actions (⋯ menu): edit sheet + delete.
   const [editOpen, setEditOpen] = useState(false);
-  const [tripDatesOpen, setTripDatesOpen] = useState(false);
+  const [datesSheet, setDatesSheet] = useState(null); // { stopId } while Trip dates is open
   // Travellers sheet: who's on the trip, and inviting friends.
   const [travellersOpen, setTravellersOpen] = useState(false);
 
@@ -697,8 +695,6 @@ export default function TripDetailScreen({ navigation, route }) {
 
   // Deleting is instant: leave straight away and let the server catch up in
   // the background (if it fails, the trip comes back in My Trips with a note).
-  // Its ticket rips in half on the way out (TicketRipOverlay plays over the
-  // screen change).
   const ticketPassRef = useRef(null);
   const ticketCopy = useRef(null);
   // Hidden while its copy flies back to My Trips. An animated value, not
@@ -737,24 +733,11 @@ export default function TripDetailScreen({ navigation, route }) {
     deleteTripInBackground(id).catch((e) => {
       showAlert(`Could not delete "${name}"`, e?.message || 'It\'s back in your trips. Please try again.');
     });
-    // Other trips left: back to the My Trips list. That was the only one:
-    // Home (My Trips shows its empty state next time).
+    // Back to the My Trips list (it's already gone from there). That was
+    // the only one: Home (My Trips shows its empty state next time).
     const left = (peekMyTrips() || []).length;
-    const leave = () => {
-      navigation.popToTop();
-      if (left === 0) navigation.getParent()?.navigate('Explore');
-    };
-    const view = ticketPassRef.current;
-    if (!view?.measureInWindow || !ticketCopy.current) { leave(); return; }
-    view.measureInWindow((x, y, width, height) => {
-      if (width && y < Dimensions.get('window').height && y + height > 0) {
-        ripTicket({ rect: { x, y, width, height }, splitFromRight: TEAR_FROM_RIGHT, content: ticketCopy.current });
-        summaryReveal.setValue(0); // the copy is ripping in its place
-        setTimeout(leave, RIP_FALL_AT); // once it has torn; the halves fall over the next screen
-      } else {
-        leave(); // scrolled out of sight: just go
-      }
-    });
+    navigation.popToTop();
+    if (left === 0) navigation.getParent()?.navigate('Explore');
   };
 
   // Leaving: wait for the server (it refuses while you owe or are owed
@@ -942,7 +925,7 @@ export default function TripDetailScreen({ navigation, route }) {
         places: [],
       }],
     } : prev));
-    setDestSheet(null);
+    // The sheet shows "✓ Added" and closes itself.
 
     (async () => {
       try {
@@ -976,67 +959,24 @@ export default function TripDetailScreen({ navigation, route }) {
     })();
   };
 
-  // From the Itinerary tab when the trip has no dates: date the first stop,
-  // which makes the backend set the trip's dates too.
-  const handleSetTripDates = async ({ startDate, endDate }) => {
-    if (!primaryDestination) return;
-    await updateDestinationDates(trip.id, [
-      { destinationId: primaryDestination.id, startDate, endDate },
-    ]);
-    await loadTrip();
-  };
-
-  // Tapping the dates on the Overview summary. Single-stop trips edit the
-  // trip's dates right there (by dating its one stop); on multi-stop trips
-  // dates belong to each stop, so pick which stop to change.
-  const openTripDates = () => {
+  // Trip dates: one sheet for every stop (TripDatesSheet), opened from the
+  // ticket's DATES, a stop's menu, and the Itinerary tab, on the stop it came
+  // from. No stops yet: the trip's own sheet, to add one.
+  const openTripDates = (stopId) => {
     if (!canEdit) return;
-    if (sortedDestinations.length > 1) {
-      showAlert(
-        trip.startDate ? 'Change dates' : 'Set dates',
-        'Each stop has its own dates. Which one?',
-        [
-          ...sortedDestinations.map((d) => ({
-            text: d.name,
-            icon: 'calendar-outline',
-            onPress: () => setDestSheet({ mode: 'edit', dest: d }),
-          })),
-          { text: 'Cancel', style: 'cancel' },
-        ],
-        { sheet: true }
-      );
-      return;
-    }
-    if (!primaryDestination) {
+    if (!sortedDestinations.length) {
       setEditOpen(true);
       return;
     }
-    setTripDatesOpen(true);
+    setDatesSheet({ stopId: typeof stopId === 'string' ? stopId : primaryDestination?.id || null });
   };
 
-  const applyTripDates = async (range) => {
-    setTripDatesOpen(false);
-    if (!range.startDate) {
-      if (trip.startDate) showAlert("Dates can't be removed", 'You can change them, but a dated trip keeps its dates.');
-      return;
-    }
-    const endDate = range.endDate || range.startDate;
-    if (range.startDate === trip.startDate && endDate === trip.endDate) return;
-    try {
-      await handleSetTripDates({ startDate: range.startDate, endDate });
-    } catch (e) {
-      showAlert('Could not save dates', e?.message || 'Please try again.');
-    }
-  };
-
-  const handleEditDates = async ({ startDate, endDate }) => {
-    const dest = destSheet?.dest;
-    if (!dest) return;
-    await updateDestinationDates(trip.id, [
-      ...backfillPrimary(dest.id),
-      { destinationId: dest.id, startDate, endDate },
-    ]);
-    setDestSheet(null);
+  // Only the stops that changed. An older trip whose dates live on the trip
+  // (no stop dated) has them put on its primary stop too, so they're kept.
+  const handleSaveDates = async (updates) => {
+    const ids = updates.map((u) => u.destinationId);
+    const backfill = primaryDestination && !ids.includes(primaryDestination.id) ? backfillPrimary(ids[0]) : [];
+    await updateDestinationDates(trip.id, [...backfill, ...updates]);
     await loadTrip();
   };
 
@@ -1168,11 +1108,7 @@ export default function TripDetailScreen({ navigation, route }) {
     if (!isPrimary) {
       buttons.push({ text: 'Make primary destination', onPress: () => makePrimary(dest) });
     }
-    // A lone undated stop shows the trip's dates, so start its editor there too.
-    const datedDest = sortedDestinations.length === 1 && !dest.startDate && !dest.endDate
-      ? { ...dest, startDate: trip.startDate || null, endDate: trip.endDate || null }
-      : dest;
-    buttons.push({ text: 'Edit dates', onPress: () => setDestSheet({ mode: 'edit', dest: datedDest }) });
+    buttons.push({ text: 'Edit dates', onPress: () => openTripDates(dest.id) });
     // The primary destination stays; make another stop primary to remove it.
     if (!isPrimary) {
       buttons.push({ text: 'Remove', style: 'destructive', onPress: () => confirmRemoveDestination(dest) });
@@ -1620,7 +1556,7 @@ export default function TripDetailScreen({ navigation, route }) {
           liveKey={liveKey}
           sortedDests={sortedDestinations}
           canEdit={canEdit}
-          onSetTripDates={handleSetTripDates}
+          onEditTripDates={() => openTripDates()}
           initialDay={itinStartDay}
           focusSlot={itinFocusSlot}
           renderOverlay={setTabOverlay}
@@ -1994,7 +1930,7 @@ export default function TripDetailScreen({ navigation, route }) {
             {heroRoundButton('chevron-back', goBack, 'Go back')}
             <View style={styles.headerRight}>
                 <ViewerFaces viewers={viewers} />
-                {heroRoundButton('ellipsis-horizontal', openTripMenu, 'Trip options', deletingTrip)}
+                {heroRoundButton('ellipsis-horizontal', openTripMenu, 'Trip options', deletingTrip || leavingTrip)}
               </View>
           </View>
         </TripHero>
@@ -2016,9 +1952,10 @@ export default function TripDetailScreen({ navigation, route }) {
                 created): its route, dates, stops, spots and crew, and a stub
                 with the countdown and the invite QR. Tap the dates to change them. */}
             <Animated.View ref={ticketPassRef} collapsable={false} style={{ opacity: ticketFade }}>
+              {/* Only the DATES field changes the dates, not the whole ticket. */}
               <TripBoardingPass
                 {...passProps}
-                onPress={canEdit ? openTripDates : undefined}
+                onPressDates={canEdit ? openTripDates : undefined}
               />
             </Animated.View>
             {!almostThere && renderDescription()}
@@ -2408,11 +2345,12 @@ export default function TripDetailScreen({ navigation, route }) {
         <TouchableOpacity
           style={styles.stickyButton}
           onPress={openTripMenu}
-          disabled={deletingTrip}
+          disabled={deletingTrip || leavingTrip}
           accessibilityLabel="Trip options"
           accessibilityHint={isOwner ? 'Edit or delete this trip' : 'Leave this trip'}
         >
-          {deletingTrip
+          {/* Deleting or leaving: the ⋯ spins (no full-screen loader). */}
+          {deletingTrip || leavingTrip
             ? <ActivityIndicator size="small" color={COLORS.textPrimary} />
             : <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.textPrimary} />}
         </TouchableOpacity>
@@ -2420,7 +2358,6 @@ export default function TripDetailScreen({ navigation, route }) {
 
       <DestinationSheet
         visible={!!destSheet}
-        editing={destSheet?.mode === 'edit' ? destSheet.dest : null}
         existingPlaceIds={sortedDestinations.map((d) => d.googlePlaceId)}
         suggestedStart={sortedDestinations[sortedDestinations.length - 1]?.endDate || null}
         otherStops={sortedDestinations
@@ -2430,16 +2367,17 @@ export default function TripDetailScreen({ navigation, route }) {
             ? { ...d, startDate: trip?.startDate || null, endDate: trip?.endDate || null }
             : d))}
         onClose={() => setDestSheet(null)}
-        onSubmit={destSheet?.mode === 'edit' ? handleEditDates : handleAddDestination}
+        onSubmit={handleAddDestination}
       />
 
-      <DateRangeSheet
-        visible={tripDatesOpen}
-        title="Trip dates"
-        startDate={trip.startDate || null}
-        endDate={trip.endDate || null}
-        onClose={() => setTripDatesOpen(false)}
-        onApply={applyTripDates}
+      <TripDatesSheet
+        visible={!!datesSheet}
+        stops={sortedDestinations}
+        initialStopId={datesSheet?.stopId}
+        tripDates={trip ? { startDate: trip.startDate, endDate: trip.endDate } : null}
+        plans={planItems || peekItinerary(tripId)}
+        onClose={() => setDatesSheet(null)}
+        onSave={handleSaveDates}
       />
 
       {/* iPhone: the refresh spinner, below the status bar (see RefreshSpinner). */}
@@ -2464,7 +2402,6 @@ export default function TripDetailScreen({ navigation, route }) {
         onLeave={() => { setTravellersOpen(false); askToLeave(); }}
       />
       {/* Waiting: the animated logo over the page (which can't be touched meanwhile). */}
-      <LoaderOverlay visible={deletingTrip || leavingTrip} message={leavingTrip ? 'Leaving trip…' : 'Deleting trip…'} />
     </View>
   );
 

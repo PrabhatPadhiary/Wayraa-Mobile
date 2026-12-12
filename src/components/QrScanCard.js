@@ -149,7 +149,18 @@ export default function QrScanCard({ onScan }) {
             onBarcodeScanned={onBarcodeScanned}
           />
         )}
-        {cameraOn && <View style={styles.dim} pointerEvents="none" />}
+        {/* Shade everything outside the viewfinder so only the square reads clearly. */}
+        {cameraOn && (
+          <View style={styles.mask} pointerEvents="none">
+            <View style={styles.shade} />
+            <View style={styles.maskRow}>
+              <View style={styles.shade} />
+              <View style={styles.hole} />
+              <View style={styles.shade} />
+            </View>
+            <View style={styles.shade} />
+          </View>
+        )}
 
         <View style={styles.frame} pointerEvents="none">
           <View style={[styles.corner, styles.tl, { borderColor: cornerColor }]} />
@@ -258,13 +269,26 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
   },
-  dim: {
+  // The frame sits dead centre (equal padding, nothing else in flow while
+  // scanning), so a centred hole of the same size lines up with it.
+  mask: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.18)',
+  },
+  maskRow: {
+    flexDirection: 'row',
+    height: FRAME,
+  },
+  shade: {
+    flex: 1,
+    backgroundColor: 'rgba(8,12,20,0.68)',
+  },
+  hole: {
+    width: FRAME,
+    height: FRAME,
   },
   frame: {
     width: FRAME,

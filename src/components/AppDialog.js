@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
+import HoldButton from './HoldButton';
 
 /*
  * Wayraa's own alerts, in place of the system ones (Alert.alert /
@@ -26,12 +27,20 @@ import { COLORS, SIZES } from '../constants';
  * needs no other change. Buttons: [{ text, style?: 'default' | 'cancel' |
  * 'destructive', onPress? }] (default: a single "OK").
  *
- *  - Up to two buttons: a card in the middle of the screen.
+ *  - One button (a message: "Couldn't save · OK"): a card in the middle.
+ *  - Two (a question: Cancel + Delete): a sheet from the bottom with the
+ *    title and message, the main button full width, Cancel under it.
  *  - Three or more (a menu): a sheet from the bottom, one row per option
  *    with an icon (picked from the text, or a button's own `icon`), and
  *    Cancel set apart at the end.
+ * Everything with a choice comes from the bottom, like the app's other
+ * sheets; only a plain message sits in the middle.
  *
  * options.sheet: true shows it as a menu sheet even with fewer buttons.
+ *
+ * A button with `hold: true` (in a two-button question) has to be pressed and
+ * held to confirm ("Hold to delete"): for things that can't be undone.
+ * `holdText` overrides its label.
  *
  * Tapping outside or the Android back button closes it as Cancel (or OK when
  * that's the only button), unless options.cancelable === false. A button's
@@ -110,7 +119,9 @@ function Dialog({ dialog, onDone }) {
   const { title, message, buttons, options } = dialog;
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const asSheet = buttons.length > 2 || options.sheet === true;
+  const asMenu = buttons.length > 2 || options.sheet === true;
+  const asCard = !asMenu && buttons.length === 1;
+  const asSheet = !asCard; // a question or a menu: from the bottom
   const anim = useRef(new Animated.Value(0)).current;
   const closing = useRef(false);
 
@@ -175,7 +186,73 @@ function Dialog({ dialog, onDone }) {
     </Animated.View>
   );
 
-  if (asSheet) {
+  // A question (Cancel + one or two actions): from the bottom, big buttons.
+  if (!asMenu && !asCard) {
+    const actions = buttons.filter((b) => b.style !== 'cancel');
+    const cancel = buttons.find((b) => b.style === 'cancel');
+    return (
+      <Modal transparent visible={shown} statusBarTranslucent animationType="none" onRequestClose={dismiss} onDismiss={finish}>
+        {backdrop}
+        <Animated.View
+          style={[
+            styles.sheet,
+            { paddingBottom: insets.bottom + SIZES.spacing_sm },
+            { transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [height * 0.5, 0] }) }] },
+          ]}
+          accessibilityViewIsModal
+        >
+          <View style={styles.sheetHandle} />
+          <View style={styles.askHead}>
+            {hasDestructive && (
+              <View style={styles.iconWrap}>
+                <Ionicons name="alert-circle" size={26} color={DESTRUCTIVE} />
+              </View>
+            )}
+            {!!title && <Text style={styles.title} accessibilityRole="header">{title}</Text>}
+            {!!message && <Text style={styles.message}>{message}</Text>}
+          </View>
+          {actions.map((b, i) => {
+            const danger = b.style === 'destructive';
+            if (b.hold) {
+              return (
+                <HoldButton
+                  key={`${b.text}-${i}`}
+                  label={b.holdText || `Hold to ${String(b.text).toLowerCase()}`}
+                  accessibilityLabel={b.text}
+                  onConfirm={() => close(b)}
+                  style={[styles.askButton, danger ? styles.buttonDestructive : styles.buttonPrimary]}
+                  textStyle={[styles.buttonText, styles.buttonTextPrimary]}
+                />
+              );
+            }
+            return (
+              <TouchableOpacity
+                key={`${b.text}-${i}`}
+                style={[styles.askButton, danger ? styles.buttonDestructive : styles.buttonPrimary, i > 0 && styles.askButtonNext]}
+                onPress={() => close(b)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.buttonText, styles.buttonTextPrimary]} numberOfLines={1} adjustsFontSizeToFit>{b.text}</Text>
+              </TouchableOpacity>
+            );
+          })}
+          {cancel && (
+            <TouchableOpacity
+              style={styles.sheetCancel}
+              onPress={() => close(cancel)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+            >
+              <Text style={styles.sheetCancelText}>{cancel.text}</Text>
+            </TouchableOpacity>
+          )}
+        </Animated.View>
+      </Modal>
+    );
+  }
+
+  if (asMenu) {
     const actions = buttons.filter((b) => b.style !== 'cancel');
     const cancel = buttons.find((b) => b.style === 'cancel');
     return (
@@ -295,7 +372,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(12, 18, 24, 0.5)',
   },
 
-  // Card (one or two buttons)
+  // Card (one button: a plain message)
   center: {
     flex: 1,
     justifyContent: 'center',
@@ -377,6 +454,25 @@ const styles = StyleSheet.create({
   },
   buttonTextSecondary: {
     color: COLORS.textPrimary,
+  },
+
+  // A question from the bottom (Cancel + an action)
+  askHead: {
+    alignItems: 'center',
+    paddingTop: SIZES.spacing_xs,
+    paddingBottom: SIZES.spacing_lg,
+    paddingHorizontal: SIZES.spacing_sm,
+  },
+  askButton: {
+    alignSelf: 'stretch',
+    height: 54,
+    borderRadius: 27,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: SIZES.spacing_base,
+  },
+  askButtonNext: {
+    marginTop: SIZES.spacing_sm,
   },
 
   // Sheet (three or more buttons: a menu)

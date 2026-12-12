@@ -240,6 +240,7 @@ function stubInfo(trip) {
  * @param {string|null} [hostName]   shown on joined trips
  * @param {boolean} [showYear]       add the year to the dates
  * @param {() => void} onPress
+ * @param {() => void} [onPressDates]  just the DATES field is a button (the trip page)
  * @param {() => void} [onLongPress]
  * @param {string} [notchColor]     no longer used: the notches are real cut-outs
  * @param {boolean} [flatBottom]    square bottom (another section attaches below)
@@ -253,6 +254,7 @@ export default function TripBoardingPass({
   hostName,
   showYear = false,
   onPress,
+  onPressDates,
   onLongPress,
   accessibilityActions,
   onAccessibilityAction,
@@ -394,10 +396,22 @@ export default function TripBoardingPass({
           )}
 
           <View style={styles.fields}>
-            <View style={styles.field}>
-              <Text style={[styles.fieldLabel, { color: ink }]}>DATES</Text>
+            <TouchableOpacity
+              style={styles.field}
+              onPress={onPressDates}
+              disabled={!onPressDates}
+              activeOpacity={0.6}
+              hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+              accessible={!!onPressDates}
+              accessibilityRole={onPressDates ? 'button' : undefined}
+              accessibilityLabel={onPressDates ? `Dates ${shortRange(trip, true)}. Change dates` : undefined}
+            >
+              <View style={styles.fieldLabelRow}>
+                <Text style={[styles.fieldLabel, { color: ink }]}>DATES</Text>
+                {!!onPressDates && <Ionicons name="pencil" size={10} color={ink} />}
+              </View>
               <Text style={styles.fieldValue} numberOfLines={1}>{shortRange(trip, showYear)}</Text>
-            </View>
+            </TouchableOpacity>
             <View style={styles.fieldShort}>
               <Text style={[styles.fieldLabel, { color: ink }]}>DAYS</Text>
               <Text style={styles.fieldValue}>{days || '–'}</Text>
@@ -639,6 +653,7 @@ const styles = StyleSheet.create({
   },
   field: { flex: 1, minWidth: 0 },
   fieldShort: { flexShrink: 0 },
+  fieldLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   fieldLabel: {
     fontSize: 9,
     lineHeight: 12,

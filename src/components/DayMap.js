@@ -3,10 +3,11 @@ import { View, Text, StyleSheet, Linking, Platform } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
+import { distanceKm, ITINERARY_CATEGORY } from '../utils/itinerary';
 
 /*
  * The Itinerary's map: full screen behind the plan's bottom sheet. The day's
- * stops as numbered pins joined by a dashed line, and saved-but-unplanned
+ * stops as name pills joined by soft dotted arcs, and saved-but-unplanned
  * spots nearby as faded pins.
  *
  * Stops: [{ id, n, title, latitude, longitude, color }] in visiting order.
@@ -32,6 +33,29 @@ const mapLook = Platform.OS === 'ios'
 
 const coord = (p) => ({ latitude: p.latitude, longitude: p.longitude });
 
+/**
+ * A gentle curve from a to b (quadratic bezier bowed to one side), so legs
+ * read as "travel between stops" rather than a ruler-straight road.
+ */
+function arc(a, b, bend = 0.18, steps = 24) {
+  const k = Math.cos((((a.latitude + b.latitude) / 2) * Math.PI) / 180) || 1;
+  // Work in a roughly square space (longitude shrinks away from the equator).
+  const ax = a.longitude * k, ay = a.latitude;
+  const bx = b.longitude * k, by = b.latitude;
+  const dx = bx - ax, dy = by - ay;
+  if (!dx && !dy) return [coord(a)];
+  const cx = (ax + bx) / 2 - dy * bend;
+  const cy = (ay + by) / 2 + dx * bend;
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, u = 1 - t;
+    const x = u * u * ax + 2 * u * t * cx + t * t * bx;
+    const y = u * u * ay + 2 * u * t * cy + t * t * by;
+    pts.push({ latitude: y, longitude: x / k });
+  }
+  return pts;
+}
+
 /** Frame the stops (else the extras, else the area). */
 function frame(map, { stops, extras, area, padding }) {
   if (!map) return;
@@ -56,60 +80,217 @@ export function openDirections(stops) {
   Linking.openURL(url).catch(() => {});
 }
 
-function Pins({ stops, extras, onPressStop, onPressExtra, selectedId }) {
+/** Stops this close (km) share one pin, e.g. "1·3" for back at the hotel. */
+const SAME_SPOT_KM = 0.08;
+
+/** Group stops that sit on the same spot, so none hides under another. */
+export function groupStops(stops) {
+  const groups = [];
+  stops.forEach((s) => {
+    const g = groups.find((x) => (distanceKm(x.stops[0], s) ?? 1) < SAME_SPOT_KM);
+    if (g) g.stops.push(s);
+    else groups.push({ stops: [s] });
+  });
+  return groups;
+}
+
+/** A place name short enough for a map pill: "Lalbagh Botanical…" */
+export function shortName(title, max = 18) {
+  const t = String(title || '').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > 8 ? cut.slice(0, space) : cut).replace(/[\s,·-]+$/, '')}…`;
+}
+
+const PILL_H = 30;
+const DOT = 28;
+const pillWidth = (label) => 44 + label.length * 6.6;
+
+/**
+ * Which pins get a name pill and which stay a small icon dot, so names never
+ * overlap: the selected pin first, then the day's stops in order. Uses the
+ * map's visible region and size to place pins on screen.
+ */
+function pickLabels(groups, selectedId, region, size) {
+  const labelled = new Set();
+  if (!region || !size.width) {
+    groups.forEach((g) => labelled.add(g.key));
+    return labelled;
+  }
+  const toScreen = (p) => ({
+    x: ((p.longitude - (region.longitude - region.longitudeDelta / 2)) / region.longitudeDelta) * size.width,
+    y: (((region.latitude + region.latitudeDelta / 2) - p.latitude) / region.latitudeDelta) * size.height,
+  });
+  const boxes = groups.map((g) => ({ g, ...toScreen(g.stops[0]) }));
+  const hit = (a, b) => Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
+  const placed = [];
+  const order = [...boxes].sort((a, b) => {
+    const sa = a.g.stops.some((x) => x.id === selectedId) ? 0 : 1;
+    const sb = b.g.stops.some((x) => x.id === selectedId) ? 0 : 1;
+    return sa - sb;
+  });
+  order.forEach((b) => {
+    const label = { x: b.x, y: b.y, w: pillWidth(b.g.label) + 6, h: PILL_H + 4 };
+    const clear = placed.every((o) => !hit(label, o))
+      && boxes.every((o) => o === b || !hit(label, { x: o.x, y: o.y, w: DOT, h: DOT }));
+    if (clear) {
+      labelled.add(b.g.key);
+      placed.push(label);
+    }
+  });
+  return labelled;
+}
+
+/**
+ * A marker that keeps its identity when its look changes (remounting one
+ * mid-tap swallowed the tap), and redraws for a moment after each change
+ * (Android draws a custom marker once, as a picture).
+ */
+function LiveMarker({ look, children, ...props }) {
+  const [track, setTrack] = useState(true);
+  useEffect(() => {
+    setTrack(true);
+    const t = setTimeout(() => setTrack(false), 500);
+    return () => clearTimeout(t);
+  }, [look]);
+  return (
+    <Marker anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={track} {...props}>
+      {children}
+    </Marker>
+  );
+}
+
+function Pins({ stops, extras, found, onPressStop, onPressExtra, onPressFound, selectedId, region, size }) {
+  const groups = groupStops(stops).map((g) => ({
+    ...g,
+    key: g.stops[0].id,
+    label: shortName(g.stops[0].title),
+    nums: g.stops.map((x) => x.n).join(','),
+  }));
+  const labelled = pickLabels(groups, selectedId, region, size);
   return (
     <>
-      {stops.length > 1 && (
-        <Polyline
-          coordinates={stops.map(coord)}
-          strokeColor={COLORS.primaryLight}
-          strokeWidth={3}
-          lineDashPattern={[6, 6]}
-        />
-      )}
-      {extras.map((x) => (
-        <Marker
-          key={`x-${x.id}`}
-          coordinate={coord(x)}
-          onPress={onPressExtra ? () => onPressExtra(x) : undefined}
-          tracksViewChanges={false}
-        >
-          <View style={[styles.extraPin, selectedId === x.id && styles.extraPinOn]}>
-            <Ionicons name="bookmark" size={10} color={selectedId === x.id ? COLORS.white : '#8A98A5'} />
-          </View>
-        </Marker>
-      ))}
-      {stops.map((s) => (
-        <Marker
-          key={s.id}
-          coordinate={coord(s)}
-          onPress={onPressStop ? () => onPressStop(s) : undefined}
-          tracksViewChanges={false}
-        >
-          <View style={[styles.pin, { backgroundColor: s.color }, selectedId === s.id && styles.pinOn]}>
-            <Text style={styles.pinText}>{s.n}</Text>
-          </View>
-        </Marker>
-      ))}
+      {stops.slice(1).map((s, i) => {
+        const pts = arc(stops[i], s);
+        if (pts.length < 2) return null;
+        return (
+          <React.Fragment key={`leg-${stops[i].id}-${s.id}`}>
+            {/* White halo so the line stays readable over roads and labels */}
+            <Polyline coordinates={pts} strokeColor="rgba(255,255,255,0.85)" strokeWidth={4.5} lineCap="round" />
+            <Polyline
+              coordinates={pts}
+              strokeColor="rgba(233,96,54,0.7)"
+              strokeWidth={2.5}
+              lineCap="round"
+              lineDashPattern={[0.5, 7]}
+            />
+          </React.Fragment>
+        );
+      })}
+      {extras.map((x) => {
+        const on = selectedId === x.id;
+        return (
+          <LiveMarker
+            key={`x-${x.id}`}
+            look={on}
+            coordinate={coord(x)}
+            onPress={onPressExtra ? () => onPressExtra(x) : undefined}
+            zIndex={on ? 10 : 1}
+          >
+            {on ? (
+              <View style={[styles.pill, styles.pillOn]}>
+                <Ionicons name="bookmark" size={13} color={COLORS.white} />
+                <Text style={[styles.pillText, styles.pillTextOn]}>{shortName(x.title)}</Text>
+              </View>
+            ) : (
+              <View style={styles.extraPin}>
+                <Ionicons name="bookmark" size={10} color="#8A98A5" />
+              </View>
+            )}
+          </LiveMarker>
+        );
+      })}
+      {found.map((r) => {
+        const on = selectedId === r.id;
+        return (
+          <LiveMarker
+            key={`f-${r.id}`}
+            look={on}
+            coordinate={coord(r)}
+            onPress={onPressFound ? () => onPressFound(r) : undefined}
+            zIndex={on ? 10 : 1}
+          >
+            {on ? (
+              <View style={[styles.pill, styles.pillOn]}>
+                <Ionicons name={r.icon} size={13} color={COLORS.white} />
+                <Text style={[styles.pillText, styles.pillTextOn]}>{shortName(r.title)}</Text>
+              </View>
+            ) : (
+              <View style={styles.foundPin}>
+                <Ionicons name={r.icon} size={12} color={COLORS.accentDeep} />
+              </View>
+            )}
+          </LiveMarker>
+        );
+      })}
+      {groups.map((g) => {
+        const s = g.stops[0];
+        const on = g.stops.some((x) => x.id === selectedId);
+        const named = labelled.has(g.key);
+        const cat = ITINERARY_CATEGORY[s.item?.category] || ITINERARY_CATEGORY.custom;
+        return (
+          <LiveMarker
+            key={`s-${g.key}`}
+            look={`${g.nums}-${g.label}-${on}-${named}`}
+            coordinate={coord(s)}
+            onPress={onPressStop ? () => onPressStop(s) : undefined}
+            zIndex={on ? 10 : named ? 3 : 2}
+          >
+            {named ? (
+              <View style={[styles.pill, on && styles.pillOn]}>
+                <Text style={[styles.pillNum, on && styles.pillNumOn]}>{g.nums}</Text>
+                <Ionicons name={cat.icon} size={13} color={on ? COLORS.white : cat.color} />
+                <Text style={[styles.pillText, on && styles.pillTextOn]}>{g.label}</Text>
+              </View>
+            ) : (
+              <View style={styles.dot}>
+                <Ionicons name={cat.icon} size={13} color={cat.color} />
+              </View>
+            )}
+          </LiveMarker>
+        );
+      })}
     </>
   );
 }
 
 /**
- * Full-screen, pannable map behind the Itinerary's bottom sheet. Frames the
- * stops in the part of the screen the sheet leaves open (`bottomInset`).
+ * Full-screen, pannable map. Frames the stops in the part of the screen the
+ * overlays leave open (`topInset` / `bottomInset`), and glides to the
+ * selected pin when it changes.
  *
- * @param {number} topInset      space taken by the buttons at the top
- * @param {number} bottomInset   space covered by the sheet
+ * @param {number} topInset      space taken by the controls at the top
+ * @param {number} bottomInset   space covered at the bottom
  * @param {(stop) => void} [onPressStop]
  * @param {(extra) => void} [onPressExtra]
+ * @param {object[]} [found]      search results: { id, title, icon, latitude, longitude }
+ * @param {(result) => void} [onPressFound]
+ * @param {(region, byUser) => void} [onRegionChange]  after each move (byUser: panned/zoomed by hand)
+ * @param {({latitude, longitude}) => void} [onLongPress]
+ * @param {{latitude, longitude}|null} [spot]  a long-pressed point, shown as a dropped pin
  * @param {string|null} [selectedId]
  */
-export function DayMapBackground({ stops, extras = [], area, topInset, bottomInset, onPressStop, onPressExtra, selectedId }) {
+export function DayMapBackground({
+  stops, extras = [], found = [], spot = null, area, topInset, bottomInset, selectedId,
+  onPressStop, onPressExtra, onPressFound, onRegionChange, onLongPress,
+}) {
   const mapRef = useRef(null);
   const [ready, setReady] = useState(false);
-  // The map is the slowest part of the Itinerary to build. Draw the tab
-  // first and the map a moment later, so opening it doesn't stall.
+  const [region, setRegion] = useState(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  // The map is the slowest part to build. Draw the screen first and the map
+  // a moment later, so opening it doesn't stall.
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     let timer;
@@ -118,17 +299,39 @@ export function DayMapBackground({ stops, extras = [], area, topInset, bottomIns
   }, []);
   const signature = [...stops.map((s) => `${s.id}:${s.n}`), ...extras.map((x) => x.id), area?.latitude].join(',');
 
-  // Re-frame when the stops change or the sheet moves.
+  // Re-frame when the stops change or the overlays move.
   useEffect(() => {
     if (!ready) return;
     frame(mapRef.current, {
       stops,
       extras,
       area,
-      padding: { top: topInset + 40, right: 50, bottom: bottomInset + 40, left: 50 },
+      padding: { top: topInset + 40, right: 60, bottom: bottomInset + 30, left: 60 },
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, signature, bottomInset]);
+
+  // Glide to the selected pin (keeping the zoom) if it's off to the side.
+  useEffect(() => {
+    if (!ready || !selectedId || !mapRef.current) return;
+    const p = [...stops, ...extras, ...found].find((x) => x.id === selectedId);
+    if (!p) return;
+    if (region && size.height) {
+      const pad = region.latitudeDelta * 0.12;
+      const top = region.latitude + region.latitudeDelta / 2 - (topInset / size.height) * region.latitudeDelta - pad;
+      const bottom = region.latitude - region.latitudeDelta / 2 + (bottomInset / size.height) * region.latitudeDelta + pad;
+      const half = region.longitudeDelta / 2 - region.longitudeDelta * 0.1;
+      const inView = p.latitude < top && p.latitude > bottom
+        && Math.abs(p.longitude - region.longitude) < half;
+      if (inView) return;
+    }
+    // Centre it in the open band between the top controls and the cards.
+    const shift = region && size.height
+      ? ((bottomInset - topInset) / 2 / size.height) * region.latitudeDelta
+      : 0;
+    mapRef.current.animateCamera({ center: { latitude: p.latitude - shift, longitude: p.longitude } }, { duration: 350 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, selectedId]);
 
   if (!mounted) return <View style={[StyleSheet.absoluteFill, styles.mapPlaceholder]} />;
 
@@ -138,6 +341,12 @@ export function DayMapBackground({ stops, extras = [], area, topInset, bottomIns
       provider={PROVIDER_DEFAULT}
       style={StyleSheet.absoluteFill}
       onMapReady={() => setReady(true)}
+      onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
+      onRegionChangeComplete={(r, details) => {
+        setRegion(r);
+        onRegionChange?.(r, !!details?.isGesture);
+      }}
+      onLongPress={onLongPress ? (e) => onLongPress(e.nativeEvent.coordinate) : undefined}
       showsUserLocation
       showsPointsOfInterest={false}
       showsCompass={false}
@@ -147,40 +356,86 @@ export function DayMapBackground({ stops, extras = [], area, topInset, bottomIns
       <Pins
         stops={stops}
         extras={extras}
+        found={found}
         selectedId={selectedId}
+        region={region}
+        size={size}
         onPressStop={onPressStop}
         onPressExtra={onPressExtra}
+        onPressFound={onPressFound}
       />
+      {spot && (
+        <Marker coordinate={spot} anchor={{ x: 0.5, y: 1 }} centerOffset={{ x: 0, y: -14 }} tracksViewChanges={false} tappable={false} zIndex={0}>
+          <Ionicons name="location" size={30} color={COLORS.accentDeep} />
+        </Marker>
+      )}
     </MapView>
   );
 }
+
+const pinShadow = {
+  shadowColor: '#1D2B36',
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.22,
+  shadowRadius: 4,
+  elevation: 4,
+};
 
 const styles = StyleSheet.create({
   mapPlaceholder: {
     backgroundColor: '#EDF0F2',
   },
-  pin: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+  pill: {
+    height: PILL_H,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    borderRadius: PILL_H / 2,
+    backgroundColor: COLORS.white,
+    ...pinShadow,
+  },
+  pillOn: {
+    backgroundColor: COLORS.accent,
+    transform: [{ scale: 1.08 }],
+  },
+  pillNum: {
+    fontSize: 11,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+  pillNumOn: {
+    color: 'rgba(255,255,255,0.8)',
+  },
+  pillText: {
+    fontSize: 12,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  pillTextOn: {
+    color: COLORS.white,
+  },
+  dot: {
+    width: DOT,
+    height: DOT,
+    borderRadius: DOT / 2,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: COLORS.white,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
-    elevation: 4,
+    backgroundColor: COLORS.white,
+    ...pinShadow,
   },
-  pinOn: {
-    transform: [{ scale: 1.2 }],
-  },
-  pinText: {
-    fontSize: 12,
-    fontFamily: 'Poppins_700Bold',
-    color: COLORS.white,
-    includeFontPadding: false,
+  foundPin: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderWidth: 1.5,
+    borderColor: COLORS.accent,
+    ...pinShadow,
   },
   extraPin: {
     width: 20,
@@ -191,10 +446,5 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.92)',
     borderWidth: 1.5,
     borderColor: '#B9C4CF',
-  },
-  extraPinOn: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.white,
-    transform: [{ scale: 1.25 }],
   },
 });

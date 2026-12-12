@@ -7,10 +7,11 @@ import {
   Pressable,
   TextInput,
   Dimensions,
-  ActivityIndicator,
   Platform,
 } from 'react-native';
 import SheetModal from './SheetModal';
+import WhyDisabled from './WhyDisabled';
+import { SaveLabel, useSaveConfirm } from './Motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
@@ -37,6 +38,7 @@ export default function DuplicateTripSheet({ visible, trip, onClose, onDone }) {
   const [name, setName] = useState('');
   const [start, setStart] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [copied, confirmCopied] = useSaveConfirm();
   const [error, setError] = useState(null);
 
   // Reset each time it opens (during render, so the calendar's first render sees it).
@@ -63,7 +65,8 @@ export default function DuplicateTripSheet({ visible, trip, onClose, onDone }) {
     setError(null);
     try {
       const created = await duplicateTrip(trip.id, { name: name.trim(), startDate: start });
-      onDone?.(created);
+      confirmCopied(() => onDone?.(created)); // "✓ Copied", then the new trip
+
     } catch (e) {
       setError(e?.message || 'Please try again.');
       setSaving(false);
@@ -120,18 +123,18 @@ export default function DuplicateTripSheet({ visible, trip, onClose, onDone }) {
 
         {!!error && <Text style={styles.error}>{error}</Text>}
 
-        <TouchableOpacity
-          style={[styles.primary, (!name.trim() || saving) && styles.primaryOff]}
-          onPress={save}
-          disabled={!name.trim() || saving}
-          activeOpacity={0.9}
-          accessibilityRole="button"
-          accessibilityLabel="Create the copy"
-        >
-          {saving
-            ? <ActivityIndicator color={COLORS.white} />
-            : <Text style={styles.primaryText}>Create copy</Text>}
-        </TouchableOpacity>
+        <WhyDisabled reason={!saving && !name.trim() ? 'Give the copy a name first' : null} label="Create the copy">
+          <TouchableOpacity
+            style={[styles.primary, (!name.trim() || saving) && !copied && styles.primaryOff, copied && styles.primaryDone]}
+            onPress={save}
+            disabled={!name.trim() || saving || copied}
+            activeOpacity={0.9}
+            accessibilityRole="button"
+            accessibilityLabel="Create the copy"
+          >
+            <SaveLabel saving={saving} saved={copied} label="Create copy" savedLabel="Copied" textStyle={styles.primaryText} />
+          </TouchableOpacity>
+        </WhyDisabled>
       </View>
     </SheetModal>
   );
@@ -250,6 +253,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryOff: { opacity: 0.5 },
+  primaryDone: { backgroundColor: COLORS.success },
   primaryText: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',

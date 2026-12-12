@@ -141,8 +141,9 @@ function StackCard({ depth, isFront, width, reduced, nudge, onBringFront, onSend
  * @param {number} [cardHeight]   the cards' height when it's known (no measuring first)
  * @param {number} [cardRadius]   the cards' corner radius, for their shade
  * @param {boolean} [intro]       the "trips on right now" line and the one-time nudge
+ * @param {boolean} [hint]        that line (off where the page has its own heading)
  */
-export default function TripWalletStack({ items, renderItem, style, cardHeight = 0, cardRadius, intro = true }) {
+export default function TripWalletStack({ items, renderItem, style, cardHeight = 0, cardRadius, intro = true, hint = true }) {
   const { width: screenW } = useWindowDimensions();
   const reduced = useReducedMotion();
   const n = items.length;
@@ -191,7 +192,7 @@ export default function TripWalletStack({ items, renderItem, style, cardHeight =
 
   return (
     <View style={[styles.wrap, style]}>
-      {intro && (
+      {intro && hint && (
         <View style={styles.hintRow}>
           <Text style={styles.hint}>{n} trips on right now</Text>
           <Text style={styles.hintSub}>Swipe to switch</Text>
@@ -231,6 +232,9 @@ export default function TripWalletStack({ items, renderItem, style, cardHeight =
         {items.map((i) => (
           <View key={i.key} style={[styles.dot, order[0] === i.key && styles.dotOn]} />
         ))}
+        <Text style={styles.dotsText}>
+          {items.findIndex((i) => i.key === order[0]) + 1} of {n}
+        </Text>
       </View>
     </View>
   );
@@ -288,6 +292,7 @@ const styles = StyleSheet.create({
   },
   dots: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     marginTop: SIZES.spacing_md,
@@ -301,5 +306,12 @@ const styles = StyleSheet.create({
   dotOn: {
     width: 18,
     backgroundColor: COLORS.accent,
+  },
+  dotsText: {
+    marginLeft: 4,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
   },
 });

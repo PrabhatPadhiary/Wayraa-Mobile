@@ -4,15 +4,18 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  ActivityIndicator,
   Pressable,
   ScrollView,
   Dimensions,
+  Linking,
+  AppState,
+  Platform,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import SheetModal from './SheetModal';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInUp, FadeOut } from 'react-native-reanimated';
-import { ArrivalGlow, useLiveArrivals } from './Motion';
+import { ArrivalGlow, useLiveArrivals, SaveLabel, useSaveConfirm, useShake } from './Motion';
 import { useCountUp, BudgetBar, CategoryBar, INTRO_MS } from './BudgetMotion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SIZES } from '../constants';
@@ -39,6 +42,8 @@ import { EXPENSE_CATEGORIES } from '../utils/expenseCategories';
 import { isoToDay, todayDay } from './DateRangeCalendar';
 import { BudgetSkeleton } from './skeletons';
 import { useOnReconnect } from '../hooks/useNetwork';
+import UpiIdSheet from './UpiIdSheet';
+import { isRupee, upiPayLink } from '../utils/upi';
 
 const firstName = (name) => (name || 'Traveller').trim().split(/\s+/)[0];
 
@@ -70,6 +75,8 @@ function BudgetSheet({ visible, totalBudget, currency, onClose, onSave }) {
   const [amount, setAmount] = useState('');
   const [cur, setCur] = useState('₹');
   const [saving, setSaving] = useState(false);
+  const [saved, confirmSaved] = useSaveConfirm(); // "✓ Saved", then close
+  const [amountShake, shakeAmount] = useShake();
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -84,11 +91,13 @@ function BudgetSheet({ visible, totalBudget, currency, onClose, onSave }) {
     const value = Number(amount.replace(/,/g, ''));
     if (!Number.isFinite(value) || value <= 0) {
       setError('Enter a budget greater than zero.');
+      shakeAmount();
       return;
     }
     setSaving(true);
     try {
       await onSave({ totalBudget: value, currency: cur });
+      confirmSaved(() => { setSaving(false); onClose(); });
     } catch (e) {
       setError(e?.message || 'Could not save. Please try again.');
       setSaving(false);
@@ -101,15 +110,17 @@ function BudgetSheet({ visible, totalBudget, currency, onClose, onSave }) {
       <View style={[styles.sheet, { paddingBottom: insets.bottom + SIZES.spacing_base }]}>
         <View style={styles.grabber} />
         <Text style={styles.sheetTitle}>Trip budget</Text>
-        <AmountField
-          style={styles.amountRow}
-          value={amount}
-          currency={cur}
-          onChange={setAmount}
-          decimals={false}
-          autoFocus
-          accessibilityLabel="Total budget"
-        />
+        <Animated.View style={amountShake}>
+          <AmountField
+            style={styles.amountRow}
+            value={amount}
+            currency={cur}
+            onChange={setAmount}
+            decimals={false}
+            autoFocus
+            accessibilityLabel="Total budget"
+          />
+        </Animated.View>
         <View style={styles.currencyRow}>
           {CURRENCIES.map((c) => {
             const active = c === cur;
@@ -137,12 +148,12 @@ function BudgetSheet({ visible, totalBudget, currency, onClose, onSave }) {
             <Text style={styles.secondaryButtonText}>Cancel</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.primaryButton, saving && { opacity: 0.6 }]}
+            style={[styles.primaryButton, saving && !saved && { opacity: 0.6 }, saved && { backgroundColor: COLORS.success }]}
             onPress={save}
-            disabled={saving}
+            disabled={saving || saved}
             activeOpacity={0.9}
           >
-            {saving ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.primaryButtonText}>Save budget</Text>}
+            <SaveLabel saving={saving} saved={saved} label="Save budget" textStyle={styles.primaryButtonText} />
           </TouchableOpacity>
         </View>
       </View>
@@ -520,24 +531,99 @@ export default function BudgetTab({
     );
   };
 
+  const markPaid = async (t) => {
+    try {
+      setBalances(await settleUp(trip.id, t));
+    } catch (e) {
+      showAlert("Couldn't save that", e?.message || 'Please try again.');
+    }
+  };
+
+  // ── Paying with UPI ──
+  // Rupee trips, when you're the one paying: your UPI app opens with the
+  // friend, amount and a note filled in. Wayraa can't see whether it went
+  // through (only the banks can), so when you come back we always ask, and
+  // only "Yes" marks it paid.
+  const payee = (t) => people.find((p) => p.userId === t.toUserId);
+  const canPayWithUpi = (t) => Platform.OS !== 'web' && isRupee(currency) && t.fromUserId === myUserId;
+  // The payment waiting for an answer, and whether the app has been left for
+  // the UPI app yet (so the question waits until you're back).
+  const upiPending = useRef(null);
+  const [upiSheetOpen, setUpiSheetOpen] = useState(false);
+
+  const askUpiResult = (t) => {
+    const to = personName(t.toUserId);
+    showAlert(
+      'Did the payment go through?',
+      `${formatMoney(t.amount, currency)} to ${to}. If you're not sure, check your UPI app. Mark it paid only once the money has gone.`,
+      [
+        { text: 'Not yet', style: 'cancel', icon: 'close-outline' },
+        { text: 'Yes, mark paid', icon: 'checkmark-done-outline', onPress: () => markPaid(t) },
+      ]
+    );
+  };
+  const askUpiResultRef = useRef(askUpiResult);
+  askUpiResultRef.current = askUpiResult;
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      const pending = upiPending.current;
+      if (!pending) return;
+      if (state !== 'active') { pending.left = true; return; }
+      if (!pending.left) return;
+      upiPending.current = null;
+      askUpiResultRef.current(pending.t);
+    });
+    return () => sub.remove();
+  }, []);
+
+  const payWithUpi = async (t, person) => {
+    const url = upiPayLink({
+      upiId: person.upiId,
+      name: person.name,
+      amount: t.amount,
+      note: trip.name ? `Wayraa: ${trip.name}` : 'Wayraa trip',
+    });
+    upiPending.current = { t, left: false };
+    try {
+      await Linking.openURL(url);
+    } catch {
+      upiPending.current = null;
+      showAlert(
+        'No UPI app found',
+        `Pay ${person.upiId} from any UPI app, then come back and mark it paid.`,
+        [
+          { text: 'Copy UPI ID', icon: 'copy-outline', onPress: () => Clipboard.setStringAsync(person.upiId).catch(() => {}) },
+          { text: 'OK', style: 'cancel' },
+        ]
+      );
+    }
+  };
+
   const confirmSettle = (t) => {
     const from = personName(t.fromUserId);
     const to = personName(t.toUserId);
+    const toPerson = payee(t);
+    if (canPayWithUpi(t) && toPerson?.upiId) {
+      showAlert(
+        `Pay ${to}`,
+        `${formatMoney(t.amount, currency)} to ${toPerson.upiId}. Your UPI app opens with it filled in.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Already paid', icon: 'checkmark-done-outline', onPress: () => markPaid(t) },
+          { text: 'Pay with UPI', icon: 'phone-portrait-outline', onPress: () => payWithUpi(t, toPerson) },
+        ]
+      );
+      return;
+    }
+    const upiTip = canPayWithUpi(t)
+      ? `\n\nTo pay with UPI from here, ask ${to} to add their UPI ID in Settings.`
+      : '';
     showAlert(
       'Mark as paid?',
-      `${from} paid ${to === 'You' ? 'you' : to} ${formatMoney(t.amount, currency)}.`,
+      `${from} paid ${to === 'You' ? 'you' : to} ${formatMoney(t.amount, currency)}.${upiTip}`,
       [
         { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Mark paid',
-          onPress: async () => {
-            try {
-              setBalances(await settleUp(trip.id, t));
-            } catch (e) {
-              showAlert("Couldn't save that", e?.message || 'Please try again.');
-            }
-          },
-        },
+        { text: 'Mark paid', onPress: () => markPaid(t) },
       ]
     );
   };
@@ -566,7 +652,7 @@ export default function BudgetTab({
   const saveBudget = async (value) => {
     const res = await setTripBudget(trip.id, value);
     onBudgetSaved?.({ totalBudget: res.totalBudget ?? value.totalBudget, currency: res.currency || value.currency });
-    setBudgetOpen(false);
+    // The sheet shows "✓ Saved" and closes itself.
   };
 
   // ── Numbers ────────────────────────────────────────────────────────────
@@ -783,6 +869,21 @@ export default function BudgetTab({
           ) : (
             <>
               {shownTransfers.map(renderTransfer)}
+              {/* Friends owe you and you've no UPI ID: one tap to add it. */}
+              {Platform.OS !== 'web' && isRupee(currency) && me && !me.upiId
+                && myTransfers.some((t) => t.toUserId === myUserId) && (
+                <TouchableOpacity
+                  style={styles.upiNudge}
+                  onPress={() => setUpiSheetOpen(true)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add your UPI ID so friends can pay you back with UPI"
+                >
+                  <Ionicons name="phone-portrait-outline" size={16} color={COLORS.accentDeep} />
+                  <Text style={styles.upiNudgeText}>Add your UPI ID so friends can pay you with UPI</Text>
+                  <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />
+                </TouchableOpacity>
+              )}
               {foldedCount > 0 && (
                 <TouchableOpacity
                   style={styles.foldRow}
@@ -1058,6 +1159,13 @@ export default function BudgetTab({
         shares={sharesOf(viewing)}
         note={readOnlyNote(viewing)}
         onClose={() => setViewing(null)}
+      />
+
+      <UpiIdSheet
+        visible={upiSheetOpen}
+        upiId={me?.upiId || null}
+        onSaved={() => loadBalances()}
+        onClose={() => setUpiSheetOpen(false)}
       />
 
       <TransfersSheet
@@ -1503,6 +1611,23 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     includeFontPadding: false,
     textAlignVertical: 'center',
+  },
+  upiNudge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_sm,
+    marginTop: SIZES.spacing_sm,
+    paddingHorizontal: SIZES.spacing_md,
+    paddingVertical: SIZES.spacing_sm,
+    borderRadius: SIZES.radius_lg,
+    backgroundColor: COLORS.cardBackground,
+  },
+  upiNudgeText: {
+    flex: 1,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
   },
   settlementAmount: {
     color: COLORS.textMuted,

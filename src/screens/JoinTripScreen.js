@@ -8,6 +8,7 @@ import {
   KeyboardAvoidingView,
   ScrollView,
   StatusBar,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -18,12 +19,14 @@ import { COLORS, SIZES } from '../constants';
 import { SignInPrompt } from '../components';
 import { ROLE_INFO } from '../components/TravellersSheet';
 import QrScanCard from '../components/QrScanCard';
+import Reanimated from 'react-native-reanimated';
+import { useShake } from '../components/Motion';
 import { showPassFlip } from '../components/PassFlipOverlay';
 import CreateTripTicket from '../components/CreateTripTicket';
 import { getInvitationPreview, joinTrip, parseInviteId, AuthRequiredError } from '../services';
 import { normalizePhotoUrl } from '../utils/placePhotos';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
-import { LoaderOverlay } from '../components/WayraaLoader';
+import Skeleton from '../components/Skeleton';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { showSignIn } from '../components/SignInHost';
 
@@ -96,6 +99,7 @@ export default function JoinTripScreen({ navigation, route }) {
   const [loading, setLoading] = useState(!!initialId);
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState('');
+  const [linkShake, shakeLink] = useShake(); // not an invite, or a dead one
   const [needsAuth, setNeedsAuth] = useState(false);
   const [alreadyOnTrip, setAlreadyOnTrip] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -120,7 +124,10 @@ export default function JoinTripScreen({ navigation, route }) {
       setAlreadyOnTrip(!!next?.alreadyMember);
     } catch (e) {
       if (e instanceof AuthRequiredError) setNeedsAuth(true);
-      else setError(e?.message || 'This invite link isn\'t valid.');
+      else {
+        setError(e?.message || 'This invite link isn\'t valid.');
+        shakeLink();
+      }
     } finally {
       setLoading(false);
     }
@@ -145,6 +152,7 @@ export default function JoinTripScreen({ navigation, route }) {
     const id = parseInviteId(input);
     if (!id) {
       setError('That doesn\'t look like an invite link. Paste the whole link you were sent.');
+      shakeLink();
       return;
     }
     lookUp(id);
@@ -172,6 +180,7 @@ export default function JoinTripScreen({ navigation, route }) {
       lookUp(id);
     } else {
       setError('What you copied isn\'t an invite link. Copy the whole link you were sent.');
+      shakeLink();
     }
   };
 
@@ -336,7 +345,7 @@ export default function JoinTripScreen({ navigation, route }) {
                 <View style={styles.orLine} />
               </View>
 
-              <View style={styles.inputRow}>
+              <Reanimated.View style={[styles.inputRow, linkShake]}>
                 <Ionicons name="link-outline" size={18} color={COLORS.textMuted} />
                 <TextInput
                   style={styles.input}
@@ -372,7 +381,7 @@ export default function JoinTripScreen({ navigation, route }) {
                     <Ionicons name="close-circle" size={18} color={COLORS.textLight} />
                   </TouchableOpacity>
                 )}
-              </View>
+              </Reanimated.View>
               {!!input.trim() && (
                 <TouchableOpacity
                   style={styles.secondaryButton}
@@ -381,7 +390,9 @@ export default function JoinTripScreen({ navigation, route }) {
                   activeOpacity={0.85}
                   accessibilityRole="button"
                 >
-                  <Text style={styles.secondaryButtonText}>Find trip</Text>
+                  {loading
+                    ? <ActivityIndicator color={COLORS.primary} />
+                    : <Text style={styles.secondaryButtonText}>Find trip</Text>}
                 </TouchableOpacity>
               )}
             </>
@@ -391,6 +402,15 @@ export default function JoinTripScreen({ navigation, route }) {
             <View style={styles.errorBox}>
               <Ionicons name="alert-circle-outline" size={18} color="#D33F2F" />
               <Text style={styles.errorText}>{error}</Text>
+            </View>
+          )}
+
+          {/* Finding the trip: a ticket-shaped placeholder where it'll appear. */}
+          {loading && (
+            <View style={styles.finding} accessible accessibilityLabel="Finding the trip">
+              <Skeleton width="100%" height={196} radius={24} />
+              <Skeleton width="62%" height={14} style={styles.findingGap} />
+              <Skeleton width="40%" height={12} style={styles.findingGapSm} />
             </View>
           )}
 
@@ -458,12 +478,20 @@ export default function JoinTripScreen({ navigation, route }) {
         </ScrollView>
       </KeyboardAvoidingView>
       {/* Finding the trip: the animated logo over the page. Joining has the flip. */}
-      <LoaderOverlay visible={loading} message="Finding the trip…" />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  finding: {
+    marginTop: SIZES.spacing_lg,
+  },
+  findingGap: {
+    marginTop: SIZES.spacing_lg,
+  },
+  findingGapSm: {
+    marginTop: SIZES.spacing_sm,
+  },
   container: {
     flex: 1,
     backgroundColor: COLORS.white,

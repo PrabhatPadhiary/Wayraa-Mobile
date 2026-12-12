@@ -21,7 +21,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import Reanimated, { FadeIn, FadeInDown, Easing as REasing } from 'react-native-reanimated';
-import { SwapIcon, RevealImage } from '../components/Motion';
+import { SwapIcon, RevealImage, HeartPop } from '../components/Motion';
 import { COLORS, SIZES } from '../constants';
 import { fallbackGradientFor } from '../components/PlaceTile';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
@@ -936,11 +936,13 @@ export default function JournalDetailScreen({ navigation, route }) {
                   accessibilityState={{ selected: !!likes.isLiked }}
                   accessibilityLabel={`${likes.isLiked ? 'Unlike' : 'Like'}, ${likeCount} likes`}
                 >
-                  <SwapIcon
-                    name={likes.isLiked ? 'heart' : 'heart-outline'}
-                    size={25}
-                    color={likes.isLiked ? '#E05024' : COLORS.textPrimary}
-                  />
+                  <HeartPop liked={!!likes.isLiked} size={25}>
+                    <SwapIcon
+                      name={likes.isLiked ? 'heart' : 'heart-outline'}
+                      size={25}
+                      color={likes.isLiked ? '#E05024' : COLORS.textPrimary}
+                    />
+                  </HeartPop>
                   {likeCount > 0 && <Text style={styles.actionText}>{likeCount}</Text>}
                 </TouchableOpacity>
                 <TouchableOpacity

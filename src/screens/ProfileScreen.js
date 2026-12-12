@@ -14,6 +14,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import SheetModal from '../components/SheetModal';
+import WhyDisabled from '../components/WhyDisabled';
 import { SaveLabel, useSaveConfirm } from '../components/Motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -727,15 +728,17 @@ export default function ProfileScreen({ navigation }) {
             accessibilityLabel="Your name"
           />
           {!!nameError && <Text style={styles.nameError}>{nameError}</Text>}
-          <TouchableOpacity
-            style={[styles.saveButton, (savingName || !nameDraft.trim()) && !nameSaved && styles.saveButtonDisabled, nameSaved && styles.saveButtonDone]}
-            onPress={saveName}
-            disabled={savingName || nameSaved || !nameDraft.trim()}
-            activeOpacity={0.9}
-            accessibilityRole="button"
-          >
-            <SaveLabel saving={savingName} saved={nameSaved} label="Save" textStyle={styles.saveText} />
-          </TouchableOpacity>
+          <WhyDisabled reason={!savingName && !nameSaved && !nameDraft.trim() ? 'Your name can\'t be empty' : null} label="Save">
+            <TouchableOpacity
+              style={[styles.saveButton, (savingName || !nameDraft.trim()) && !nameSaved && styles.saveButtonDisabled, nameSaved && styles.saveButtonDone]}
+              onPress={saveName}
+              disabled={savingName || nameSaved || !nameDraft.trim()}
+              activeOpacity={0.9}
+              accessibilityRole="button"
+            >
+              <SaveLabel saving={savingName} saved={nameSaved} label="Save" textStyle={styles.saveText} />
+            </TouchableOpacity>
+          </WhyDisabled>
         </View>
       </SheetModal>
 

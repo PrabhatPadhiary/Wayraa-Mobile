@@ -18,10 +18,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { checkEmailExists } from '../services';
 import useGoogleAuth from '../hooks/useGoogleAuth';
 import { openPrivacyPolicy, openTerms } from '../utils/legal';
-import WayraaLoader from '../components/WayraaLoader';
+import { playWelcome, measureButton, welcomeLine } from '../components/WelcomeBurst';
 import useKeyboardHeight from '../hooks/useKeyboardHeight';
 import { finishSignIn, continueAsGuest } from '../utils/authNavigation';
 import WelcomeScene from '../components/WelcomeScene';
+import Reanimated from 'react-native-reanimated';
+import { useShake } from '../components/Motion';
+import { showAppToast } from '../components/AppToast';
 
 /*
  * First screen for signed-out users: three pages of one wide illustration
@@ -39,26 +42,35 @@ export default function WelcomeScreen({ navigation }) {
 
   const [showAuthSheet, setShowAuthSheet] = useState(false);
   const [sheetMode, setSheetMode] = useState('start'); // 'start' | 'signin'
-  const [isLoading, setIsLoading] = useState(false);
-  const [authError, setAuthError] = useState(null);
+  // null, or the button that's working ('email' or 'google'): it spins.
+  const [busy, setBusy] = useState(null);
+  const googleRef = useRef(null);
+  // Email mistakes show under the box (not as a floating toast), and it shakes.
+  const [emailError, setEmailError] = useState(null);
+  const [emailShake, shakeEmail] = useShake();
   const [emailInput, setEmailInput] = useState('');
 
   // Google sign-in (expo-auth-session). onResult fires after the browser flow
   // completes and the Firebase + backend exchange finishes.
   const { promptAsync: promptGoogle, isProcessing: isGoogleProcessing } =
-    useGoogleAuth((result) => {
-      setIsLoading(false);
+    useGoogleAuth(async (result) => {
       if (result.success) {
-        finishSignIn(navigation, result.user);
+        // The Google button grows into "Welcome back"; the app opens under it.
+        const from = await measureButton(googleRef);
+        playWelcome({
+          from,
+          color: GOOGLE_DARK,
+          title: welcomeLine(result.user),
+          onCovered: () => { setBusy(null); finishSignIn(navigation, result.user); },
+        });
       } else {
-        showToast(result.error);
+        setBusy(null);
+        showAppToast({ text: result.error, tone: 'error' });
       }
     });
 
   const intro = useRef(new Animated.Value(0)).current;
 
-  const toastOpacity = useRef(new Animated.Value(0)).current;
-  const toastTranslateY = useRef(new Animated.Value(20)).current;
   const sheetAnim = useRef(new Animated.Value(screenHeight)).current;
   const overlayOpacity = useRef(new Animated.Value(0)).current;
 
@@ -75,6 +87,7 @@ export default function WelcomeScreen({ navigation }) {
 
   const openSheet = (mode) => {
     setSheetMode(mode);
+    setEmailError(null);
     setShowAuthSheet(true);
     sheetAnim.setValue(screenHeight);
     Animated.parallel([
@@ -111,16 +124,18 @@ export default function WelcomeScreen({ navigation }) {
 
   const handleContinueWithEmail = async () => {
     if (!emailInput.trim()) {
-      showToast('Please enter your email address.');
+      setEmailError('Enter your email address.');
+      shakeEmail();
       return;
     }
-    setIsLoading(true);
+    setBusy('email');
     const result = await checkEmailExists(emailInput.trim());
-    setIsLoading(false);
+    setBusy(null);
 
     if (result.error) {
       // Invalid email, or a network problem — the service says which.
-      showToast(result.error);
+      setEmailError(result.error);
+      shakeEmail();
       return;
     }
 
@@ -136,32 +151,14 @@ export default function WelcomeScreen({ navigation }) {
   };
 
   const handleGoogleSignIn = async () => {
-    setAuthError(null);
-    setIsLoading(true);
+    setBusy('google');
     // Opens the Google consent screen. The useGoogleAuth onResult callback
     // handles success/failure once the browser flow returns.
     const result = await promptGoogle();
     // If the browser was dismissed/cancelled, no onResult fires — clear loading.
     if (result?.type !== 'success') {
-      setIsLoading(false);
+      setBusy(null);
     }
-  };
-
-  const showToast = (message) => {
-    setAuthError(message);
-    toastOpacity.setValue(0);
-    toastTranslateY.setValue(20);
-    Animated.parallel([
-      Animated.timing(toastOpacity, { toValue: 1, duration: 300, useNativeDriver: true }),
-      Animated.timing(toastTranslateY, { toValue: 0, duration: 300, useNativeDriver: true }),
-    ]).start(() => {
-      setTimeout(() => {
-        Animated.parallel([
-          Animated.timing(toastOpacity, { toValue: 0, duration: 400, useNativeDriver: true }),
-          Animated.timing(toastTranslateY, { toValue: 20, duration: 400, useNativeDriver: true }),
-        ]).start(() => setAuthError(null));
-      }, 3000);
-    });
   };
 
   const handleExplore = () => {
@@ -286,9 +283,9 @@ export default function WelcomeScreen({ navigation }) {
             </Text>
 
             {/* Email Input */}
-            <View style={styles.inputContainer}>
+            <Reanimated.View style={[styles.inputContainer, emailShake]}>
               <TextInput
-                style={styles.emailInput}
+                style={[styles.emailInput, !!emailError && styles.emailInputError]}
                 placeholder="name@email.com"
                 placeholderTextColor={COLORS.textMuted}
                 keyboardType="email-address"
@@ -296,21 +293,31 @@ export default function WelcomeScreen({ navigation }) {
                 autoCorrect={false}
                 autoComplete="email"
                 value={emailInput}
-                onChangeText={setEmailInput}
+                onChangeText={(t) => { setEmailInput(t); if (emailError) setEmailError(null); }}
                 onSubmitEditing={handleContinueWithEmail}
                 returnKeyType="next"
                 accessibilityLabel="Email address"
               />
-            </View>
+              {!!emailError && (
+                <View style={styles.emailErrorRow} accessibilityLiveRegion="polite">
+                  <Ionicons name="alert-circle" size={15} color={COLORS.error} />
+                  <Text style={styles.emailErrorText}>{emailError}</Text>
+                </View>
+              )}
+            </Reanimated.View>
 
             <TouchableOpacity
-              style={styles.sheetPrimaryButton}
+              style={[styles.sheetPrimaryButton, busy === 'google' && styles.dim]}
               onPress={handleContinueWithEmail}
+              disabled={!!busy}
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel="Continue with email"
+              accessibilityState={{ busy: busy === 'email' }}
             >
-              <Text style={styles.sheetPrimaryButtonText}>Continue</Text>
+              {busy === 'email'
+                ? <ActivityIndicator color={COLORS.white} />
+                : <Text style={styles.sheetPrimaryButtonText}>Continue</Text>}
             </TouchableOpacity>
 
             {/* While typing the email only the field and Continue matter: the
@@ -325,15 +332,20 @@ export default function WelcomeScreen({ navigation }) {
             </View>
 
             <TouchableOpacity
-              style={[styles.socialButton, (isLoading || isGoogleProcessing) && { opacity: 0.6 }]}
+              ref={googleRef}
+              style={[styles.socialButton, busy === 'email' && styles.dim]}
               onPress={handleGoogleSignIn}
               activeOpacity={0.85}
-              disabled={isLoading || isGoogleProcessing}
+              disabled={!!busy || isGoogleProcessing}
               accessibilityRole="button"
               accessibilityLabel="Continue with Google"
             >
-              <Ionicons name="logo-google" size={20} color={COLORS.white} />
-              <Text style={styles.socialButtonText}>Continue with Google</Text>
+              {busy === 'google' || isGoogleProcessing
+                ? <ActivityIndicator color={COLORS.white} size="small" />
+                : <Ionicons name="logo-google" size={20} color={COLORS.white} />}
+              <Text style={styles.socialButtonText}>
+                {busy === 'google' || isGoogleProcessing ? 'Connecting…' : 'Continue with Google'}
+              </Text>
             </TouchableOpacity>
 
             <Text style={styles.termsText}>
@@ -345,29 +357,15 @@ export default function WelcomeScreen({ navigation }) {
             </>
             )}
 
-            {isLoading && (
-              <View style={styles.loadingOverlay}>
-                <WayraaLoader size={112} />
-                <Text style={styles.loadingText}>Signing you in…</Text>
-              </View>
-            )}
           </Animated.View>
         </>
       )}
 
-      {/* Error Toast */}
-      {authError && (
-        <Animated.View style={[styles.toast, {
-          bottom: insets.bottom + 40,
-          opacity: toastOpacity,
-          transform: [{ translateY: toastTranslateY }],
-        }]}>
-          <Text style={styles.toastText}>{authError}</Text>
-        </Animated.View>
-      )}
     </View>
   );
 }
+
+const GOOGLE_DARK = '#272B2D';
 
 const styles = StyleSheet.create({
   container: {
@@ -536,6 +534,22 @@ const styles = StyleSheet.create({
   inputContainer: {
     marginBottom: SIZES.spacing_xl,
   },
+  emailInputError: {
+    borderColor: COLORS.error,
+  },
+  emailErrorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: SIZES.spacing_sm,
+  },
+  emailErrorText: {
+    flex: 1,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.error,
+    includeFontPadding: false,
+  },
   emailInput: {
     borderWidth: 1.5,
     borderColor: COLORS.border,
@@ -582,7 +596,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#272B2D',
+    backgroundColor: GOOGLE_DARK,
     borderRadius: SIZES.radius_full,
     paddingVertical: SIZES.spacing_base,
     marginBottom: SIZES.spacing_md,
@@ -610,44 +624,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     includeFontPadding: false,
   },
-  loadingOverlay: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: 'rgba(255,255,255,0.92)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    gap: SIZES.spacing_base,
-  },
-  loadingText: {
-    fontSize: SIZES.base,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
-  toast: {
-    position: 'absolute',
-    alignSelf: 'center',
-    backgroundColor: '#1C2833',
-    paddingVertical: SIZES.spacing_sm,
-    paddingHorizontal: SIZES.spacing_lg,
-    borderRadius: SIZES.radius_full,
-    alignItems: 'center',
-    zIndex: 100,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  toastText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.white,
-    includeFontPadding: false,
+  dim: {
+    opacity: 0.55,
   },
 });

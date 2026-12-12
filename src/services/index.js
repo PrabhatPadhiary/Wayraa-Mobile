@@ -105,7 +105,7 @@ export {
   removeMember,
   leaveTrip,
 } from './invitationsService';
-export { getMyProfile, peekMyProfile, updateMyName, updateMyBio, MAX_BIO, signInMethods, sendPasswordReset, sendPasswordResetTo, deleteMyAccount, uploadProfilePhoto, removeProfilePhoto, uploadCoverPhoto, removeCoverPhoto, useMyPhoto, setMyPhoto, seedMyPhoto } from './profileService';
+export { getMyProfile, peekMyProfile, updateMyName, updateMyBio, MAX_BIO, updateMyUpiId, signInMethods, sendPasswordReset, sendPasswordResetTo, deleteMyAccount, uploadProfilePhoto, removeProfilePhoto, uploadCoverPhoto, removeCoverPhoto, useMyPhoto, setMyPhoto, seedMyPhoto } from './profileService';
 export {
   JOURNAL_VIBES,
   vibeLabel,

@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { useFocusEffect } from '@react-navigation/native';
 import GoogleMapsLogo from '../components/GoogleMapsLogo';
 import { LazyPhoto, LazyPhotoArea } from '../components/LazyPhotos';
@@ -114,10 +115,10 @@ export default function FavoritesScreen({ navigation }) {
   const [activeCity, setActiveCity] = useState(null); // collection key or null
   const [headerHeight, setHeaderHeight] = useState(0);
   const [tripPlace, setTripPlace] = useState(null); // favourite being added to a trip
-  // Last removal, for the Undo toast: { item, index }.
+  // Last removal: its tile stays in place, dimmed, with Undo, for a few
+  // seconds. { item, index (in favourites), shownAt (in the visible grid) }.
   const [undo, setUndo] = useState(null);
   const undoTimer = useRef(null);
-  const toastAnim = useRef(new Animated.Value(0)).current;
   const listOpacity = useRef(new Animated.Value(1)).current;
 
   // Change filter with a quick cross-fade of the list content.
@@ -142,8 +143,15 @@ export default function FavoritesScreen({ navigation }) {
   const visibleFavourites = useMemo(() => {
     const filter = FILTERS.find((f) => f.key === activeFilter);
     const base = activeCollection ? activeCollection.items : favourites;
-    return filter?.match ? base.filter((f) => matchesFilter(f, filter)) : base;
-  }, [favourites, activeFilter, activeCollection]);
+    const list = filter?.match ? base.filter((f) => matchesFilter(f, filter)) : base;
+    // The one just removed keeps its spot (as its Undo tile), so the grid doesn't jump.
+    if (undo && undo.shownAt >= 0 && !list.some((f) => f.placeId === undo.item.placeId)) {
+      const next = list.slice();
+      next.splice(Math.min(undo.shownAt, next.length), 0, undo.item);
+      return next;
+    }
+    return list;
+  }, [favourites, activeFilter, activeCollection, undo]);
 
   const columns = useMemo(() => toMasonry(visibleFavourites), [visibleFavourites]);
 
@@ -194,41 +202,40 @@ export default function FavoritesScreen({ navigation }) {
   };
 
 
-  // ── Undo toast ──────────────────────────────────────────────────────────
-  const hideToast = () => {
+  // ── Undo (on the tile itself) ───────────────────────────────────────────
+  const hideUndo = () => {
     clearTimeout(undoTimer.current);
-    Animated.timing(toastAnim, { toValue: 0, duration: 180, useNativeDriver: true }).start(() => setUndo(null));
+    setUndo(null);
   };
 
-  const showToast = (entry) => {
-    clearTimeout(undoTimer.current);
-    setUndo(entry);
-    toastAnim.setValue(0);
-    Animated.spring(toastAnim, { toValue: 1, useNativeDriver: true, friction: 9, tension: 90 }).start();
-    undoTimer.current = setTimeout(hideToast, UNDO_MS);
-  };
-
-  // Remove straight away (optimistic) and offer Undo, which saves it again.
+  // Remove straight away (optimistic): the tile turns into "Removed · Undo"
+  // where it was, and Undo saves it again.
   const handleRemove = async (item) => {
     const index = favourites.findIndex((f) => f.placeId === item.placeId);
+    const shownAt = visibleFavourites.findIndex((f) => f.placeId === item.placeId);
+    Haptics.selectionAsync().catch(() => {});
+    clearTimeout(undoTimer.current);
+    setUndo({ item, index, shownAt });
+    undoTimer.current = setTimeout(() => setUndo(null), UNDO_MS);
     setFavourites((prev) => prev.filter((f) => f.placeId !== item.placeId));
     const ok = await removeFavourite(item.placeId);
     if (!ok) {
+      setUndo((u) => (u?.item.placeId === item.placeId ? null : u));
       setFavourites((prev) => {
+        if (prev.some((f) => f.placeId === item.placeId)) return prev;
         const next = [...prev];
         next.splice(Math.max(0, index), 0, item);
         return next;
       });
       showAlert('Could not remove', retryHint);
-      return;
     }
-    showToast({ item, index });
   };
 
   const handleUndo = async () => {
     if (!undo) return;
     const { item, index } = undo;
-    hideToast();
+    Haptics.selectionAsync().catch(() => {});
+    hideUndo();
     setFavourites((prev) => {
       if (prev.some((f) => f.placeId === item.placeId)) return prev;
       const next = [...prev];
@@ -334,6 +341,27 @@ export default function FavoritesScreen({ navigation }) {
     const uri = photoFor(item);
     const showImage = uri && !brokenImages[item.id];
     const city = favouriteCity(item);
+    // Just removed: the same tile, faded, with Undo in the middle.
+    if (undo?.item.placeId === item.placeId) {
+      return (
+        <View key={item.id} style={[styles.tile, styles.tileRemoved, { height }]} accessibilityLiveRegion="polite">
+          {showImage && <LazyPhoto uri={uri} style={[StyleSheet.absoluteFill, styles.tileRemovedPhoto]} />}
+          <View style={styles.tileRemovedBody}>
+            <Ionicons name="heart-dislike-outline" size={22} color={COLORS.textSecondary} />
+            <Text style={styles.tileRemovedText} numberOfLines={2}>{item.placeName} removed</Text>
+            <TouchableOpacity
+              style={styles.undoButton}
+              onPress={handleUndo}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={`Undo removing ${item.placeName}`}
+            >
+              <Text style={styles.undoText}>Undo</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      );
+    }
     return (
         <TouchableOpacity
           key={item.id}
@@ -441,7 +469,7 @@ export default function FavoritesScreen({ navigation }) {
   };
 
   // The scrolling content is memoised so unrelated state changes (e.g. the
-  // undo toast) don't re-render every tile and image.
+  // header) don't re-render every tile and image.
   const scrollContent = useMemo(() => (
           <LazyPhotoArea ref={photoArea} style={styles.photoArea}>
           <ScrollView
@@ -519,7 +547,7 @@ export default function FavoritesScreen({ navigation }) {
   ), [
     headerHeight, refreshing, favourites, error, showCollections, collections, activeCity,
     activeCollection, listOpacity, visibleFavourites, columns, brokenImages,
-    activeFilter, onBarScroll, checkPhotos,
+    activeFilter, onBarScroll, checkPhotos, undo,
   ]);
 
   // Guest: show the sign-in gate instead of an empty list + header.
@@ -594,26 +622,6 @@ export default function FavoritesScreen({ navigation }) {
           </View>
         )}
       </ScreenHeader>
-
-      {/* Undo toast after removing a favourite. */}
-      {!!undo && (
-        <Animated.View
-          style={[
-            styles.toast,
-            {
-              opacity: toastAnim,
-              transform: [{ translateY: toastAnim.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }],
-            },
-          ]}
-          accessibilityLiveRegion="polite"
-        >
-          <Ionicons name="heart-dislike" size={16} color={COLORS.white} />
-          <Text style={styles.toastText} numberOfLines={1}>Removed {undo.item.placeName}</Text>
-          <TouchableOpacity onPress={handleUndo} accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Text style={styles.toastUndo}>Undo</Text>
-          </TouchableOpacity>
-        </Animated.View>
-      )}
 
       <AddToTripSheet
         visible={!!tripPlace}
@@ -857,36 +865,39 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 
-  // Undo toast
-  toast: {
-    position: 'absolute',
-    left: SIZES.spacing_lg,
-    right: SIZES.spacing_lg,
-    bottom: 110,
-    flexDirection: 'row',
+  // A just-removed tile: faded, with Undo.
+  tileRemoved: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.border,
+  },
+  tileRemovedPhoto: {
+    opacity: 0.18,
+  },
+  tileRemovedBody: {
     alignItems: 'center',
     gap: SIZES.spacing_sm,
-    paddingHorizontal: SIZES.spacing_base,
-    paddingVertical: SIZES.spacing_md,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 8,
+    paddingHorizontal: SIZES.spacing_md,
   },
-  toastText: {
-    flex: 1,
-    fontSize: SIZES.md,
+  tileRemovedText: {
+    fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.white,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
     includeFontPadding: false,
   },
-  toastUndo: {
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_700Bold',
-    color: '#F2A087',
+  undoButton: {
+    paddingHorizontal: SIZES.spacing_base,
+    paddingVertical: 7,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: COLORS.primary,
+  },
+  undoText: {
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.white,
     includeFontPadding: false,
   },
 

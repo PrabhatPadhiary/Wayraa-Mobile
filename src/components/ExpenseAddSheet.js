@@ -13,6 +13,8 @@ import * as Haptics from 'expo-haptics';
 import { COLORS, SIZES } from '../constants';
 import KeyboardSheet from './KeyboardSheet';
 import AmountField from './AmountField';
+import Reanimated from 'react-native-reanimated';
+import { useShake } from './Motion';
 import Avatar from './PersonAvatar';
 import SplitEditor, { splitNumber, splitRemainder } from './SplitEditor';
 import DateRangeCalendar, { isoToDay, dayToIso, todayDay } from './DateRangeCalendar';
@@ -78,6 +80,9 @@ export default function ExpenseAddSheet({
   const [notes, setNotes] = useState('');
   const [noteOpen, setNoteOpen] = useState(false);
   const [error, setError] = useState('');
+  const [amountShake, shakeAmount] = useShake();
+  const [titleShake, shakeTitle] = useShake();
+  const [errorShake, shakeError] = useShake();
   const [pickingDate, setPickingDate] = useState(false);
   const amountRef = useRef(null);
   const titleRef = useRef(null);
@@ -165,8 +170,10 @@ export default function ExpenseAddSheet({
     }
     if (errors.length) {
       setError(errors[0]);
-      if (!value) amountRef.current?.focus();
-      else if (!title.trim()) titleRef.current?.focus();
+      // Shake what's missing: the amount, the "what for", or the message.
+      if (!value) { amountRef.current?.focus(); shakeAmount(); }
+      else if (!title.trim()) { titleRef.current?.focus(); shakeTitle(); }
+      else shakeError();
       return;
     }
     const draft = {
@@ -233,15 +240,17 @@ export default function ExpenseAddSheet({
         )}
       </View>
 
-      <AmountField
-        ref={amountRef}
-        value={amount}
-        currency={currency}
-        onChange={(v) => { setAmount(v); if (error) setError(''); }}
-        onSubmitEditing={() => titleRef.current?.focus()}
-      />
+      <Reanimated.View style={amountShake}>
+        <AmountField
+          ref={amountRef}
+          value={amount}
+          currency={currency}
+          onChange={(v) => { setAmount(v); if (error) setError(''); }}
+          onSubmitEditing={() => titleRef.current?.focus()}
+        />
+      </Reanimated.View>
 
-      <View style={[styles.inputBox, !!title && styles.inputBoxActive]}>
+      <Reanimated.View style={[styles.inputBox, !!title && styles.inputBoxActive, titleShake]}>
         <View style={[styles.catBadge, { backgroundColor: cat?.tint || COLORS.cardBackground }]}>
           <Ionicons name={cat?.icon || 'pricetag-outline'} size={15} color={cat?.color || COLORS.textMuted} />
         </View>
@@ -267,7 +276,7 @@ export default function ExpenseAddSheet({
         >
           <Ionicons name={isEdit ? 'checkmark' : 'arrow-up'} size={18} color={canSave ? COLORS.white : COLORS.textMuted} />
         </TouchableOpacity>
-      </View>
+      </Reanimated.View>
 
       {/* Category · who paid · split · day */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={styles.chips}>
@@ -327,7 +336,7 @@ export default function ExpenseAddSheet({
       )}
 
       {error ? (
-        <Text style={styles.error}>{error}</Text>
+        <Reanimated.Text style={[styles.error, errorShake]}>{error}</Reanimated.Text>
       ) : summary ? (
         <Text style={[styles.summary, summaryTone === 'warn' && styles.summaryWarn]}>{summary}</Text>
       ) : null}

@@ -30,6 +30,7 @@ export { default as TripSortSheet } from './TripSortSheet';
 export { default as AddToTripSheet } from './AddToTripSheet';
 export { default as TripMap } from './TripMap';
 export { default as DestinationSheet } from './DestinationSheet';
+export { default as TripDatesSheet } from './TripDatesSheet';
 export { default as DateRangeSheet, DateRangeField, DateRangeSummary } from './DateRangeSheet';
 export { default as DateRangeCalendar } from './DateRangeCalendar';
 export { default as ChecklistTab } from './ChecklistTab';

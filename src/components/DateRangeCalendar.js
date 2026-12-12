@@ -23,6 +23,10 @@ import { COLORS, SIZES } from '../constants';
  *   dates already taken by something else (the trip's other stops). Each gets
  *   its own colour (PLANNED_COLORS, in order) under the selection, with its
  *   name written below its days; rows grow a little to fit. Still pickable.
+ *   A range may bring its own `color` ({ bg, ink }).
+ * @param {boolean} [outlineSelection]  draw the selection as an orange outline
+ *   (solid circles on its first and last day) over the planned ranges' fills,
+ *   so a range inside it (a side trip within a longer stay) still shows
  * @param {number} [horizontalPadding] padding of the parent, to size the grid
  */
 
@@ -89,6 +93,7 @@ export default function DateRangeCalendar({
   onChange,
   minDate,
   plannedRanges,
+  outlineSelection = false,
   horizontalPadding = SIZES.spacing_lg,
 }) {
   const start = isoToDay(startDate);
@@ -106,7 +111,7 @@ export default function DateRangeCalendar({
         s: Math.min(s, e),
         e: Math.max(s, e),
         name: r.name || '',
-        color: PLANNED_COLORS[i % PLANNED_COLORS.length],
+        color: r.color || PLANNED_COLORS[i % PLANNED_COLORS.length],
       };
     })
     .filter(Boolean), [plannedRanges]);
@@ -194,7 +199,9 @@ export default function DateRangeCalendar({
       const hasRange = start != null && end != null && end > start;
       const isToday = day === today;
       const selected = isStart || isEnd;
-      const plan = planned.find((r) => day >= r.s && day <= r.e);
+      const plans = planned.filter((r) => day >= r.s && day <= r.e);
+      // The shortest range on top (a side trip inside a longer stay).
+      const plan = plans.sort((a, b) => (b.e - b.s) - (a.e - a.s))[plans.length - 1];
       const planStart = !!plan && day === plan.s;
       const planEnd = !!plan && day === plan.e;
       // The stop's name goes under its first day, and again at the start of
@@ -214,8 +221,9 @@ export default function DateRangeCalendar({
           activeOpacity={0.7}
           accessibilityRole="button"
           accessibilityState={{ selected, disabled }}
-          accessibilityLabel={`${dateNum} ${MONTHS[item.month]} ${item.year}${isStart ? ', start' : ''}${isEnd ? ', end' : ''}${plan ? ', already planned' : ''}`}
+          accessibilityLabel={`${dateNum} ${MONTHS[item.month]} ${item.year}${isStart ? ', start' : ''}${isEnd ? ', end' : ''}${plans.length ? `, ${plans.map((p) => p.name).filter(Boolean).join(', ') || 'already planned'}` : ''}`}
         >
+
           {/* Already planned (another stop): a slate band under everything. */}
           {!!plan && (
             <View
@@ -240,6 +248,7 @@ export default function DateRangeCalendar({
             <View
               style={[
                 styles.band,
+                outlineSelection && styles.bandOutline,
                 { top: circleTop },
                 isStart && styles.bandStart,
                 isEnd && styles.bandEnd,
@@ -252,7 +261,8 @@ export default function DateRangeCalendar({
                 styles.dayText,
                 weekend && styles.dayTextWeekend,
                 disabled && styles.dayTextDisabled,
-                inRange && styles.dayTextInRange,
+                inRange && !(outlineSelection && plan) && styles.dayTextInRange,
+                inRange && outlineSelection && !!plan && { color: plan.color.ink },
                 selected && styles.dayTextSelected,
               ]}
             >
@@ -312,7 +322,7 @@ export default function DateRangeCalendar({
         data={months}
         keyExtractor={(m) => m.key}
         renderItem={renderMonth}
-        extraData={`${start}-${end}`}
+        extraData={`${start}-${end}-${planned.map((p) => `${p.s}:${p.e}`).join(',')}`}
         getItemLayout={(_, index) => ({ length: monthHeight, offset: monthHeight * index, index })}
         initialScrollIndex={initialIndex}
         initialNumToRender={3}
@@ -540,6 +550,13 @@ const styles = StyleSheet.create({
     right: 4,
     borderTopRightRadius: 14,
     borderBottomRightRadius: 14,
+  },
+  // The selection as an outline: the fills of other stops show through.
+  bandOutline: {
+    backgroundColor: 'transparent',
+    borderTopWidth: 2,
+    borderBottomWidth: 2,
+    borderColor: COLORS.accent,
   },
   bandStart: {
     left: '50%',

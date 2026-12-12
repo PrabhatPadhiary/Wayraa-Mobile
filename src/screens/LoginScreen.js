@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -12,13 +12,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { SwapIcon } from '../components/Motion';
+import { SwapIcon, useShake } from '../components/Motion';
+import Reanimated from 'react-native-reanimated';
 import { COLORS, SIZES } from '../constants';
 import { signInWithEmail, sendPasswordResetTo } from '../services';
 import { showAlert } from '../components/AppDialog';
 import useGoogleAuth from '../hooks/useGoogleAuth';
-import { LoaderOverlay } from '../components/WayraaLoader';
 import { finishSignIn } from '../utils/authNavigation';
+import { welcomeFrom } from '../components/WelcomeBurst';
 
 /**
  * LoginScreen - Shown when a returning user needs to sign in.
@@ -29,16 +30,24 @@ export default function LoginScreen({ navigation, route }) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const googleRef = useRef(null);
+  const loginRef = useRef(null);
   const [error, setError] = useState(null);
+  const [passwordShake, shakePassword] = useShake(); // empty or wrong
 
   // Google sign-in (expo-auth-session). onResult fires after the browser flow
   // completes and the Firebase + backend exchange finishes.
   const { promptAsync: promptGoogle, isProcessing: isGoogleProcessing } =
     useGoogleAuth((result) => {
-      setIsLoading(false);
       if (result.success) {
-        finishSignIn(navigation, result.user);
+        // The button grows into "Welcome back"; the app opens under it.
+        welcomeFrom(googleRef, {
+          color: GOOGLE_DARK,
+          user: result.user,
+          onCovered: () => { setIsLoading(false); finishSignIn(navigation, result.user); },
+        });
       } else {
+        setIsLoading(false);
         setError(result.error);
       }
     });
@@ -49,16 +58,22 @@ export default function LoginScreen({ navigation, route }) {
     if (isLoading) return;
     if (!pw.trim()) {
       setError('Please enter your password.');
+      shakePassword();
       return;
     }
     setIsLoading(true);
     setError(null);
     const result = await signInWithEmail(email, pw);
-    setIsLoading(false);
     if (result.success) {
-      finishSignIn(navigation, result.user);
+      welcomeFrom(loginRef, {
+        color: COLORS.accent,
+        user: result.user,
+        onCovered: () => { setIsLoading(false); finishSignIn(navigation, result.user); },
+      });
     } else {
+      setIsLoading(false);
       setError(result.error);
+      shakePassword();
     }
   };
 
@@ -127,6 +142,7 @@ export default function LoginScreen({ navigation, route }) {
           <>
             <Text style={styles.methodHint}>You previously signed in with Google</Text>
             <TouchableOpacity
+              ref={googleRef}
               style={styles.googleButton}
               onPress={handleGoogleLogin}
               activeOpacity={0.85}
@@ -145,7 +161,7 @@ export default function LoginScreen({ navigation, route }) {
         ) : (
           <>
             {/* Password Input */}
-            <View style={styles.inputContainer}>
+            <Reanimated.View style={[styles.inputContainer, passwordShake]}>
               <TextInput
                 style={styles.input}
                 placeholder="Password"
@@ -178,10 +194,11 @@ export default function LoginScreen({ navigation, route }) {
                   color={COLORS.textMuted}
                 />
               </TouchableOpacity>
-            </View>
+            </Reanimated.View>
 
             {/* Sign In Button */}
             <TouchableOpacity
+              ref={loginRef}
               style={[styles.primaryButton, !password.trim() && styles.buttonDisabled]}
               onPress={handleLogin}
               activeOpacity={0.85}
@@ -214,10 +231,11 @@ export default function LoginScreen({ navigation, route }) {
         {error && <Text style={styles.errorText}>{error}</Text>}
       </KeyboardAvoidingView>
       {/* Waiting: the animated logo over the page (which can't be touched meanwhile). */}
-      <LoaderOverlay visible={isLoading} message="Signing you in…" />
     </SafeAreaView>
   );
 }
+
+const GOOGLE_DARK = '#272B2D';
 
 const styles = StyleSheet.create({
   container: {
@@ -317,7 +335,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#272B2D',
+    backgroundColor: GOOGLE_DARK,
     borderRadius: SIZES.radius_full,
     paddingVertical: SIZES.spacing_base,
     gap: SIZES.spacing_sm,

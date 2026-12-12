@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Pressable, TextInput } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Pressable, TextInput, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Reanimated, { FadeIn } from 'react-native-reanimated';
@@ -10,9 +10,9 @@ import useKeyboardHeight from '../hooks/useKeyboardHeight';
 import { openPrivacyPolicy, openTerms } from '../utils/legal';
 import { checkPassword, initialPasswordRules } from '../utils/passwordPolicy';
 import { showAlert } from './AppDialog';
-import { SwapIcon } from './Motion';
+import { SwapIcon, useShake } from './Motion';
 import SheetModal from './SheetModal';
-import WayraaLoader from './WayraaLoader';
+import WelcomeBurst, { measureButton, welcomeLine } from './WelcomeBurst';
 import PlaceImage from './PlaceImage';
 
 /**
@@ -45,8 +45,18 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(null); // null, or what's happening ("Signing you in…")
+  // Wrong or missing: the field shakes (email/password, or the name).
+  const [fieldShake, shakeField] = useShake();
+  const [nameShake, shakeName] = useShake();
+  // null, or the button that's working: 'email', 'google', 'password', 'signup'.
+  // That button spins; the rest of the sheet waits, greyed.
+  const [busy, setBusy] = useState(null);
+  // Signed in: the button grows into "Welcome back" ({ from, color, title }).
+  const [burst, setBurst] = useState(null);
   const passwordRef = useRef(null);
+  const primaryRef = useRef(null);
+  const googleRef = useRef(null);
+  const viaGoogle = useRef(false); // which button the burst grows from
 
   // Opened again: from the start (the email stays, to save retyping it).
   useEffect(() => {
@@ -56,6 +66,7 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
     setShowPassword(false);
     setError('');
     setBusy(null);
+    setBurst(null);
   }, [visible]);
 
   // A new account's password rules (Firebase's policy), checked as you type.
@@ -69,16 +80,30 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
     });
   }, [password, step]);
 
-  const done = (result) => {
-    setBusy(null);
-    if (result.success) onSignedIn?.(result.user);
-    else setError(result.error || 'Something went wrong. Please try again.');
+  // `kind`: 'new' for a new account (says "Welcome to Wayraa").
+  const done = async (result, kind = 'back') => {
+    if (!result.success) {
+      setBusy(null);
+      setError(result.error || 'Something went wrong. Please try again.');
+      return;
+    }
+    // The button that did it grows to fill the screen; once it's fading,
+    // the sheet goes (fading too, not sliding) and the app carries on.
+    const fromGoogle = viaGoogle.current || !primaryRef.current;
+    const from = await measureButton(fromGoogle ? googleRef : primaryRef);
+    setBurst({
+      from,
+      color: fromGoogle ? GOOGLE_DARK : COLORS.accent,
+      title: welcomeLine(result.user, kind),
+      user: result.user,
+    });
   };
 
   const { promptAsync, isProcessing } = useGoogleAuth(done);
   const google = async () => {
     setError('');
-    setBusy('Signing you in…');
+    viaGoogle.current = true;
+    setBusy('google');
     const result = await promptAsync();
     // Closed the Google screen: no result comes.
     if (result?.type !== 'success') setBusy(null);
@@ -95,14 +120,16 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
     const value = email.trim();
     if (!value) {
       setError('Enter your email address.');
+      shakeField();
       return;
     }
     setError('');
-    setBusy('Checking…');
+    setBusy('email');
     const result = await checkEmailExists(value);
     setBusy(null);
     if (result.error) {
       setError(result.error);
+      shakeField();
       return;
     }
     if (!result.exists) go('signup');
@@ -116,24 +143,31 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
     if (busy) return;
     if (!pw) {
       setError('Enter your password.');
+      shakeField();
       return;
     }
     setError('');
-    setBusy('Signing you in…');
-    done(await signInWithEmail(email.trim(), pw));
+    viaGoogle.current = false;
+    setBusy('password');
+    const result = await signInWithEmail(email.trim(), pw);
+    if (!result.success) shakeField(); // wrong password, most often
+    done(result);
   };
 
   const signUp = async () => {
     if (!name.trim()) {
       setError('Enter your name.');
+      shakeName();
       return;
     }
     if (!passwordCheck.isValid) {
       setError('Choose a password that meets the rules below.');
+      shakeField();
       return;
     }
     setError('');
-    setBusy('Creating your account…');
+    viaGoogle.current = false;
+    setBusy('signup');
     const result = await createAccountWithEmail(email.trim(), password, name.trim());
     // The email check can miss an account (Firebase may hide which emails
     // exist): it's there after all, so ask for its password instead.
@@ -143,7 +177,7 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
       setError('You already have an account with this email. Enter its password.');
       return;
     }
-    done(result);
+    done(result, 'new');
   };
 
   const forgotPassword = () => {
@@ -161,7 +195,7 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
     ]);
   };
 
-  const close = () => { if (!busy) onClose(); };
+  const close = () => { if (!busy && !burst) onClose(); };
   const typing = !!keyboardHeight;
 
   // The email, with a way back to change it (every step after the first).
@@ -174,7 +208,7 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
   );
 
   const passwordField = (placeholder, onSubmit) => (
-    <View style={styles.passwordRow}>
+    <Reanimated.View style={[styles.passwordRow, fieldShake]}>
       <TextInput
         ref={passwordRef}
         style={[styles.input, styles.passwordInput]}
@@ -200,36 +234,47 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
       <TouchableOpacity style={styles.eye} onPress={() => setShowPassword((v) => !v)} hitSlop={8} accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}>
         <SwapIcon name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={21} color={COLORS.textMuted} />
       </TouchableOpacity>
-    </View>
+    </Reanimated.View>
   );
 
-  const primary = (label, onPress, disabled) => (
+  const primary = (label, onPress, disabled, working) => (
     <TouchableOpacity
-      style={[styles.primaryButton, disabled && styles.dim]}
+      ref={primaryRef}
+      style={[styles.primaryButton, disabled && !working && styles.dim, !!busy && !working && styles.dim]}
       onPress={onPress}
       disabled={!!busy}
       activeOpacity={0.85}
       accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ busy: !!working, disabled: !!busy }}
     >
-      <Text style={styles.primaryText}>{label}</Text>
+      {working
+        ? <ActivityIndicator color={COLORS.white} />
+        : <Text style={styles.primaryText}>{label}</Text>}
     </TouchableOpacity>
   );
 
+  const googleWorking = busy === 'google' || isProcessing;
   const googleButton = (
     <TouchableOpacity
-      style={[styles.googleButton, (busy || isProcessing) && styles.dim]}
+      ref={googleRef}
+      style={[styles.googleButton, !!busy && !googleWorking && styles.dim]}
       onPress={google}
       disabled={!!busy || isProcessing}
       activeOpacity={0.85}
       accessibilityRole="button"
+      accessibilityLabel="Continue with Google"
+      accessibilityState={{ busy: googleWorking }}
     >
-      <Ionicons name="logo-google" size={19} color={COLORS.white} />
-      <Text style={styles.googleText}>Continue with Google</Text>
+      {googleWorking
+        ? <ActivityIndicator color={COLORS.white} size="small" />
+        : <Ionicons name="logo-google" size={19} color={COLORS.white} />}
+      <Text style={styles.googleText}>{googleWorking ? 'Connecting…' : 'Continue with Google'}</Text>
     </TouchableOpacity>
   );
 
   return (
-    <SheetModal visible={visible} onRequestClose={() => (step !== 'start' && !busy ? go('start') : close())} style={styles.backdrop}>
+    <SheetModal visible={visible} fadeOut={!!burst} onRequestClose={() => (step !== 'start' && !busy ? go('start') : close())} style={styles.backdrop}>
       <Pressable style={styles.fill} onPress={close} accessibilityLabel="Close" />
       <View
         style={[
@@ -274,7 +319,7 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
                   </View>
                 </>
               )}
-              <View style={[styles.emailRow, typing && styles.gapTop]}>
+              <Reanimated.View style={[styles.emailRow, typing && styles.gapTop, fieldShake]}>
                 <TextInput
                   style={[styles.input, styles.flex]}
                   placeholder="name@email.com"
@@ -291,16 +336,19 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
                   accessibilityLabel="Email address"
                 />
                 <TouchableOpacity
-                  style={[styles.emailButton, !email.trim() && styles.dim]}
+                  style={[styles.emailButton, !email.trim() && busy !== 'email' && styles.dim]}
                   onPress={continueWithEmail}
                   disabled={!!busy}
                   activeOpacity={0.85}
                   accessibilityRole="button"
                   accessibilityLabel="Continue with email"
+                  accessibilityState={{ busy: busy === 'email' }}
                 >
-                  <Ionicons name="arrow-forward" size={20} color={COLORS.white} />
+                  {busy === 'email'
+                    ? <ActivityIndicator color={COLORS.white} size="small" />
+                    : <Ionicons name="arrow-forward" size={20} color={COLORS.white} />}
                 </TouchableOpacity>
-              </View>
+              </Reanimated.View>
             </>
           )}
 
@@ -309,7 +357,7 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
               <Text style={styles.title} accessibilityRole="header">Welcome back</Text>
               {emailChip}
               {passwordField('Your password', signIn)}
-              {primary('Sign in and save', signIn, !password)}
+              {primary('Sign in and save', signIn, !password, busy === 'password')}
               <TouchableOpacity style={styles.linkButton} onPress={forgotPassword} hitSlop={8} accessibilityRole="button">
                 <Text style={styles.linkText}>Forgot password?</Text>
               </TouchableOpacity>
@@ -320,6 +368,7 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
             <>
               <Text style={styles.title} accessibilityRole="header">Create your account</Text>
               {emailChip}
+              <Reanimated.View style={nameShake}>
               <TextInput
                 style={styles.input}
                 placeholder="Your name"
@@ -334,6 +383,7 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
                 autoFocus
                 accessibilityLabel="Your name"
               />
+              </Reanimated.View>
               <View style={styles.gapTopSm}>{passwordField('Choose a password', signUp)}</View>
               {/* The rules: ticked off as the password meets them. */}
               <View style={styles.rules}>
@@ -344,7 +394,7 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
                   </View>
                 ))}
               </View>
-              {primary('Create account and save', signUp, !name.trim() || !passwordCheck.isValid)}
+              {primary('Create account and save', signUp, !name.trim() || !passwordCheck.isValid, busy === 'signup')}
             </>
           )}
 
@@ -374,16 +424,21 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
           </Text>
         )}
 
-        {!!busy && (
-          <View style={styles.loading}>
-            <WayraaLoader size={96} />
-            <Text style={styles.loadingText}>{busy}</Text>
-          </View>
-        )}
       </View>
+
+      {!!burst && (
+        <WelcomeBurst
+          from={burst.from}
+          color={burst.color}
+          title={burst.title}
+          onLeaving={() => onSignedIn?.(burst.user)}
+        />
+      )}
     </SheetModal>
   );
 }
+
+const GOOGLE_DARK = '#272B2D';
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
@@ -555,7 +610,7 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_sm,
     minHeight: 54,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#272B2D',
+    backgroundColor: GOOGLE_DARK,
   },
   googleText: {
     fontSize: SIZES.base,
@@ -637,24 +692,5 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.primaryLight,
     textDecorationLine: 'underline',
-  },
-  loading: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    backgroundColor: 'rgba(255,255,255,0.94)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: SIZES.spacing_md,
-  },
-  loadingText: {
-    fontSize: SIZES.base,
-    fontFamily: 'Poppins_500Medium',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
   },
 });

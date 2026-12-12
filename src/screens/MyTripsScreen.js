@@ -19,17 +19,16 @@ import { useFocusEffect } from '@react-navigation/native';
 import { COLORS, SIZES } from '../constants';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { EmptyState, FilterChips, ScreenHeader, TripListSkeleton, EditTripSheet } from '../components';
-import TripBoardingPass, { TEAR_FROM_RIGHT, PASS_TIP_SHAPE, placeName, placeCode, tripPhase } from '../components/TripBoardingPass';
+import TripBoardingPass, { PASS_TIP_SHAPE, placeName, placeCode, tripPhase } from '../components/TripBoardingPass';
 import TripSortSheet, { SORT_OPTIONS } from '../components/TripSortSheet';
 import FeaturedTripPass, { FEATURED_TIP_SHAPE } from '../components/FeaturedTripPass';
 import TripWalletStack from '../components/TripWalletStack';
 import { LazyPhotoArea } from '../components/LazyPhotos';
 import { useTip } from '../components/Tips';
 import { showPassFlip } from '../components/PassFlipOverlay';
-import { ripTicket, RIP_FALL_AT } from '../components/TicketRipOverlay';
 import DuplicateTripSheet from '../components/DuplicateTripSheet';
-import { confirmDeleteTrip, tripRole } from '../utils/tripActions';
-import { getMyTrips, peekMyTrips, getTripById, deleteTripInBackground, onMyTripsChanged, getStoredUser, AuthRequiredError } from '../services';
+import { confirmDeleteTrip, confirmLeaveTrip, tripRole } from '../utils/tripActions';
+import { getMyTrips, peekMyTrips, getTripById, deleteTripInBackground, onMyTripsChanged, getStoredUser, AuthRequiredError, leaveTrip, forgetTrip, emitTripsChanged } from '../services';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import { sortTripsForList, dayCount } from '../utils/tripDates';
 import useAuth from '../hooks/useAuth';
@@ -181,26 +180,33 @@ function DepartureHeader({ group }) {
   );
 }
 
-// The gap a ripping ticket leaves: holds while it tears, then closes.
-const GAP_CLOSE_DELAY = RIP_FALL_AT + 120;
-const GAP_CLOSE_MS = 380;
+// A deleted trip's row: the pass fades and sinks back a little, then the
+// space closes up. No tearing, nothing flying around.
+const REMOVE_FADE_MS = 200;
+const REMOVE_CLOSE_MS = 300;
 
 /**
- * The space a deleted trip leaves while its ticket rips (the ripping copy is
- * drawn over it): it holds still while the ticket tears, then closes as the
- * halves fall. Only this one row changes height. Purely visual: the delete
- * itself runs on its own timer (see confirmDelete), so a recycled row can't
- * stop it.
+ * Wraps a deleted trip's pass on its way out: it fades and shrinks a touch,
+ * then its row closes. Purely visual: the delete runs on its own timer (see
+ * confirmDelete), so a recycled row can't stop it.
  */
-function ClosingGap({ height }) {
+function RemovingRow({ height, children }) {
+  const fade = useRef(new Animated.Value(1)).current;
   const h = useRef(new Animated.Value(height)).current;
   useEffect(() => {
+    Animated.timing(fade, { toValue: 0, duration: REMOVE_FADE_MS, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
     Animated.sequence([
-      Animated.delay(GAP_CLOSE_DELAY),
-      Animated.timing(h, { toValue: 0, duration: GAP_CLOSE_MS, easing: Easing.bezier(0.77, 0, 0.175, 1), useNativeDriver: false }),
+      Animated.delay(REMOVE_FADE_MS * 0.6),
+      Animated.timing(h, { toValue: 0, duration: REMOVE_CLOSE_MS, easing: Easing.bezier(0.77, 0, 0.175, 1), useNativeDriver: false }),
     ]).start();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return <Animated.View style={{ height: h }} />;
+  return (
+    <Animated.View style={{ height: h, overflow: 'hidden' }} pointerEvents="none">
+      <Animated.View style={{ opacity: fade, transform: [{ scale: fade.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }}>
+        {children}
+      </Animated.View>
+    </Animated.View>
+  );
 }
 
 /** A section's title row: icon, title, count, and a short note. */
@@ -451,12 +457,23 @@ export default function MyTripsScreen({ navigation }) {
     delay: firstCardIsWallet ? 2600 : 1200,
   });
   const shownCount = sections.reduce((n, sec) => n + sec.count, 0) + featured.length;
+  // The featured cards get a heading of their own, so it's clear what they
+  // are (two big cards on their own read as just "cards").
+  const featuredLive = featured.length > 0 && tripPhase(featured[0].trip) === 'now';
+  const featuredSection = featured.length > 0 ? {
+    key: 'featured',
+    title: featuredLive ? (featured.length > 1 ? `${featured.length} trips happening now` : 'Happening now') : 'Up next',
+    icon: featuredLive ? 'radio-button-on' : 'airplane',
+    color: featuredLive ? '#3E8E63' : COLORS.accent,
+    count: featured.length,
+  } : null;
   const rows = [
+    ...(featuredSection ? [{ type: 'section', id: 's-featured', section: featuredSection, first: true }] : []),
     ...(featured.length > 1
       ? [{ type: 'wallet', id: 'wallet', entries: featured }]
       : featured.map((e) => ({ type: 'featured', id: `f-${e.trip.id}`, entry: e }))),
     ...sections.flatMap((sec, i) => [
-    { type: 'section', id: `s-${sec.key}`, section: sec, first: i === 0 },
+    { type: 'section', id: `s-${sec.key}`, section: sec, first: i === 0 && !featuredSection },
     ...(sec.key === 'past' ? [{ type: 'stats', id: 'memory-stats', items: sec.items }] : []),
     ...sec.groups.flatMap((g) => [
       ...(sec.showGroups ? [{ type: 'header', id: `h-${sec.key}-${g.key}`, group: g }] : []),
@@ -528,11 +545,10 @@ export default function MyTripsScreen({ navigation }) {
     hide: setHoming,
   }), []);
   const removeTrip = (item) => confirmDelete(item);
-  // Trips whose ticket is ripping: their row is an empty space (the ripping
-  // copy is drawn over it) that closes once the halves start to fall.
-  const [ripping, setRipping] = useState({}); // id -> row height
+  // Trips on their way out: their row fades and closes (id -> row height).
+  const [removing, setRemoving] = useState({});
   const finishDelete = (item) => {
-    setRipping((cur) => {
+    setRemoving((cur) => {
       const next = { ...cur };
       delete next[item.id];
       return next;
@@ -546,28 +562,48 @@ export default function MyTripsScreen({ navigation }) {
     if (left.length === 0) navigation.getParent()?.navigate('Explore');
   };
   const confirmDelete = (item) => confirmDeleteTrip(item.name, () => {
-    // Rip its ticket in half: a copy takes the pass's place on screen and
-    // tears; the row's space closes as the halves fall, then it's deleted.
-    const entry = entries.find((e) => e.trip.id === item.id);
+    // Its row fades and closes, then it's deleted (in the background).
     const view = passRefs.current[item.id];
     if (!view?.measureInWindow) { finishDelete(item); return; }
     view.measureInWindow((x, y, width, height) => {
       if (!width) { finishDelete(item); return; }
-      ripTicket({
-        rect: { x, y, width, height },
-        splitFromRight: TEAR_FROM_RIGHT,
-        content: (
-          <TripBoardingPass
-            trip={item}
-            imageUri={coverFor(item)}
-            isOwner={entry?.isOwner ?? true}
-            hostName={entry?.host}
-            showYear={group !== 'year'}
-          />
-        ),
-      });
-      setRipping((cur) => ({ ...cur, [item.id]: height }));
-      setTimeout(() => finishDelete(item), GAP_CLOSE_DELAY + GAP_CLOSE_MS + 20);
+      setRemoving((cur) => ({ ...cur, [item.id]: height }));
+      setTimeout(() => finishDelete(item), REMOVE_FADE_MS * 0.6 + REMOVE_CLOSE_MS + 20);
+    });
+  });
+  // Leave a trip someone else hosts. The server can refuse (money still owed
+  // either way), so its row fades while we ask, and comes back if it says no.
+  const removeAfterFade = REMOVE_FADE_MS * 0.6 + REMOVE_CLOSE_MS + 20;
+  const leaveFromList = (item) => confirmLeaveTrip(item.name, () => {
+    const view = passRefs.current[item.id];
+    const started = Date.now();
+    const hideRow = (height) => setRemoving((cur) => ({ ...cur, [item.id]: height }));
+    const showRow = () => setRemoving((cur) => {
+      const next = { ...cur };
+      delete next[item.id];
+      return next;
+    });
+    if (view?.measureInWindow) view.measureInWindow((x, y, w, h) => { if (w) hideRow(h); });
+    leaveTrip(item.id).then(() => {
+      // Gone: once the row has closed, out of the list (and the cache).
+      setTimeout(() => {
+        showRow();
+        const left = (peekMyTrips() || trips).filter((t) => t.id !== item.id);
+        setTrips((cur) => cur.filter((t) => t.id !== item.id));
+        forgetTrip(item.id);
+        emitTripsChanged();
+        if (left.length === 0) navigation.getParent()?.navigate('Explore');
+      }, Math.max(0, removeAfterFade - (Date.now() - started)));
+    }).catch((e) => {
+      showRow();
+      if (e?.code === 'unsettled') {
+        showAlert('Settle up first', e.message, [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open budget', onPress: () => openTrip(item, 'budget') },
+        ]);
+      } else {
+        showAlert(`Could not leave "${item.name}"`, e?.message || 'Please try again.');
+      }
     });
   });
   // The list changed elsewhere (deleted from the trip page, or put back).
@@ -596,13 +632,16 @@ export default function MyTripsScreen({ navigation }) {
     ...(look ? { passLook: look } : {}),
   });
 
-  // Long press: copy the plan (anyone on the trip), and edit / delete for owners.
+  // Long press: copy the plan (anyone on the trip), edit / delete for owners,
+  // leave for everyone else.
   const showPassMenu = (trip, isOwner) => showAlert(trip.name, undefined, [
     { text: 'Use this plan again', icon: 'copy-outline', onPress: () => setDuplicating(trip) },
     ...(isOwner ? [
       { text: 'Edit trip', onPress: () => editTrip(trip) },
       { text: 'Delete trip', style: 'destructive', onPress: () => removeTrip(trip) },
-    ] : []),
+    ] : [
+      { text: 'Leave trip', style: 'destructive', onPress: () => leaveFromList(trip) },
+    ]),
     { text: 'Cancel', style: 'cancel' },
   ], { sheet: true });
 
@@ -620,12 +659,13 @@ export default function MyTripsScreen({ navigation }) {
           onLongPress={() => showPassMenu(trip, isOwner)}
           accessibilityActions={[
             { name: 'duplicate', label: 'Use this plan again' },
-            ...(isOwner ? [{ name: 'edit', label: 'Edit trip' }, { name: 'delete', label: 'Delete trip' }] : []),
+            ...(isOwner ? [{ name: 'edit', label: 'Edit trip' }, { name: 'delete', label: 'Delete trip' }] : [{ name: 'leave', label: 'Leave trip' }]),
           ]}
           onAccessibilityAction={(e) => {
             if (e.nativeEvent.actionName === 'duplicate') setDuplicating(trip);
             if (e.nativeEvent.actionName === 'edit') editTrip(trip);
             if (e.nativeEvent.actionName === 'delete') removeTrip(trip);
+            if (e.nativeEvent.actionName === 'leave') leaveFromList(trip);
           }}
         />
     );
@@ -804,6 +844,8 @@ export default function MyTripsScreen({ navigation }) {
               if (item.type === 'wallet') {
                 return (
                   <TripWalletStack
+                    hint={false}
+                    style={styles.walletStack}
                     items={item.entries.map((e) => ({ key: String(e.trip.id), label: e.trip.name, entry: e }))}
                     renderItem={({ entry }, { isFront }) => (
                       <FeaturedTripPass
@@ -821,9 +863,13 @@ export default function MyTripsScreen({ navigation }) {
               if (item.type === 'section') return <SectionHeader section={item.section} first={item.first} />;
               if (item.type === 'stats') return <MemoryStats items={item.items} />;
               if (item.type === 'header') return <DepartureHeader group={item.group} />;
-              const rippingH = ripping[item.entry.trip.id];
-              if (rippingH != null) {
-                return <ClosingGap height={rippingH + SIZES.spacing_md} />;
+              const removingH = removing[item.entry.trip.id];
+              if (removingH != null) {
+                return (
+                  <RemovingRow height={removingH + SIZES.spacing_md}>
+                    <View style={styles.passGap}>{renderPass(item.entry)}</View>
+                  </RemovingRow>
+                );
               }
               return (
                 <View
@@ -1099,6 +1145,8 @@ const styles = StyleSheet.create({
     paddingBottom: BOTTOM_INSET,
   },
   walletCard: { marginBottom: 0 },
+  // The next section's heading brings its own space.
+  walletStack: { marginBottom: 0 },
   passGap: {
     marginBottom: SIZES.spacing_md,
   },

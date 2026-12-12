@@ -133,14 +133,15 @@ export default function ScreenHeader({
       </Animated.View>
 
       {left ? (
-        <View style={[styles.left, { top: insets.top + SIZES.spacing_base + 1 }]}>
+        <View style={[styles.left, { top: insets.top + SIZES.spacing_base + 1 }]} pointerEvents="box-none">
           {left}
         </View>
       ) : null}
 
       {right ? (
         // Aligned with the title line (28px font, ~42px tall).
-        <View style={[styles.right, { top: insets.top + SIZES.spacing_base + 1 }]}>
+        // box-none: when collapsed, children slide up under this; let taps reach them.
+        <View style={[styles.right, { top: insets.top + SIZES.spacing_base + 1 }]} pointerEvents="box-none">
           {right}
         </View>
       ) : null}

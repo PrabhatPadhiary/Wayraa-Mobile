@@ -21,6 +21,10 @@ import { StepPager } from './SheetPager';
 import { LazyPhoto, LazyPhotoArea } from './LazyPhotos';
 import { ratingText } from './RatingRow';
 import { StayForm } from './StaySheet';
+import WhyDisabled from './WhyDisabled';
+import PlaceSearchField from './PlaceSearchField';
+import { tripCategoryForPlace } from '../services';
+import { SaveLabel, useSaveConfirm } from './Motion';
 import useKeyboardHeight from '../hooks/useKeyboardHeight';
 import { COLORS, SIZES } from '../constants';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
@@ -58,7 +62,7 @@ const NIGHT_STARS = [
 const isStay = (p) => placeToItineraryCategory(p.category) === 'stay';
 
 // Where the time picker starts for each part of the day.
-const SLOT_START = { morning: '09:00', afternoon: '14:00', evening: '19:00', anytime: '09:00' };
+export const SLOT_START = { morning: '09:00', afternoon: '14:00', evening: '19:00', anytime: '09:00' };
 
 /** "19:30" -> a Date today at 19:30 (for the time picker). */
 function timeToDate(time) {
@@ -84,8 +88,10 @@ function guessCategory(text) {
  * "Add to Day N", as steps in one sheet that slide in and back. Nothing is
  * added until the button on the details step is tapped.
  *
- *  1. Start: two tiles, "Custom plan" and "Tonight's stay" (only when
- *     tonight has no stay), then your saved places.
+ *  1. Start: a Google search (any place, not only saved ones), two tiles,
+ *     "Custom plan" and "Tonight's stay" (only when tonight has no stay),
+ *     then your saved places. A searched place is saved to the day's stop
+ *     when it's added, so it doesn't have to be saved there first.
  *  2. Details: what was picked (a custom plan's title is typed here, or
  *     filled from a suggestion: Breakfast, Train…), When
  *     (preset from the + you tapped, or the meal's own part of the day), an
@@ -101,6 +107,10 @@ function guessCategory(text) {
  * @param {boolean} multiStop        show which stop each spot is from
  * @param {(place, { slot, notes, startTime }) => void} onAddPlace
  * @param {({ title, category, slot, notes, startTime }) => Promise<boolean>} onAddCustom
+ * @param {(place, { slot, notes, startTime }) => Promise<boolean>} [onAddFound]
+ *     add a searched place: save it to `searchDest`, then plan it. Leave out: no search.
+ * @param {{ id, name }} [searchDest]     the stop a searched place is saved to
+ * @param {{ lat, lng }} [searchNear]     keep search results around here
  * @param {object} [stayFlow]   stays, as steps of this sheet (leave out: no stays here)
  *   { trip, sortedDests, canEdit, onSaved,   for the stay form
  *     stays, unbookedStays,                  all saved stays / those without nights
@@ -117,6 +127,9 @@ export default function ItineraryAddSheet({
   multiStop,
   onAddPlace,
   onAddCustom,
+  onAddFound,
+  searchDest,
+  searchNear,
   stayFlow,
   startAtStay = false,
   onClose,
@@ -191,6 +204,26 @@ export default function ItineraryAddSheet({
     push({ key: 'details', ...next });
   };
   const pickPlace = (p) => openDetails({ place: p });
+  // A search result: a saved place opens as itself; anything else opens as
+  // a new place, saved to the day's stop when "Add" is tapped.
+  const pickFound = (r) => {
+    const saved = places.find((p) => p.placeId === r.placeId);
+    if (saved) {
+      if (isStay(saved) && stayFlow) openStay(stayFlow.stays?.find((x) => x.id === saved.id) || saved);
+      else pickPlace(saved);
+      return;
+    }
+    pickPlace({
+      id: `found-${r.placeId}`,
+      found: true,
+      placeId: r.placeId,
+      placeName: r.name,
+      vicinity: r.secondary || '',
+      category: tripCategoryForPlace(r.types || [], r.name),
+      destId: searchDest.id,
+      destName: searchDest.name,
+    });
+  };
   const customPlan = () => openDetails({ own: true });
   const pickSuggestion = (qk) => {
     Haptics.selectionAsync().catch(() => {});
@@ -215,24 +248,32 @@ export default function ItineraryAddSheet({
 
   const ownCategory = ownCat || guessCategory(ownTitle);
 
+  // Added: "✓ Added" on the button for a moment, then the sheet closes.
+  const [added, confirmAdded] = useSaveConfirm();
+  const finish = () => confirmAdded(() => { setBusy(false); onClose(); });
+
   const confirm = async () => {
     if (step.key !== 'details' || busy) return;
     const note = notes.trim() || null;
+    if (step.place?.found) {
+      setBusy(true);
+      const ok = await onAddFound(step.place, { slot, notes: note, startTime: time });
+      if (ok) finish();
+      else setBusy(false);
+      return;
+    }
     if (step.place) {
       onAddPlace(step.place, { slot, notes: note, startTime: time });
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      onClose();
+      setBusy(true);
+      finish();
       return;
     }
     const t = ownTitle.trim();
     if (!t) return;
     setBusy(true);
     const ok = await onAddCustom({ title: t, category: ownCategory, slot, notes: note, startTime: time });
-    setBusy(false);
-    if (ok) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      onClose();
-    }
+    if (ok) finish();
+    else setBusy(false);
   };
 
   // A time decides the part of the day; picking another part drops it.
@@ -245,9 +286,14 @@ export default function ItineraryAddSheet({
     setTime(t);
     setSlot(slotForTime(t));
   };
+  // The time chip opens the wheel, and closes it again (no Done button).
   const openPicker = () => {
-    setDraftTime(timeToDate(time || SLOT_START[slot]));
+    if (pickerOpen) { setPickerOpen(false); return; }
+    const start = timeToDate(time || SLOT_START[slot]);
+    setDraftTime(start);
     setPickerOpen(true);
+    // "Set a time": the time the wheel opens on counts, even if it's not turned.
+    if (!time && Platform.OS === 'ios') applyTime(dateToTime(start));
   };
 
   const placeSub = (p) => {
@@ -348,9 +394,21 @@ export default function ItineraryAddSheet({
           contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + SIZES.spacing_lg }]}
           showsVerticalScrollIndicator={false}
           scrollEventThrottle={32}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           onScroll={() => photos.current?.check()}
           onMomentumScrollEnd={() => photos.current?.check()}
         >
+          {!!onAddFound && !!searchDest && (
+            <View style={styles.search}>
+              <PlaceSearchField
+                key={visible ? 'open' : 'closed'}
+                placeholder={`Search any place in ${searchDest.name}`}
+                near={searchNear}
+                onSelect={pickFound}
+              />
+            </View>
+          )}
           <View style={styles.tiles}>
             <TouchableOpacity style={styles.tile} onPress={customPlan} activeOpacity={0.85} accessibilityRole="button">
               <View style={styles.tileIcon}>
@@ -403,6 +461,12 @@ export default function ItineraryAddSheet({
         <View style={styles.placeInfo}>
           <Text style={styles.placeName} numberOfLines={2}>{p.placeName}</Text>
           {!!sub && <Text style={styles.placeSub} numberOfLines={1}>{sub}</Text>}
+          {p.found && (
+            <View style={styles.savesTo}>
+              <Ionicons name="bookmark-outline" size={12} color={COLORS.accentDeep} />
+              <Text style={styles.savesToText} numberOfLines={1}>Also saved to {p.destName}'s places</Text>
+            </View>
+          )}
         </View>
       </LazyPhotoArea>
     );
@@ -515,15 +579,20 @@ export default function ItineraryAddSheet({
               minuteInterval={5}
               is24Hour
               locale="en_GB"
-              onChange={(_, date) => date && setDraftTime(date)}
+              // The time is taken as you turn the wheel: nothing to confirm,
+              // and tapping Add with the wheel still open keeps it.
+              onChange={(_, date) => { if (date) { setDraftTime(date); applyTime(dateToTime(date)); } }}
               style={styles.picker}
             />
             <TouchableOpacity
               style={styles.pickerDone}
-              onPress={() => { setPickerOpen(false); applyTime(dateToTime(draftTime)); }}
+              onPress={() => setPickerOpen(false)}
+              activeOpacity={0.85}
               accessibilityRole="button"
+              accessibilityLabel={`Done, ${timeLabel(dateToTime(draftTime))}`}
             >
-              <Text style={styles.pickerDoneText}>Set time</Text>
+              <Ionicons name="checkmark" size={17} color={COLORS.white} />
+              <Text style={styles.pickerDoneText}>Done</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -554,17 +623,17 @@ export default function ItineraryAddSheet({
         />
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: (keyboardHeight ? 0 : insets.bottom) + SIZES.spacing_base }]}>
-        <TouchableOpacity
-          style={[styles.addButton, !canAdd && styles.addButtonOff]}
-          onPress={confirm}
-          disabled={!canAdd}
-          activeOpacity={0.9}
-          accessibilityRole="button"
-        >
-          {busy ? <ActivityIndicator color={COLORS.white} /> : (
-            <Text style={styles.addButtonText}>{title}</Text>
-          )}
-        </TouchableOpacity>
+        <WhyDisabled reason={!busy && !step.place && !ownTitle.trim() ? 'Say what it is first, e.g. Train to Osaka' : null} label={title}>
+          <TouchableOpacity
+            style={[styles.addButton, !canAdd && !added && styles.addButtonOff, added && styles.addButtonDone]}
+            onPress={confirm}
+            disabled={!canAdd}
+            activeOpacity={0.9}
+            accessibilityRole="button"
+          >
+            <SaveLabel saving={busy} saved={added} label={title} savedLabel="Added" textStyle={styles.addButtonText} />
+          </TouchableOpacity>
+        </WhyDisabled>
       </View>
     </>
   );
@@ -861,6 +930,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_lg,
     paddingTop: SIZES.spacing_md,
   },
+  addButtonDone: {
+    backgroundColor: COLORS.success,
+  },
   addButton: {
     minHeight: 52,
     borderRadius: SIZES.radius_full,
@@ -885,6 +957,22 @@ const styles = StyleSheet.create({
   chipTextOn: {
     color: COLORS.white,
   },
+  // Under the wheel: folds it away (the time is already set as it turns).
+  pickerDone: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: SIZES.spacing_lg,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: COLORS.primary,
+  },
+  pickerDoneText: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.white,
+    includeFontPadding: false,
+  },
   pickerBox: {
     marginTop: SIZES.spacing_sm,
     borderRadius: SIZES.radius_md,
@@ -896,19 +984,7 @@ const styles = StyleSheet.create({
     height: 160,
     alignSelf: 'stretch',
   },
-  pickerDone: {
-    minHeight: 42,
-    justifyContent: 'center',
-    paddingHorizontal: SIZES.spacing_lg,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
-  },
-  pickerDoneText: {
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.white,
-    includeFontPadding: false,
-  },
+
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -947,6 +1023,22 @@ const styles = StyleSheet.create({
   tiles: {
     flexDirection: 'row',
     gap: SIZES.spacing_md,
+  },
+  search: {
+    marginBottom: SIZES.spacing_md,
+  },
+  savesTo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+  },
+  savesToText: {
+    flexShrink: 1,
+    fontSize: SIZES.xs,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.accentDeep,
+    includeFontPadding: false,
   },
   tile: {
     flex: 1,

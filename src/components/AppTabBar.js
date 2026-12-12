@@ -59,11 +59,12 @@ const APP_TAB_ITEMS = MAIN_TABS.map((t) => ({ key: t.key, label: t.label, icon: 
  * The Profile tab's icon: your photo (your initials without one), ringed in
  * orange while the tab is on; a person outline for guests.
  */
-function TabAvatar({ active, size = 24 }) {
+// 20 + the ring (4) = 24: the same height as the other icons, so labels line up.
+function TabAvatar({ active, size = 20 }) {
   const { user, isAuthenticated } = useAuth();
   const photo = useMyPhoto(user?.photoURL);
   const color = active ? COLORS.accent : COLORS.textPrimary;
-  if (!isAuthenticated) return <Ionicons name={active ? 'person' : 'person-outline'} size={size} color={color} />;
+  if (!isAuthenticated) return <Ionicons name={active ? 'person' : 'person-outline'} size={size + 4} color={color} />;
   const ring = size + 4;
   return (
     <View style={[styles.avatarRing, { width: ring, height: ring, borderRadius: ring / 2 }, active && styles.avatarRingOn]}>
@@ -88,7 +89,7 @@ function TabAvatar({ active, size = 24 }) {
 const PILL_SPRING = { duration: 420, dampingRatio: 0.92 };
 // Row padding either side (matches styles.fullTabsRow): small, so each of the
 // five slots is wide enough for its label ("Community") inside the capsule.
-const ROW_PAD = SIZES.spacing_xs;
+const ROW_PAD = 6;
 // The capsule sits this far inside the bar on every side (top, bottom, and
 // at the ends via ROW_PAD), so its shape follows the bar's: same rounded ends,
 // radius smaller by the inset.

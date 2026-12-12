@@ -31,8 +31,9 @@ const CLOSE_MS = 260;
  * @param {object} style               the backdrop's style
  * @param {'padding'|'height'|'position'} [keyboardBehavior]  lay out as a KeyboardAvoidingView
  * @param {boolean} [gestureRoot]      wrap in a GestureHandlerRootView (sheets with gestures)
+ * @param {boolean} [fadeOut]          close by fading in place, not sliding down
  */
-export default function SheetModal({ visible, onRequestClose, style, keyboardBehavior, gestureRoot, children }) {
+export default function SheetModal({ visible, onRequestClose, style, keyboardBehavior, gestureRoot, fadeOut, children }) {
   const reduced = useReducedMotion();
   const { height } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
@@ -57,7 +58,7 @@ export default function SheetModal({ visible, onRequestClose, style, keyboardBeh
 
   const dimStyle = useAnimatedStyle(() => ({ opacity: interpolate(t.value, [0, 0.6], [0, 1], 'clamp') }));
   const slideStyle = useAnimatedStyle(() => (
-    reduced
+    reduced || fadeOut
       ? { opacity: t.value }
       : { transform: [{ translateY: (1 - t.value) * height }] }
   ));

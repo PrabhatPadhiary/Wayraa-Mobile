@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoogleMapsText } from './GoogleMapsLogo';
 import SheetModal from './SheetModal';
+import { SaveLabel, useSaveConfirm } from './Motion';
 import { COLORS, SIZES } from '../constants';
 import { searchPlaces, getPlaceDetails } from '../services';
 import DateRangeCalendar, { PLANNED_COLORS } from './DateRangeCalendar';
@@ -87,6 +88,7 @@ export default function DestinationSheet({
   const [startDate, setStartDate] = useState(null);
   const [endDate, setEndDate] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [done, confirmDone] = useSaveConfirm(); // "✓ Added", then close
   const [error, setError] = useState('');
   // Latest query text, so slow responses for an older query are ignored.
   const latestQuery = useRef('');
@@ -159,6 +161,7 @@ export default function DestinationSheet({
           endDate: endIso,
         });
       }
+      confirmDone(onClose);
     } catch (e) {
       setError(e?.message || 'Something went wrong. Please try again.');
     } finally {
@@ -338,16 +341,18 @@ export default function DestinationSheet({
               <Text style={styles.secondaryButtonText}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.primaryButton, submitting && styles.buttonDisabled]}
+              style={[styles.primaryButton, submitting && !done && styles.buttonDisabled, done && styles.buttonDone]}
               onPress={submit}
-              disabled={submitting}
+              disabled={submitting || done}
               activeOpacity={0.9}
             >
-              {submitting ? (
-                <ActivityIndicator color={COLORS.white} />
-              ) : (
-                <Text style={styles.primaryButtonText}>{isEdit ? 'Save dates' : 'Add to trip'}</Text>
-              )}
+              <SaveLabel
+                saving={submitting}
+                saved={done}
+                label={isEdit ? 'Save dates' : 'Add to trip'}
+                savedLabel={isEdit ? 'Saved' : 'Added'}
+                textStyle={styles.primaryButtonText}
+              />
             </TouchableOpacity>
           </View>
         )}
@@ -579,6 +584,9 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     includeFontPadding: false,
     textAlignVertical: 'center',
+  },
+  buttonDone: {
+    backgroundColor: COLORS.success,
   },
   buttonDisabled: {
     opacity: 0.6,

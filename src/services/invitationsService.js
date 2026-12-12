@@ -2,6 +2,7 @@ import { API_URL } from '../config';
 import { getAuthToken } from './authService';
 import { AuthRequiredError, ForbiddenError } from './errors';
 import { cachedFetch, peekCache, setCache, CacheKeys } from './cache';
+import { refreshMyTripsInBackground } from './tripsService';
 
 /**
  * Trip sharing: invite links and member management.
@@ -170,7 +171,9 @@ export async function joinTrip(inviteId) {
     throw err;
   }
   if (!response.ok) throw await errorFrom(response, 'Could not join the trip');
-  return response.json();
+  const joined = await response.json();
+  refreshMyTripsInBackground(); // it's in My Trips by the time you look
+  return joined;
 }
 
 /**

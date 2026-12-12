@@ -45,6 +45,64 @@ export function PopOnTrue({ active, children, style }) {
 }
 
 /**
+ * The heart on a like / favourite button: when it turns on, it springs up
+ * past full size and settles, a thin ring bursts out of it and fades, and
+ * the phone gives a light tap. Turning off is quiet. Nothing on first show.
+ * Reduced motion: just the tap.
+ *
+ * @param {boolean} liked
+ * @param {number} size     the icon's size (the ring is drawn around it)
+ * @param {string} [color]  the ring's colour (the liked heart's)
+ * @param {boolean} [buzz]  false where the button already taps the phone
+ */
+export function HeartPop({ liked, size, color = '#E05024', buzz = true, children, style }) {
+  const reduceMotion = useReducedMotion();
+  const scale = useSharedValue(1);
+  const ring = useSharedValue(0); // 0 → 1 as the ring grows
+  const ringOn = useSharedValue(0); // the ring's opacity
+  const was = useRef(liked);
+  useEffect(() => {
+    if (liked && !was.current) {
+      if (buzz) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      if (!reduceMotion) {
+        scale.set(withSequence(
+          withTiming(1.32, { duration: 110, easing: Easing.out(Easing.quad) }),
+          withSpring(1, { damping: 8, stiffness: 320, mass: 0.6 }),
+        ));
+        ring.set(0);
+        ringOn.set(0.55);
+        ring.set(withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }));
+        ringOn.set(withTiming(0, { duration: 420, easing: Easing.in(Easing.quad) }));
+      }
+    }
+    was.current = liked;
+  }, [liked, reduceMotion, buzz]); // eslint-disable-line react-hooks/exhaustive-deps
+  const heartStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const d = size * 1.9;
+  const ringStyle = useAnimatedStyle(() => ({
+    opacity: ringOn.value,
+    transform: [{ scale: 0.45 + ring.value * 0.85 }],
+  }));
+  return (
+    <View style={[{ width: size, height: size }, style]}>
+      <Animated.View
+        pointerEvents="none"
+        style={[heartStyles.ring, { width: d, height: d, borderRadius: d / 2, left: (size - d) / 2, top: (size - d) / 2, borderColor: color }, ringStyle]}
+      />
+      <Animated.View style={heartStyle}>{children}</Animated.View>
+    </View>
+  );
+}
+
+const heartStyles = StyleSheet.create({
+  ring: {
+    position: 'absolute',
+    borderWidth: 2,
+    opacity: 0,
+  },
+});
+
+/**
  * Which rows just arrived from someone else (a live update), for a moment.
  *
  * Rows that appear after `liveKey` bumps (a friend changed the trip) are
@@ -279,6 +337,32 @@ const swapStyles = StyleSheet.create({
 // ── Save confirmation ───────────────────────────────────────────────────────
 
 /**
+ * A head-shake for "that's not right": the field (or button) slides side to
+ * side a few times and settles, with an error buzz. Put `style` on an
+ * Animated.View around the thing that's wrong, and call `shake()` when it is.
+ * With reduced motion, only the buzz.
+ *
+ * @param {{ distance?: number, haptic?: 'error' | 'light' | false }} [opts]
+ *   distance: how far it swings (px); haptic: which buzz goes with it
+ * @returns {[object, () => void]} [style, shake]
+ */
+export function useShake({ distance = 9, haptic = 'error' } = {}) {
+  const reduceMotion = useReducedMotion();
+  const x = useSharedValue(0);
+  const shake = useCallback(() => {
+    if (haptic === 'error') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+    else if (haptic === 'light') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (reduceMotion) return;
+    const d = distance;
+    const step = (to, duration) => withTiming(to, { duration, easing: Easing.inOut(Easing.quad) });
+    // Each swing a little smaller, like a head shaking no.
+    x.set(withSequence(step(-d, 50), step(d, 80), step(-d * 0.7, 75), step(d * 0.45, 70), step(-d * 0.2, 60), step(0, 50)));
+  }, [reduceMotion, distance, haptic]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  return [style, shake];
+}
+
+/**
  * After a save works, hold the sheet open for a beat so it can say so:
  * `confirm(then)` turns `saved` on (the button shows "✓ Saved" and pulses
  * green, with a success tap), then runs `then` (close the sheet).
@@ -295,7 +379,9 @@ export function useSaveConfirm(holdMs = 650) {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       then?.();
-      setSaved(false);
+      // Keep the tick while a sheet slides away, so its button doesn't
+      // flash back to the spinner or label on the way out.
+      timer.current = setTimeout(() => setSaved(false), 450);
     }, holdMs);
   }, [holdMs]);
   return [saved, confirm];

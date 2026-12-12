@@ -15,10 +15,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import Reanimated, { FadeIn, FadeInDown, FadeOutDown, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, useAnimatedRef, useDerivedValue, interpolateColor, runOnJS, runOnUI, scrollTo, withTiming, Easing as REasing } from 'react-native-reanimated';
+import Reanimated, { FadeIn, FadeOut, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, useAnimatedRef, useDerivedValue, interpolateColor, runOnJS, runOnUI, scrollTo, withTiming, Easing as REasing } from 'react-native-reanimated';
 import { COLORS, SIZES, PALETTE } from '../constants';
 import useFloatingBarBottom from '../hooks/useFloatingBarBottom';
-import { ArrivalGlow, useLiveArrivals } from './Motion';
+import { ArrivalGlow, useLiveArrivals, PopOnTrue } from './Motion';
 import FloatingAddButton from './FloatingAddButton';
 import ItineraryAddSheet from './ItineraryAddSheet';
 import ItineraryStopSheet from './ItineraryStopSheet';
@@ -37,7 +37,10 @@ import {
   peekItinerary,
   getTripWeather,
   peekTripWeather,
+  getPlaceDetails,
+  addPlaceToTrip,
 } from '../services';
+import { buildTripPlaceDto } from '../utils/tripPlaces';
 import DaySky, { skyForDay, skyColors, SkyTemp, SkyDetail, useSkyClock } from './DaySky';
 import { setCache, CacheKeys } from '../services/cache';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
@@ -62,14 +65,16 @@ import {
   travelBetween,
   travelLabel,
 } from '../utils/itinerary';
-import DateRangeSheet from './DateRangeSheet';
 import { DragSource, createZones } from './ItineraryDrag';
 import { showAlert } from './AppDialog';
 import { ItinerarySkeleton } from './skeletons';
 import ScreenHeader from './ScreenHeader';
 import { useOnReconnect } from '../hooks/useNetwork';
 
-const TOAST_MS = 3500;
+// A removed stop waits this long (with Undo, in its place) before it's deleted.
+const UNDO_MS = 4500;
+// How long after the add sheet starts closing a new stop glows (so you see it).
+const SHEET_CLOSE_MS = 950;
 const SLOT_LABEL = Object.fromEntries(DAY_SLOTS.map((s) => [s.key, s.label]));
 const SLOT_KEYS = DAY_SLOTS.map((s) => s.key);
 // The parts of the day the card shows (Anytime only shows in the plan).
@@ -193,15 +198,15 @@ function animateNext() {
  *    the server; tapping one opens the stay), "Tonight" under each night, and
  *    "Where are you staying tonight?" when a night has none.
  *  - The map is a button: the day full screen, pins numbered like the cards.
- *  - Every move and removal can be undone from the toast.
+ *  - A removed stop leaves an Undo row in its place for a few seconds.
  *
- * The drag ghost, the bin and the toast are drawn by the trip screen through
+ * The drag ghost and the bin are drawn by the trip screen through
  * `renderOverlay` (above everything else on screen).
  *
  * @param {object} trip
  * @param {object[]} sortedDests  trip destinations in order (with places)
  * @param {boolean} canEdit
- * @param {(range) => Promise<void>} onSetTripDates  when the trip has no dates
+ * @param {() => void} onEditTripDates  when the trip has no dates: opens Trip dates
  * @param {(node: React.ReactNode) => void} renderOverlay
  * @param {(locked: boolean) => void} [onScrollLock]
  * @param {() => void} onBack
@@ -219,7 +224,7 @@ export default function ItineraryTab({
   liveKey = 0,
   sortedDests,
   canEdit,
-  onSetTripDates,
+  onEditTripDates,
   renderOverlay,
   onScrollLock,
   onBack,
@@ -249,8 +254,14 @@ export default function ItineraryTab({
   const [mapOpen, setMapOpen] = useState(false);
   const [staySheet, setStaySheet] = useState(null); // null | { stay?, draft? }
   const [clearing, setClearing] = useState(false);
-  const [datesOpen, setDatesOpen] = useState(false);
-  const [toast, setToast] = useState(null); // { message, undo? }
+  // Removed, with Undo in its place until it's deleted: { item, day, slot, index }.
+  const [removed, setRemoved] = useState(null);
+  const pendingDelete = useRef(null); // { item, timer }
+  // Stops you just added: they glow once in the list (no toast).
+  const [mineNew, setMineNew] = useState(() => new Set());
+  const savedIdOf = useRef(new Map()); // a just-added card's temporary id → its saved id
+  // A date that just got a stop moved onto it: it pops once.
+  const [popDay, setPopDay] = useState(null);
 
   // The plan's own scroll (nudged while dragging near the edges).
   const scrollRef = useRef(null);
@@ -268,7 +279,6 @@ export default function ItineraryTab({
   const [drag, setDrag] = useState(null); // { kind: 'item', item, title, bar, icon }
   const [hover, setHover] = useState(null); // { key, after? }
   const dayStripRef = useAnimatedRef();
-  const toastTimer = useRef(null);
   const zones = useRef(createZones()).current;
   const ghost = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   // Where the finger is on the lifted card: the card stays put under the
@@ -305,7 +315,9 @@ export default function ItineraryTab({
   const load = useCallback(async () => {
     try {
       const data = await getItinerary(trip.id);
-      setItems(data);
+      // A stop waiting to be deleted (Undo still showing) stays hidden.
+      const gone = pendingDelete.current?.item.id;
+      setItems(gone ? data.filter((i) => i.id !== gone) : data);
       setStatus('ready');
     } catch (e) {
       // Offline or the server didn't answer: keep showing the saved copy if
@@ -462,7 +474,12 @@ export default function ItineraryTab({
   };
 
   useEffect(() => () => {
-    clearTimeout(toastTimer.current);
+    // Leaving with an Undo still showing: delete it now.
+    const pending = pendingDelete.current;
+    if (pending) {
+      clearTimeout(pending.timer);
+      deleteItineraryItem(trip.id, pending.item.id).catch(() => {});
+    }
     renderOverlay?.(null);
     onScrollLock?.(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -497,11 +514,24 @@ export default function ItineraryTab({
   const outside = items.filter((i) => !daySet.has(isoToDay(i.scheduledDate)));
   const current = days.find((d) => d.day === selectedDay) || days[0];
 
-  // ── Toast ────────────────────────────────────────────────────────────────
-  const showToast = useCallback((message, undo) => {
-    clearTimeout(toastTimer.current);
-    setToast({ message, undo });
-    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+  // ── Showing what changed (in the plan itself, not a toast) ─────────────
+  /** Glow these stops once, after `delay` ms (e.g. once the add sheet is gone). */
+  const glowNew = useCallback((ids, delay = 0) => {
+    setTimeout(() => {
+      // Saved meanwhile: glow the saved card.
+      ids = ids.map((id) => savedIdOf.current.get(id) || id);
+      setMineNew((prev) => new Set([...prev, ...ids]));
+      setTimeout(() => setMineNew((prev) => {
+        const next = new Set(prev);
+        ids.forEach((id) => next.delete(id));
+        return next;
+      }), 1600);
+    }, delay);
+  }, []);
+  /** Pop the date a stop was just moved onto. */
+  const popDate = useCallback((day) => {
+    setPopDay(day);
+    setTimeout(() => setPopDay((d) => (d === day ? null : d)), 700);
   }, []);
 
   // ── Changes (optimistic, put back on failure) ───────────────────────────
@@ -510,7 +540,7 @@ export default function ItineraryTab({
    * renumbering that slot. Moving to a different part of the day clears an
    * exact time (it would no longer fit). Returns false if it failed.
    */
-  const moveItem = async (id, { day, slot, index = null }, { toastText, quiet = false } = {}) => {
+  const moveItem = async (id, { day, slot, index = null }) => {
     const all = itemsRef.current;
     const item = all.find((i) => i.id === id);
     if (!item) return false;
@@ -553,26 +583,12 @@ export default function ItineraryTab({
     const toSave = changes.filter((c) => !String(c.id).startsWith('temp-'));
     const saved = (toSave.length ? arrangeItinerary(trip.id, toSave) : Promise.resolve()).then(() => true, (e) => {
       setItems(before);
-      setToast(null);
       showAlert('Could not move that', errorMessage(e));
       return false;
     });
 
-    if (!quiet) {
-      const undo = async () => {
-        setToast(null);
-        await moveItem(id, { day: fromDay, slot: fromSlot, index: null }, { quiet: true });
-        if (clearTime) {
-          setItems((prev) => prev.map((i) => (i.id === id ? { ...i, startTime: item.startTime, endTime: item.endTime } : i)));
-          updateItineraryItem(trip.id, id, { startTime: item.startTime || '', endTime: item.endTime || '', slot: fromSlot })
-            .catch(() => {});
-        }
-      };
-      const where = day !== fromDay
-        ? `Day ${(days.find((d) => d.day === day)?.index ?? 0) + 1}`
-        : SLOT_LABEL[slot];
-      showToast(toastText || `Moved to ${where}`, undo);
-    }
+    // Onto another day, it leaves this one: its date pops to say where it went.
+    if (day !== fromDay) popDate(day);
     return saved;
   };
 
@@ -589,7 +605,7 @@ export default function ItineraryTab({
     return i < 0 ? list.length : i;
   };
 
-  const addPlace = (place, { day, slot, index = null, startTime = null, notes = null }) => {
+  const addPlace = (place, { day, slot, index = null, startTime = null, notes = null, glowAfter = 0 }) => {
     if (plannedPlaceIds.has(place.id)) return;
     const stopId = place.destId || current?.stop?.id;
     if (!stopId) return;
@@ -634,6 +650,8 @@ export default function ItineraryTab({
       sortOrder: at,
     }).then((item) => {
       setItems((prev) => prev.map((i) => (i.id === tempId ? { ...item, sortOrder: at } : i)));
+      savedIdOf.current.set(tempId, item.id);
+      setMineNew((prev) => (prev.has(tempId) ? new Set([...prev, item.id]) : prev)); // still glowing
       // Others in the part shifted down: save their new order too.
       const shifted = ordered.filter((i) => i.id !== tempId && i.sortOrder !== orderOf.get(i.id));
       if (shifted.length) {
@@ -644,23 +662,12 @@ export default function ItineraryTab({
       return item;
     }, (e) => {
       setItems((prev) => prev.filter((i) => i.id !== tempId));
-      setToast(null);
       showAlert('Could not add to plan', errorMessage(e));
       return null;
     });
 
-    const undo = async () => {
-      setToast(null);
-      animateNext();
-      setItems((prev) => prev.filter((i) => i.id !== tempId));
-      const item = await created;
-      if (item) {
-        setItems((prev) => prev.filter((i) => i.id !== item.id));
-        deleteItineraryItem(trip.id, item.id).catch(() => load());
-      }
-    };
-    const dayNo = (days.find((d) => d.day === day)?.index ?? 0) + 1;
-    showToast(`Added to ${SLOT_LABEL[slot]}${day !== current?.day ? ` · Day ${dayNo}` : ''}`, undo);
+    // No toast: the new stop glows in its place (once the sheet is gone).
+    glowNew([tempId], glowAfter);
   };
 
   /** A typed entry ("Flight to Osaka", "Check in"). Resolves true when it's in. */
@@ -690,6 +697,7 @@ export default function ItineraryTab({
         }),
         { ...created, sortOrder: at },
       ]);
+      glowNew([created.id], SHEET_CLOSE_MS); // from the add sheet: glows once it's closed
       if (shifted.length) {
         arrangeItinerary(trip.id, shifted.map((i, n) => ({
           id: i.id, scheduledDate: i.scheduledDate, slot, sortOrder: at + 1 + n,
@@ -702,41 +710,52 @@ export default function ItineraryTab({
     }
   };
 
-  const removeItem = async (item) => {
-    const before = itemsRef.current;
+  /** Actually delete a removed stop (its Undo time is up). Put back if it fails. */
+  const deleteNow = (item) => {
+    deleteItineraryItem(trip.id, item.id).catch((e) => {
+      animateNext();
+      setItems((prev) => (prev.some((i) => i.id === item.id) ? prev : [...prev, item]));
+      showAlert('Could not remove that', errorMessage(e));
+    });
+  };
+
+  /**
+   * Remove a stop: it goes at once, and an Undo row sits in its place for a
+   * few seconds. It's only deleted when that time is up (or you leave), so
+   * Undo puts back the very same stop.
+   */
+  const removeItem = (item) => {
+    // One Undo at a time: an earlier one is deleted now.
+    const earlier = pendingDelete.current;
+    if (earlier) {
+      clearTimeout(earlier.timer);
+      deleteNow(earlier.item);
+    }
+    const day = isoToDay(item.scheduledDate);
+    const slot = slotOf(item);
+    const index = slotList(day, slot).findIndex((i) => i.id === item.id);
     animateNext();
     setItems((prev) => prev.filter((i) => i.id !== item.id));
     if (expandedId === item.id) setExpandedId(null);
-    // Deleted in the background; put back if it fails.
-    const deleted = deleteItineraryItem(trip.id, item.id).then(() => true, (e) => {
-      setItems(before);
-      setToast(null);
-      showAlert('Could not remove that', errorMessage(e));
-      return false;
-    });
-    const undo = async () => {
-      if (!(await deleted)) return;
-      setToast(null);
-      try {
-        const restored = await createItineraryItem(trip.id, {
-          destinationId: item.destinationId,
-          tripPlaceId: item.tripPlaceId,
-          title: item.title,
-          category: item.category,
-          scheduledDate: item.scheduledDate,
-          startTime: item.startTime,
-          endTime: item.endTime,
-          notes: item.notes,
-          slot: slotOf(item),
-          sortOrder: item.sortOrder ?? 0,
-        });
-        animateNext();
-        setItems((prev) => [...prev, restored]);
-      } catch (e) {
-        showAlert('Could not undo', errorMessage(e));
-      }
-    };
-    showToast(`Removed ${item.title}`, undo);
+    setRemoved({ item, day, slot, index: Math.max(0, index) });
+    const timer = setTimeout(() => {
+      pendingDelete.current = null;
+      setRemoved((r) => (r?.item.id === item.id ? null : r));
+      deleteNow(item);
+    }, UNDO_MS);
+    pendingDelete.current = { item, timer };
+  };
+
+  const undoRemove = () => {
+    const pending = pendingDelete.current;
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingDelete.current = null;
+    Haptics.selectionAsync().catch(() => {});
+    animateNext();
+    setItems((prev) => [...prev, pending.item]);
+    setRemoved(null);
+    glowNew([pending.item.id]);
   };
 
   /** Save edits made in the open item (time, note, title, category). */
@@ -765,7 +784,7 @@ export default function ItineraryTab({
     const list = slotList(day, slot).filter((i) => i.id !== item.id);
     let index = list.findIndex((i) => hasTime(i.startTime) && timeToMinutes(i.startTime) > m);
     if (index < 0) index = list.length;
-    await moveItem(item.id, { day, slot, index }, { quiet: true });
+    await moveItem(item.id, { day, slot, index });
     await updateItem(item, { startTime: time, endTime: '', slot });
   };
 
@@ -799,8 +818,6 @@ export default function ItineraryTab({
   const startDrag = (payload, x, y) => {
     if (!canEdit) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    clearTimeout(toastTimer.current);
-    setToast(null);
     ghost.setValue({ x, y });
     // Lift the card where it is: until it's measured (a frame), keep the
     // finger at the card's usual spot.
@@ -936,13 +953,11 @@ export default function ItineraryTab({
       const slot = slotOf(target);
       const list = slotList(current.day, slot).filter((i) => i.id !== moving.id);
       const index = list.findIndex((i) => i.id === target.id) + (hit.after ? 1 : 0);
-      moveItem(moving.id, { day: current.day, slot, index },
-        { quiet: slotOf(moving) === slot });
+      moveItem(moving.id, { day: current.day, slot, index });
       return;
     }
     if (kind === 'slot') {
-      moveItem(moving.id, { day: current.day, slot: value, index: hit.index ?? null },
-        { quiet: slotOf(moving) === value && isoToDay(moving.scheduledDate) === current.day });
+      moveItem(moving.id, { day: current.day, slot: value, index: hit.index ?? null });
     }
   };
 
@@ -956,18 +971,18 @@ export default function ItineraryTab({
     const pos = list.findIndex((i) => i.id === item.id);
     Haptics.selectionAsync().catch(() => {});
     if (dir < 0 && pos > 0) {
-      moveItem(item.id, { day, slot, index: pos - 1 }, { quiet: true });
+      moveItem(item.id, { day, slot, index: pos - 1 });
     } else if (dir > 0 && pos < list.length - 1) {
-      moveItem(item.id, { day, slot, index: pos + 1 }, { quiet: true });
+      moveItem(item.id, { day, slot, index: pos + 1 });
     } else {
       const next = SLOT_KEYS[SLOT_KEYS.indexOf(slot) + dir];
       if (next) moveItem(item.id, { day, slot: next, index: dir < 0 ? null : 0 });
     }
   };
 
-  // ── Overlay (ghost, bin, toast), drawn by the trip screen ───────────────
+  // ── Overlay (ghost, bin), drawn by the trip screen ──────────────────────
   const overlay = useMemo(() => {
-    if (!drag && !toast) return null;
+    if (!drag) return null;
     return (
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         {drag && (
@@ -1006,33 +1021,12 @@ export default function ItineraryTab({
           </>
         )}
 
-        {!drag && toast && (
-          // A small capsule beside the +, level with it, where nothing is
-          // read (not over the plan). Sized to its words.
-          <Reanimated.View
-            key={toast.message}
-            entering={FadeInDown.duration(220)}
-            exiting={FadeOutDown.duration(160)}
-            style={[styles.toastRow, { bottom: TAB_BAR_SPACE + 11 }]}
-            pointerEvents="box-none"
-          >
-            <View style={styles.toast} accessibilityLiveRegion="polite">
-              <Ionicons name="checkmark-circle" size={16} color="#8FD3B0" />
-              <Text style={styles.toastText} numberOfLines={1}>{toast.message}</Text>
-              {toast.undo && (
-                <TouchableOpacity onPress={toast.undo} hitSlop={12} accessibilityRole="button" style={styles.toastUndoHit}>
-                  <Text style={styles.toastUndo}>Undo</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </Reanimated.View>
-        )}
       </View>
     );
-    // Only drag / hover / toast changes rebuild it: anything else here would
+    // Only drag / hover changes rebuild it: anything else here would
     // re-send it to the trip screen on every render (an update loop).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drag, hover, toast, ghostW]);
+  }, [drag, hover, ghostW]);
 
   useEffect(() => {
     renderOverlay?.(overlay);
@@ -1156,26 +1150,10 @@ export default function ItineraryTab({
         <Text style={styles.stateTitle}>Set your trip dates to plan each day</Text>
         <Text style={styles.stateText}>Once the trip has dates, you'll get a day-by-day plan here.</Text>
         {canEdit && (
-          <TouchableOpacity style={styles.solidButton} onPress={() => setDatesOpen(true)} activeOpacity={0.9}>
+          <TouchableOpacity style={styles.solidButton} onPress={onEditTripDates} activeOpacity={0.9}>
             <Text style={styles.solidButtonText}>Set trip dates</Text>
           </TouchableOpacity>
         )}
-        <DateRangeSheet
-          visible={datesOpen}
-          title="Trip dates"
-          startDate={null}
-          endDate={null}
-          onClose={() => setDatesOpen(false)}
-          onApply={async (range) => {
-            setDatesOpen(false);
-            if (!range.startDate) return;
-            try {
-              await onSetTripDates({ startDate: range.startDate, endDate: range.endDate || range.startDate });
-            } catch (e) {
-              showAlert('Could not set dates', errorMessage(e));
-            }
-          }}
-        />
       </View>
     );
   }
@@ -1192,6 +1170,41 @@ export default function ItineraryTab({
     .flatMap((d) => (d.places || [])
       .filter((p) => !plannedPlaceIds.has(p.id))
       .map((p) => ({ ...p, destId: d.id, destName: d.name })));
+
+  // A place found by search in the add sheet: save it to its stop first (it
+  // isn't one of the trip's places yet), then plan it like a saved one.
+  // True once it's in; false (sheet stays open) if it couldn't be.
+  const addFoundPlace = async (found, { day, slot, notes, startTime }) => {
+    const plan = (place) => {
+      addPlace(place, { day, slot, notes, startTime });
+      return true;
+    };
+    const existing = [...placeById.values()].find((p) => p.placeId === found.placeId);
+    if (existing) {
+      if (!plannedPlaceIds.has(existing.id)) return plan(existing);
+      showAlert('Already in the plan', `${existing.placeName} is already on one of your days.`);
+      return false;
+    }
+    try {
+      const details = await getPlaceDetails(found.placeId);
+      const source = details
+        ? { ...details, placeId: found.placeId, name: details.name || found.placeName }
+        : { placeId: found.placeId, name: found.placeName };
+      const res = await addPlaceToTrip(trip.id, found.destId, buildTripPlaceDto(source, found.category));
+      // Saved before (by someone else, just now): pick it up with the trip.
+      if (res.alreadyAdded || !res.id) {
+        onTripChanged?.();
+        showAlert('Already saved', `${found.placeName} is already in ${found.destName}. Pick it from your saved places.`);
+        return false;
+      }
+      // The trip reloads in the background, for the place's photo and map pin.
+      onTripChanged?.();
+      return plan({ id: res.id, placeName: found.placeName, category: found.category, destId: found.destId });
+    } catch (e) {
+      showAlert('Could not add that place', errorMessage(e));
+      return false;
+    }
+  };
 
   const thumbFor = (item) => {
     const place = item?.tripPlaceId ? placeById.get(item.tripPlaceId) : null;
@@ -1356,7 +1369,7 @@ export default function ItineraryTab({
           {/* Hold anywhere on the card to drag too (the handle is quicker). */}
           <DragSource style={styles.flex} enabled={canEdit && !saving && !stayEntry} payload={payload} {...dragHandlers}>
             <View style={[styles.item, dragging && styles.itemDragging, saving && styles.itemSaving]}>
-              <ArrivalGlow active={freshItems.has(item.id)} />
+              <ArrivalGlow active={freshItems.has(item.id) || mineNew.has(item.id)} />
               <TouchableOpacity
                 style={styles.itemMain}
                 onPress={open}
@@ -1408,8 +1421,34 @@ export default function ItineraryTab({
     );
   };
 
+  /** Where a removed stop was: its name and Undo, until it's deleted. */
+  const renderRemoved = () => (
+    <Reanimated.View
+      key={`removed-${removed.item.id}`}
+      entering={FadeIn.duration(160)}
+      exiting={FadeOut.duration(140)}
+      style={styles.removedRow}
+      accessibilityLiveRegion="polite"
+    >
+      <Ionicons name="trash-outline" size={17} color={COLORS.textMuted} />
+      <Text style={styles.removedText} numberOfLines={1}>{`“${removed.item.title}” removed`}</Text>
+      <TouchableOpacity
+        style={styles.undoButton}
+        onPress={undoRemove}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        accessibilityRole="button"
+        accessibilityLabel={`Undo removing ${removed.item.title}`}
+      >
+        <Text style={styles.undoText}>Undo</Text>
+      </TouchableOpacity>
+    </Reanimated.View>
+  );
+
   const renderSlot = (slot) => {
     const list = daySlots[slot.key];
+    // A stop just removed from here: its Undo row sits where it was.
+    const gone = !drag && removed && removed.day === current.day && removed.slot === slot.key ? removed : null;
+    const goneAt = gone ? Math.min(gone.index, list.length) : -1;
     const hoverHere = !!drag && hover?.key === `slot:${slot.key}`;
     // Where the dragged stop would land: a line before the stop at `index`
     // (counting without the one being dragged), or after the last.
@@ -1419,7 +1458,7 @@ export default function ItineraryTab({
       && p.scheduledDate && isoToDay(p.scheduledDate) === current.day
       && (p.slot || 'anytime') === slot.key);
     // Anytime only shows when it has something (or while dragging).
-    if (slot.key === 'anytime' && !list.length && !slotPolls.length && !drag) return null;
+    if (slot.key === 'anytime' && !list.length && !slotPolls.length && !drag && !gone) return null;
     return (
       <View
         key={slot.key}
@@ -1451,12 +1490,14 @@ export default function ItineraryTab({
           return (
             <React.Fragment key={item.id}>
               {/* How far it is from the stop before, within this part of the day. */}
+              {list.indexOf(item) === goneAt && renderRemoved()}
               {prev && list.indexOf(item) > 0 && renderGap(prev, item)}
               {lineHere && <DropLine />}
               {renderItem(item, { first: list.indexOf(item) === 0, last: list.indexOf(item) === list.length - 1 })}
             </React.Fragment>
           );
         })}
+        {gone && goneAt === list.length && renderRemoved()}
         {lineAt >= 0 && lineAt === counted && list.length > 0 && <DropLine end />}
 
         {/* Still being decided: a reminder that takes you to the poll. */}
@@ -1530,6 +1571,7 @@ export default function ItineraryTab({
                 accessibilityState={{ selected: active }}
                 accessibilityLabel={`Day ${d.index + 1}, ${today ? 'today, ' : ''}${dayLabel(d.day)}, ${count ? `${count} ${count === 1 ? 'stop' : 'stops'}` : 'nothing planned'}`}
               >
+                <PopOnTrue active={popDay === d.day}>
                 <DialDate
                   index={i}
                   x={wheelX}
@@ -1542,6 +1584,7 @@ export default function ItineraryTab({
                   active={active}
                   target={target}
                 />
+                </PopOnTrue>
               </TouchableOpacity>
             </View>
           );
@@ -1601,8 +1644,13 @@ export default function ItineraryTab({
         initialSlot={addSlot || 'morning'}
         places={unplanned}
         multiStop={multiStop}
-        onAddPlace={(place, { slot, notes, startTime }) => addPlace(place, { day: current.day, slot, notes, startTime })}
+        onAddPlace={(place, { slot, notes, startTime }) => addPlace(place, { day: current.day, slot, notes, startTime, glowAfter: SHEET_CLOSE_MS })}
         onAddCustom={addCustom}
+        onAddFound={(place, opts) => addFoundPlace(place, { day: current.day, ...opts })}
+        searchDest={current.stop ? { id: current.stop.id, name: current.stop.name } : null}
+        searchNear={current.stop && Number.isFinite(current.stop.latitude) && Number.isFinite(current.stop.longitude)
+          ? { lat: current.stop.latitude, lng: current.stop.longitude }
+          : null}
         // Stays are steps of the same sheet; they go in by their nights.
         stayFlow={{
           trip,
@@ -1656,6 +1704,13 @@ export default function ItineraryTab({
         extras={extras}
         area={area}
         onPlan={canEdit ? (place, slot) => addPlace(place, { day: current.day, slot }) : undefined}
+        onAddFound={canEdit && current.stop ? (r, slot) => addFoundPlace({
+          placeId: r.placeId,
+          placeName: r.title,
+          category: r.category,
+          destId: current.stop.id,
+          destName: current.stop.name,
+        }, { day: current.day, slot }) : undefined}
         onShowStop={(id) => {
           setMapOpen(false);
           // After the map has gone (two modals can't move at once on iOS).
@@ -2672,46 +2727,37 @@ const styles = StyleSheet.create({
     borderColor: COLORS.error,
     transform: [{ scale: 1.15 }],
   },
-  // Left of the floating + (58 wide), level with it.
-  toastRow: {
-    position: 'absolute',
-    left: SIZES.spacing_lg,
-    right: SIZES.spacing_lg + 58 + SIZES.spacing_sm,
-    alignItems: 'flex-start',
-  },
-  toast: {
-    maxWidth: '100%',
+  // A removed stop's place, with Undo (like the checklist's).
+  removedRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    minHeight: 40,
-    paddingLeft: SIZES.spacing_md,
-    paddingRight: SIZES.spacing_base,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: 'rgba(30, 44, 57, 0.94)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-    elevation: 8,
+    gap: SIZES.spacing_md,
+    minHeight: 52,
+    marginLeft: SPINE_W, // lines up with the cards, right of the day's line
+    marginVertical: 4,
+    paddingHorizontal: SIZES.spacing_md,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.border,
   },
-  toastText: {
-    flexShrink: 1,
-    fontSize: SIZES.sm,
+  removedText: {
+    flex: 1,
+    fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.white,
+    color: COLORS.textMuted,
     includeFontPadding: false,
   },
-  toastUndoHit: {
-    marginLeft: 4,
-    paddingLeft: SIZES.spacing_sm,
-    borderLeftWidth: 1,
-    borderLeftColor: 'rgba(255,255,255,0.2)',
+  undoButton: {
+    paddingHorizontal: SIZES.spacing_md,
+    paddingVertical: 6,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: COLORS.primary,
   },
-  toastUndo: {
+  undoText: {
     fontSize: SIZES.sm,
-    fontFamily: 'Poppins_700Bold',
-    color: '#F2A087',
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.white,
     includeFontPadding: false,
   },
 });

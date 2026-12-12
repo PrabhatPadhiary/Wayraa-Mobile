@@ -25,11 +25,11 @@ import OfflineBanner from './src/components/OfflineBanner';
 import './src/config/offlineFetch';
 import { AppDialogHost } from './src/components/AppDialog';
 import { SignInHost } from './src/components/SignInHost';
+import { WelcomeBurstHost } from './src/components/WelcomeBurst';
 import { WebPageHost } from './src/components/WebPageHost';
 import { AppToastHost } from './src/components/AppToast';
 import { PassFlipHost } from './src/components/PassFlipOverlay';
 import { TicketHomeHost } from './src/components/TicketHomeOverlay';
-import { TicketRipHost } from './src/components/TicketRipOverlay';
 import { TipsHost } from './src/components/Tips';
 import WayraaLoader from './src/components/WayraaLoader';
 import { preloadPublic, preloadSignedIn, waitForHomePreload, restoreHomeSnapshot } from './src/services/homePreload';
@@ -338,12 +338,12 @@ export default function App() {
         <PassFlipHost />
         {/* Back from a trip page: its ticket shrinks onto its My Trips pass. */}
         <TicketHomeHost />
-        {/* A deleted trip's ticket ripping in half (ripTicket). */}
-        <TicketRipHost />
         {/* Short notes like "Saved to drafts" (showAppToast), over the screens. */}
         <AppToastHost />
         {/* Sign in on a sheet over the page you're on (showSignIn). */}
         <SignInHost />
+        {/* Signed in: the button grows into "Welcome back" (playWelcome). */}
+        <WelcomeBurstHost />
         {/* Wayraa's own web pages (privacy, terms, About) as in-app pages (openWebPage). */}
         <WebPageHost />
         {/* Wayraa's own alerts and menus (showAlert), above everything. */}

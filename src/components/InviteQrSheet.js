@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as Haptics from 'expo-haptics';
-import { Modal, View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
+import { Modal, View, Text, StyleSheet, TouchableOpacity, Pressable, Platform } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
@@ -40,6 +41,10 @@ export default function InviteQrSheet({ visible, tripName, links, initialRole = 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
+        {/* Blur the trip page behind so only the card reads. iPhone only:
+            Android can't blur through a Modal, so it gets a deeper shade. */}
+        {Platform.OS === 'ios' && <BlurView intensity={28} tint="dark" style={styles.fill} pointerEvents="none" />}
+        <View style={[styles.fill, styles.shade]} pointerEvents="none" />
         <Pressable style={styles.fill} onPress={onClose} accessibilityLabel="Close" />
         <View style={[styles.card, { marginBottom: insets.bottom + SIZES.spacing_lg }]}>
           <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Close" hitSlop={8}>
@@ -101,7 +106,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: SIZES.spacing_lg,
-    backgroundColor: 'rgba(16, 24, 32, 0.6)',
+  },
+  shade: {
+    backgroundColor: Platform.OS === 'ios' ? 'rgba(16, 24, 32, 0.45)' : 'rgba(16, 24, 32, 0.78)',
   },
   fill: {
     position: 'absolute',

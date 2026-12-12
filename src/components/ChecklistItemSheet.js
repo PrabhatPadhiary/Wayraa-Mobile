@@ -7,11 +7,11 @@ import {
   TextInput,
   ScrollView,
   Pressable,
-  ActivityIndicator,
   Keyboard,
   useWindowDimensions,
 } from 'react-native';
 import SheetModal from './SheetModal';
+import { SaveLabel, useSaveConfirm } from './Motion';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SIZES } from '../constants';
@@ -59,6 +59,7 @@ export default function ChecklistItemSheet({
   const [who, setWho] = useState({ mode: 'anyone', ids: [] });
   const [due, setDue] = useState({ day: null, remind: false });
   const [saving, setSaving] = useState(false);
+  const [saved, confirmSaved] = useSaveConfirm(); // "✓ Saved", then close
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -109,6 +110,7 @@ export default function ChecklistItemSheet({
     setError('');
     try {
       await onSave(changes);
+      confirmSaved(() => { setSaving(false); onClose(); });
     } catch (e) {
       setError(e?.message || 'Could not save. Please try again.');
       setSaving(false);
@@ -211,13 +213,13 @@ export default function ChecklistItemSheet({
           <Ionicons name="trash-outline" size={20} color={COLORS.error} />
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.primaryButton, (saving || !title.trim()) && { opacity: 0.6 }]}
+          style={[styles.primaryButton, (saving || !title.trim()) && !saved && { opacity: 0.6 }, saved && { backgroundColor: COLORS.success }]}
           onPress={save}
-          disabled={saving}
+          disabled={saving || saved}
           activeOpacity={0.9}
           accessibilityRole="button"
         >
-          {saving ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.primaryButtonText}>Save</Text>}
+          <SaveLabel saving={saving} saved={saved} label="Save" textStyle={styles.primaryButtonText} />
         </TouchableOpacity>
       </View>
     </View>

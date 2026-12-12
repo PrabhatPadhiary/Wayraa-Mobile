@@ -456,7 +456,7 @@ export default function ChecklistTab({
       const updated = await updateChecklistItem(tripId, item.id, fields);
       setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, ...updated } : i)));
     }
-    setEditing(null);
+    // The sheet shows "✓ Saved" and closes itself.
   };
 
   // Delete with a few seconds to undo, instead of asking first.

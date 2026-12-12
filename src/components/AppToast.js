@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
@@ -18,7 +18,11 @@ let current = null;
 const listeners = new Set();
 
 /**
- * @param {{ text: string, icon?: string, actionLabel?: string, onAction?: () => void, duration?: number }} toast
+ * Only for news that has no place on screen (the screen it's about has
+ * closed, or a sign-in failed). A change you can see in a list shows there
+ * instead (a glow, an Undo row in its place).
+ *
+ * @param {{ text: string, icon?: string, tone?: 'ok' | 'error', actionLabel?: string, onAction?: () => void, duration?: number }} toast
  */
 export function showAppToast(toast) {
   current = { ...toast, key: Date.now() };
@@ -60,55 +64,75 @@ export function AppToastHost() {
     <Animated.View
       pointerEvents={toast ? 'box-none' : 'none'}
       style={[
-        styles.toast,
+        styles.row,
         { bottom: insets.bottom + 96 },
-        { opacity: anim, transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }) }] },
+        { opacity: anim, transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] },
       ]}
       accessibilityLiveRegion="polite"
       accessibilityRole="alert"
     >
-      <Feather name={shown.icon || 'check-circle'} size={17} color={COLORS.white} />
-      <Text style={styles.text} numberOfLines={2}>{shown.text}</Text>
-      {!!shown.actionLabel && (
-        <TouchableOpacity
-          onPress={() => { hideAppToast(); shown.onAction?.(); }}
-          hitSlop={10}
-          accessibilityRole="button"
-        >
-          <Text style={styles.action}>{shown.actionLabel}</Text>
-        </TouchableOpacity>
-      )}
+      {/* A small pill, sized to its words, in the middle. */}
+      <View style={styles.toast}>
+        <Feather
+          name={shown.icon || (shown.tone === 'error' ? 'alert-circle' : 'check-circle')}
+          size={15}
+          color={shown.tone === 'error' ? '#F4A59A' : '#8FD3B0'}
+        />
+        <Text style={styles.text} numberOfLines={2}>{shown.text}</Text>
+        {!!shown.actionLabel && (
+          <TouchableOpacity
+            style={styles.actionHit}
+            onPress={() => { hideAppToast(); shown.onAction?.(); }}
+            hitSlop={10}
+            accessibilityRole="button"
+          >
+            <Text style={styles.action}>{shown.actionLabel}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  toast: {
+  row: {
     position: 'absolute',
     left: SIZES.spacing_lg,
     right: SIZES.spacing_lg,
+    alignItems: 'center',
+  },
+  toast: {
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SIZES.spacing_sm,
-    paddingHorizontal: SIZES.spacing_base,
-    paddingVertical: SIZES.spacing_md,
+    gap: 8,
+    minHeight: 40,
+    paddingLeft: SIZES.spacing_md,
+    paddingRight: SIZES.spacing_base,
+    paddingVertical: 8,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
+    backgroundColor: 'rgba(30, 44, 57, 0.94)',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 10,
+    elevation: 6,
   },
   text: {
-    flex: 1,
-    fontSize: SIZES.md,
+    flexShrink: 1,
+    fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.white,
     includeFontPadding: false,
   },
+  actionHit: {
+    marginLeft: 2,
+    paddingLeft: SIZES.spacing_sm,
+    borderLeftWidth: 1,
+    borderLeftColor: 'rgba(255,255,255,0.2)',
+  },
   action: {
-    fontSize: SIZES.md,
+    fontSize: SIZES.sm,
     fontFamily: 'Poppins_700Bold',
     color: '#F2A087',
     includeFontPadding: false,

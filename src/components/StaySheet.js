@@ -13,8 +13,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import SheetModal from './SheetModal';
+import { SaveLabel, useSaveConfirm, useShake } from './Motion';
+import Reanimated from 'react-native-reanimated';
 import GoogleMapsLogo from './GoogleMapsLogo';
 import { COLORS, SIZES, PALETTE } from '../constants';
 import { addCustomStay, updateStay, removeTripPlace, AuthRequiredError } from '../services';
@@ -114,6 +115,9 @@ export function StayForm({ active, trip, sortedDests, stay = null, draft = null,
   const [code, setCode] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [done, confirmDone] = useSaveConfirm(); // "✓ Saved", then close
+  const [nameShake, shakeName] = useShake();
+  const [errorShake, shakeError] = useShake();
   const [error, setError] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
   // Folded parts: open only when tapped (or already filled in).
@@ -221,8 +225,8 @@ export function StayForm({ active, trip, sortedDests, stay = null, draft = null,
 
   const save = async () => {
     if (saving) return;
-    if (isCustom && !name.trim()) { setError('Give the stay a name, like "Airbnb in Shibuya".'); return; }
-    if (bookingUrl.trim() && !validLink) { setError('The booking link should start with https://'); return; }
+    if (isCustom && !name.trim()) { setError('Give the stay a name, like "Airbnb in Shibuya".'); shakeName(); return; }
+    if (bookingUrl.trim() && !validLink) { setError('The booking link should start with https://'); shakeError(); return; }
     setSaving(true);
     setError('');
     const body = {
@@ -240,9 +244,8 @@ export function StayForm({ active, trip, sortedDests, stay = null, draft = null,
       const saved = isNew
         ? await addCustomStay(trip.id, stopId, body)
         : await updateStay(stay.id, body);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       onSaved?.(saved);
-      onClose();
+      confirmDone(() => { setSaving(false); onClose(); });
     } catch (e) {
       setError(errorText(e));
       setSaving(false);
@@ -290,15 +293,19 @@ export function StayForm({ active, trip, sortedDests, stay = null, draft = null,
 
   const saveButton = readOnly ? null : (
     <TouchableOpacity
-      style={[styles.save, embedded && styles.saveDocked, saving && styles.saveBusy]}
+      style={[styles.save, embedded && styles.saveDocked, saving && !done && styles.saveBusy, done && styles.saveDone]}
       onPress={save}
-      disabled={saving}
+      disabled={saving || done}
       activeOpacity={0.9}
       accessibilityRole="button"
     >
-      {saving ? <ActivityIndicator color={COLORS.white} /> : (
-        <Text style={styles.saveText}>{isNew ? 'Add stay' : 'Save'}</Text>
-      )}
+      <SaveLabel
+        saving={saving}
+        saved={done}
+        label={isNew ? 'Add stay' : 'Save'}
+        savedLabel={isNew ? 'Added' : 'Saved'}
+        textStyle={styles.saveText}
+      />
     </TouchableOpacity>
   );
 
@@ -337,16 +344,18 @@ export function StayForm({ active, trip, sortedDests, stay = null, draft = null,
         >
           {/* Name (stays made by hand) */}
           {isCustom && !readOnly && (
-            <TextInput
-              style={styles.input}
-              value={name}
-              onChangeText={changeName}
-              placeholder="Name, e.g. Airbnb in Shibuya"
-              placeholderTextColor={COLORS.textMuted}
-              maxLength={1000}
-              autoFocus={isNew && !embedded}
-              returnKeyType="done"
-            />
+            <Reanimated.View style={nameShake}>
+              <TextInput
+                style={styles.input}
+                value={name}
+                onChangeText={changeName}
+                placeholder="Name, e.g. Airbnb in Shibuya"
+                placeholderTextColor={COLORS.textMuted}
+                maxLength={1000}
+                autoFocus={isNew && !embedded}
+                returnKeyType="done"
+              />
+            </Reanimated.View>
           )}
 
           {/* Nights: one line, the day pickers when tapped */}
@@ -476,7 +485,7 @@ export function StayForm({ active, trip, sortedDests, stay = null, draft = null,
             </TouchableOpacity>
           )}
 
-          {!!error && <Text style={styles.error}>{error}</Text>}
+          {!!error && <Reanimated.Text style={[styles.error, errorShake]}>{error}</Reanimated.Text>}
 
           {!embedded && saveButton}
           {!readOnly && !isNew && (
@@ -862,6 +871,9 @@ const styles = StyleSheet.create({
   dock: {
     paddingHorizontal: SIZES.spacing_lg,
     paddingTop: SIZES.spacing_md,
+  },
+  saveDone: {
+    backgroundColor: COLORS.success,
   },
   saveBusy: {
     opacity: 0.7,

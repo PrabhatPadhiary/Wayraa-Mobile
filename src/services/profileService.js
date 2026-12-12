@@ -198,6 +198,31 @@ async function fetchMyProfile() {
 }
 
 /**
+ * Set your UPI ID (people on your trips can pay you back with it); empty clears it.
+ * Backend: PUT /api/users/me/upi
+ * @returns {Promise<string|null>} the saved UPI ID
+ */
+export async function updateMyUpiId(upiId) {
+  const token = await getAuthToken();
+  if (!token) throw new AuthRequiredError();
+  const response = await fetch(`${API_URL}/users/me/upi`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ upiId }),
+  });
+  if (response.status === 401) throw new AuthRequiredError();
+  if (!response.ok) {
+    let message = '';
+    try { message = (await response.text()).replace(/^"|"$/g, ''); } catch { /* ignore */ }
+    throw new Error(message || `Could not save your UPI ID (${response.status})`);
+  }
+  const { upiId: saved } = await response.json();
+  const cached = peekCache(CacheKeys.profile);
+  if (cached) setCache(CacheKeys.profile, { ...cached, upiId: saved ?? null });
+  return saved ?? null;
+}
+
+/**
  * Change the display name everywhere it's shown: the backend (what other
  * travellers see on shared trips), Firebase (the app's greeting) and the
  * locally stored user.

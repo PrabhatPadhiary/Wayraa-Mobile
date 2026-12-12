@@ -22,6 +22,16 @@ export function getMyTrips() {
   });
 }
 
+/**
+ * A trip was just made, copied or joined: fetch the list again now, in the
+ * background, and tell My Trips when it's in. You usually land on the new
+ * trip's page first, so by the time you're back on the list it's already
+ * there (and if you're back sooner, My Trips' own reload joins this one).
+ */
+export function refreshMyTripsInBackground() {
+  getMyTrips().then(() => emitTripsChanged(), () => {});
+}
+
 /** Your trips as last loaded (instant), or undefined. */
 export function peekMyTrips() {
   return peekCache(CacheKeys.trips);
@@ -114,7 +124,9 @@ export async function createTrip(trip) {
     throw new Error(`Failed to create trip (${response.status})`);
   }
 
-  return response.json();
+  const created = await response.json();
+  refreshMyTripsInBackground();
+  return created;
 }
 
 /**
@@ -148,7 +160,9 @@ export async function duplicateTrip(tripId, { name, startDate } = {}) {
     throw new Error(message || 'Please check the details and try again.');
   }
   if (!response.ok) throw new Error(`Couldn't copy the trip (${response.status})`);
-  return response.json();
+  const copy = await response.json();
+  refreshMyTripsInBackground();
+  return copy;
 }
 
 /**

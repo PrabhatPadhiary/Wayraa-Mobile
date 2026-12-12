@@ -16,6 +16,8 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import SheetModal from './SheetModal';
 import Image from './PlaceImage';
 import BookTicketsChip from './BookTicketsChip';
+import { SaveLabel, useSaveConfirm } from './Motion';
+import { SLOT_START } from './ItineraryAddSheet';
 import { COLORS, SIZES } from '../constants';
 import {
   ITINERARY_CATEGORIES,
@@ -76,7 +78,15 @@ export default function ItineraryStopSheet({
   const [title, setTitle] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [draftTime, setDraftTime] = useState(() => timeToDate(null));
+  // A time turned on the wheel saves itself a moment after it stops (or on
+  // closing the sheet): nothing to press.
+  const pendingTime = useRef(null);
+  const timeTimer = useRef(null);
+  useEffect(() => () => clearTimeout(timeTimer.current), []);
   const shownId = useRef(null);
+  // Something changed since it opened: the ✕ becomes Save (with a tick).
+  const [touched, setTouched] = useState(false);
+  const [saved, confirmSaved] = useSaveConfirm();
 
   // Fill the boxes when a different stop opens.
   useEffect(() => {
@@ -85,7 +95,9 @@ export default function ItineraryStopSheet({
     setNotes(item.notes || '');
     setTitle(item.title || '');
     setPickerOpen(false);
-    setDraftTime(timeToDate(item.startTime));
+    // No time yet: the wheel opens at the start of its part of the day.
+    setDraftTime(timeToDate(item.startTime || SLOT_START[slotOf(item)]));
+    setTouched(false);
   }, [item]);
   useEffect(() => { if (!visible) shownId.current = null; }, [visible]);
 
@@ -104,7 +116,23 @@ export default function ItineraryStopSheet({
     const t = title.trim();
     if (isCustom && t && t !== item.title) onSave(item, { title: t });
   };
-  const close = () => { flush(); onClose(); };
+  const saveTime = () => {
+    clearTimeout(timeTimer.current);
+    const t = pendingTime.current;
+    pendingTime.current = null;
+    if (t && t !== item.startTime) onTime(item, t);
+  };
+  const close = () => { saveTime(); flush(); onClose(); };
+  const changed = touched
+    || (item.notes || '') !== notes.trim()
+    || (isCustom && !!title.trim() && title.trim() !== item.title);
+  // Save: everything is kept as you go; this says so, then closes.
+  const saveAndClose = () => {
+    if (saved) return;
+    saveTime();
+    flush();
+    confirmSaved(onClose);
+  };
 
   const directions = () => {
     if (!place) return;
@@ -159,9 +187,21 @@ export default function ItineraryStopSheet({
                 <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
               )}
             </View>
-            <TouchableOpacity style={styles.close} onPress={close} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
-              <Ionicons name="close" size={20} color={COLORS.textPrimary} />
-            </TouchableOpacity>
+            {changed || saved ? (
+              <TouchableOpacity
+                style={[styles.saveButton, saved && styles.saveButtonDone]}
+                onPress={saveAndClose}
+                activeOpacity={0.9}
+                accessibilityRole="button"
+                accessibilityLabel="Save and close"
+              >
+                <SaveLabel saving={false} saved={saved} label="Save" textStyle={styles.saveText} />
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity style={styles.close} onPress={close} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
+                <Ionicons name="close" size={20} color={COLORS.textPrimary} />
+              </TouchableOpacity>
+            )}
           </View>
 
           {place && (
@@ -185,7 +225,7 @@ export default function ItineraryStopSheet({
                 <TouchableOpacity
                   key={sl.key}
                   style={[styles.slot, on && styles.slotOn]}
-                  onPress={() => !on && onSlot(item, sl.key)}
+                  onPress={() => { if (!on) { setTouched(true); onSlot(item, sl.key); } }}
                   activeOpacity={0.85}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
@@ -202,17 +242,31 @@ export default function ItineraryStopSheet({
           <View style={styles.chips}>
             {hasTime(item.startTime) ? (
               <>
-                <TouchableOpacity style={[styles.chip, styles.chipOn]} onPress={() => setPickerOpen(true)} activeOpacity={0.85}>
+                <TouchableOpacity style={[styles.chip, styles.chipOn]} onPress={() => setPickerOpen((o) => !o)} activeOpacity={0.85} accessibilityLabel={`Time ${timeLabel(item.startTime)}. Tap to ${pickerOpen ? 'close' : 'change'}.`}>
                   <Ionicons name="time" size={16} color={COLORS.white} />
                   <Text style={[styles.chipText, styles.chipTextOn]}>{timeLabel(item.startTime)}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.chip} onPress={() => onClearTime(item)} activeOpacity={0.85} accessibilityLabel="Clear time">
+                <TouchableOpacity style={styles.chip} onPress={() => { setTouched(true); setPickerOpen(false); onClearTime(item); }} activeOpacity={0.85} accessibilityLabel="Clear time">
                   <Ionicons name="close" size={16} color={COLORS.textSecondary} />
                   <Text style={styles.chipText}>No set time</Text>
                 </TouchableOpacity>
               </>
             ) : (
-              <TouchableOpacity style={styles.chip} onPress={() => setPickerOpen(true)} activeOpacity={0.85}>
+              <TouchableOpacity
+                style={styles.chip}
+                onPress={() => {
+                  if (pickerOpen) { setPickerOpen(false); return; }
+                  setPickerOpen(true);
+                  // "Set a time": the time the wheel opens on counts, even unturned.
+                  if (Platform.OS === 'ios') {
+                    setTouched(true);
+                    pendingTime.current = toTime(draftTime);
+                    clearTimeout(timeTimer.current);
+                    timeTimer.current = setTimeout(saveTime, 900);
+                  }
+                }}
+                activeOpacity={0.85}
+              >
                 <Ionicons name="time-outline" size={16} color={COLORS.textSecondary} />
                 <Text style={styles.chipText}>Set a time</Text>
               </TouchableOpacity>
@@ -227,15 +281,25 @@ export default function ItineraryStopSheet({
                 minuteInterval={5}
                 is24Hour
                 locale="en_GB"
-                onChange={(_, date) => date && setDraftTime(date)}
+                onChange={(_, date) => {
+                  if (!date) return;
+                  setTouched(true);
+                  setDraftTime(date);
+                  pendingTime.current = toTime(date);
+                  clearTimeout(timeTimer.current);
+                  timeTimer.current = setTimeout(saveTime, 900);
+                }}
                 style={styles.picker}
               />
               <TouchableOpacity
                 style={styles.pickerDone}
-                onPress={() => { setPickerOpen(false); onTime(item, toTime(draftTime)); }}
+                onPress={() => { setPickerOpen(false); saveTime(); }}
+                activeOpacity={0.85}
                 accessibilityRole="button"
+                accessibilityLabel={`Done, ${timeLabel(toTime(draftTime))}`}
               >
-                <Text style={styles.pickerDoneText}>Set time</Text>
+                <Ionicons name="checkmark" size={17} color={COLORS.white} />
+                <Text style={styles.pickerDoneText}>Done</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -248,7 +312,7 @@ export default function ItineraryStopSheet({
               is24Hour
               onChange={(event, date) => {
                 setPickerOpen(false);
-                if (event.type === 'set' && date) onTime(item, toTime(date));
+                if (event.type === 'set' && date) { setTouched(true); onTime(item, toTime(date)); }
               }}
             />
           )}
@@ -263,7 +327,7 @@ export default function ItineraryStopSheet({
                     <TouchableOpacity
                       key={c.key}
                       style={[styles.chip, on && { backgroundColor: c.color, borderColor: c.color }]}
-                      onPress={() => !on && onSave(item, { category: c.key })}
+                      onPress={() => { if (!on) { setTouched(true); onSave(item, { category: c.key }); } }}
                       activeOpacity={0.85}
                       accessibilityRole="button"
                       accessibilityState={{ selected: on }}
@@ -391,6 +455,25 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
+  saveButton: {
+    alignSelf: 'flex-start',
+    height: 36,
+    // Wide enough for "✓ Saved" too (it sits over the same button).
+    width: 104,
+    borderRadius: 18,
+    backgroundColor: COLORS.accentDeep,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveButtonDone: {
+    backgroundColor: COLORS.success,
+  },
+  saveText: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.white,
+    includeFontPadding: false,
+  },
   close: {
     alignSelf: 'flex-start',
     width: 36,
@@ -489,6 +572,22 @@ const styles = StyleSheet.create({
   chipTextOn: {
     color: COLORS.white,
   },
+  // Under the wheel: folds it away (the time is already set as it turns).
+  pickerDone: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: SIZES.spacing_lg,
+    borderRadius: SIZES.radius_full,
+    backgroundColor: COLORS.primary,
+  },
+  pickerDoneText: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.white,
+    includeFontPadding: false,
+  },
   pickerBox: {
     marginTop: SIZES.spacing_sm,
     borderRadius: SIZES.radius_md,
@@ -500,19 +599,7 @@ const styles = StyleSheet.create({
     height: 160,
     alignSelf: 'stretch',
   },
-  pickerDone: {
-    minHeight: 42,
-    justifyContent: 'center',
-    paddingHorizontal: SIZES.spacing_lg,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
-  },
-  pickerDoneText: {
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.white,
-    includeFontPadding: false,
-  },
+
   notes: {
     minHeight: 80,
     paddingHorizontal: SIZES.spacing_md,

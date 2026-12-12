@@ -6,7 +6,7 @@ import { COLORS, SIZES } from '../constants';
 import * as Haptics from 'expo-haptics';
 import RatingRow from './RatingRow';
 import { LazyPhoto } from './LazyPhotos';
-import { PopOnTrue } from './Motion';
+import { HeartPop } from './Motion';
 
 /**
  * The place card used in every two-column grid (a destination's places, "See
@@ -108,9 +108,9 @@ export function CardCornerButton({ icon, color = COLORS.textPrimary, onPress, ac
       accessibilityLabel={accessibilityLabel}
       hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
     >
-      <PopOnTrue active={icon === 'heart'}>
+      <HeartPop liked={icon === 'heart'} size={18} color={COLORS.accent} buzz={false}>
         <Ionicons name={icon} size={18} color={color} />
-      </PopOnTrue>
+      </HeartPop>
     </TouchableOpacity>
   );
 }

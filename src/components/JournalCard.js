@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Pressable, Animated, FlatList
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { SwapIcon } from './Motion';
+import { SwapIcon, HeartPop } from './Motion';
 import { COLORS, SIZES } from '../constants';
 import { fallbackGradientFor } from './PlaceTile';
 import PagerDots from './PagerDots';
@@ -405,11 +405,13 @@ export default function JournalCard({ journal, onPress, onWillOpen, onToggleLike
             accessibilityState={{ selected: !!likes.isLiked }}
             accessibilityLabel={`${likes.isLiked ? 'Unlike' : 'Like'}, ${likes.likesCount || 0} likes`}
           >
-            <SwapIcon
-              name={likes.isLiked ? 'heart' : 'heart-outline'}
-              size={21}
-              color={likes.isLiked ? LIKE_RED : COLORS.white}
-            />
+            <HeartPop liked={!!likes.isLiked} size={21} color={LIKE_RED}>
+              <SwapIcon
+                name={likes.isLiked ? 'heart' : 'heart-outline'}
+                size={21}
+                color={likes.isLiked ? LIKE_RED : COLORS.white}
+              />
+            </HeartPop>
             <Text style={styles.statText}>{likes.likesCount || 0}</Text>
           </TouchableOpacity>
           <View style={styles.stat} pointerEvents="none" accessible accessibilityLabel={`${journal.commentsCount || 0} comments`}>

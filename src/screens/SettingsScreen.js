@@ -14,6 +14,8 @@ import {
   Share,
 } from 'react-native';
 import SheetModal from '../components/SheetModal';
+import WhyDisabled from '../components/WhyDisabled';
+import UpiIdSheet from '../components/UpiIdSheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather, Ionicons } from '@expo/vector-icons';
@@ -35,12 +37,11 @@ import appConfig from '../../app.json';
 import { showAlert } from '../components/AppDialog';
 import { openPrivacyPolicy, openTerms, openAbout, DOWNLOAD_URL, SUPPORT_EMAIL } from '../utils/legal';
 import { resetTips } from '../components/Tips';
-import { LoaderOverlay } from '../components/WayraaLoader';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { showSignIn } from '../components/SignInHost';
 
 /** One row in a settings-style group. */
-function Row({ icon, label, value, onPress, danger, last }) {
+function Row({ icon, label, value, onPress, danger, last, busy }) {
   const content = (
     <View style={[styles.row, !last && styles.rowDivider]}>
       <View style={[styles.rowIcon, danger && styles.rowIconDanger]}>
@@ -48,12 +49,13 @@ function Row({ icon, label, value, onPress, danger, last }) {
       </View>
       <Text style={[styles.rowLabel, danger && styles.rowLabelDanger]} numberOfLines={1}>{label}</Text>
       {!!value && <Text style={styles.rowValue} numberOfLines={1}>{value}</Text>}
-      {onPress && !danger && <Feather name="chevron-right" size={18} color={COLORS.textMuted} />}
+      {onPress && !danger && !busy && <Feather name="chevron-right" size={18} color={COLORS.textMuted} />}
+      {busy && <ActivityIndicator size="small" color={danger ? COLORS.error : COLORS.textMuted} />}
     </View>
   );
   if (!onPress) return content;
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={label}>
+    <TouchableOpacity onPress={onPress} disabled={busy} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy: !!busy }}>
       {content}
     </TouchableOpacity>
   );
@@ -88,6 +90,7 @@ export default function SettingsScreen({ navigation }) {
   const [notifications, setNotifications] = useState(null);
 
   const [loggingOut, setLoggingOut] = useState(false);
+  const [upiOpen, setUpiOpen] = useState(false);
   // Delete account: typed confirmation sheet.
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteText, setDeleteText] = useState('');
@@ -280,6 +283,23 @@ export default function SettingsScreen({ navigation }) {
               </View>
             )}
 
+            {/* Payments: your UPI ID, so trip friends can pay you back. */}
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Payments</Text>
+              <View style={styles.group}>
+                <Row
+                  icon="credit-card"
+                  label="UPI ID"
+                  value={profile?.upiId || 'Add'}
+                  onPress={() => setUpiOpen(true)}
+                  last
+                />
+              </View>
+              <Text style={styles.sectionHint}>
+                People on your trips can pay you back from the Budget tab with their UPI app.
+              </Text>
+            </View>
+
             {/* Privacy and safety */}
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Privacy and safety</Text>
@@ -322,7 +342,8 @@ export default function SettingsScreen({ navigation }) {
         {isAuthenticated ? (
           <View style={styles.section}>
             <View style={styles.group}>
-              <Row icon="log-out" label="Log out" onPress={logOut} danger last />
+              {/* Logging out: the row itself says so (no full-screen loader). */}
+              <Row icon="log-out" label={loggingOut ? 'Logging out…' : 'Log out'} onPress={logOut} danger last busy={loggingOut} />
             </View>
             <TouchableOpacity
               style={styles.deleteLink}
@@ -348,6 +369,13 @@ export default function SettingsScreen({ navigation }) {
       {header}
 
       {/* Delete account: explains what happens, then needs "DELETE" typed. */}
+      <UpiIdSheet
+        visible={upiOpen}
+        upiId={profile?.upiId || null}
+        onSaved={(upiId) => setProfile((p) => ({ ...(p || {}), upiId }))}
+        onClose={() => setUpiOpen(false)}
+      />
+
       <SheetModal visible={deleteOpen} onRequestClose={() => !deleting && setDeleteOpen(false)} style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => !deleting && setDeleteOpen(false)} accessibilityLabel="Close" />
         <View style={[styles.sheet, styles.deleteSheet, { marginBottom: keyboardHeight }]}>
@@ -438,15 +466,20 @@ export default function SettingsScreen({ navigation }) {
             accessibilityLabel="Type DELETE to confirm"
           />
           {!!deleteError && <Text style={styles.nameError}>{deleteError}</Text>}
-          <TouchableOpacity
-            style={[styles.deleteButton, (deleting || deleteText.trim().toUpperCase() !== 'DELETE') && styles.saveButtonDisabled]}
-            onPress={confirmDelete}
-            disabled={deleting || deleteText.trim().toUpperCase() !== 'DELETE'}
-            activeOpacity={0.9}
-            accessibilityRole="button"
+          <WhyDisabled
+            reason={!deleting && deleteText.trim().toUpperCase() !== 'DELETE' ? 'Type DELETE in the box above to confirm' : null}
+            label="Delete my account"
           >
-            {deleting ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.saveText}>Delete my account</Text>}
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.deleteButton, (deleting || deleteText.trim().toUpperCase() !== 'DELETE') && styles.saveButtonDisabled]}
+              onPress={confirmDelete}
+              disabled={deleting || deleteText.trim().toUpperCase() !== 'DELETE'}
+              activeOpacity={0.9}
+              accessibilityRole="button"
+            >
+              {deleting ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.saveText}>Delete my account</Text>}
+            </TouchableOpacity>
+          </WhyDisabled>
           <TouchableOpacity
             style={styles.cancelButton}
             onPress={() => setDeleteOpen(false)}
@@ -459,7 +492,6 @@ export default function SettingsScreen({ navigation }) {
         </View>
       </SheetModal>
 
-      <LoaderOverlay visible={loggingOut} message="Logging out…" />
     </View>
   );
 }

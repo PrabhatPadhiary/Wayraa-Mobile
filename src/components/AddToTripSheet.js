@@ -10,6 +10,7 @@ import {
   Dimensions,
 } from 'react-native';
 import SheetModal from './SheetModal';
+import WhyDisabled from './WhyDisabled';
 import Image from './PlaceImage';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -239,6 +240,15 @@ export default function AddToTripSheet({
   const canConfirm = !!tripId && !!destId && !!category && farReady
     && (farChoice === 'new' || farChoice === 'stop' || !alreadyThere)
     && !submitting && !destsLoading;
+  // Why the add button is grey, for a tap on it (nothing while it's busy).
+  let whyNotConfirm = null;
+  if (!canConfirm && !submitting && !destsLoading) {
+    if (!tripId) whyNotConfirm = 'Pick a trip first';
+    else if (!destId) whyNotConfirm = 'Pick where in the trip it goes';
+    else if (!category) whyNotConfirm = 'Pick what kind of place it is';
+    else if (!farReady) whyNotConfirm = 'It\'s far from this trip: choose one of the options above';
+    else if (alreadyThere) whyNotConfirm = `It's already saved in ${selectedDest?.name || 'this destination'}`;
+  }
 
   // The place's city as a new stop at the end of the trip (coordinates and a
   // photo from its details, as when adding a stop on the trip page).
@@ -551,20 +561,22 @@ export default function AddToTripSheet({
           <TouchableOpacity style={styles.secondaryButton} onPress={onClose} activeOpacity={0.85}>
             <Text style={styles.secondaryButtonText}>Cancel</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.primaryButton, !canConfirm && styles.buttonDisabled]}
-            onPress={confirm}
-            disabled={!canConfirm}
-            activeOpacity={0.9}
-          >
-            {submitting ? (
-              <ActivityIndicator color={COLORS.white} />
-            ) : (
-              <Text style={styles.primaryButtonText} numberOfLines={1}>
-                {confirmLabel()}
-              </Text>
-            )}
-          </TouchableOpacity>
+          <WhyDisabled reason={whyNotConfirm} label={confirmLabel()} style={styles.flex1}>
+            <TouchableOpacity
+              style={[styles.primaryButton, !canConfirm && styles.buttonDisabled]}
+              onPress={confirm}
+              disabled={!canConfirm}
+              activeOpacity={0.9}
+            >
+              {submitting ? (
+                <ActivityIndicator color={COLORS.white} />
+              ) : (
+                <Text style={styles.primaryButtonText} numberOfLines={1}>
+                  {confirmLabel()}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </WhyDisabled>
         </View>
       </>
     );
@@ -918,6 +930,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: SIZES.spacing_md,
     marginTop: SIZES.spacing_lg,
+  },
+  flex1: {
+    flex: 1,
   },
   primaryButton: {
     flex: 1,

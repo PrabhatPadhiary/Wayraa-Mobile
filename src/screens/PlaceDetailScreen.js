@@ -43,7 +43,7 @@ import { areaFromAddress as areaOf, formatCentreDistance } from '../utils/addres
 import { distanceKm } from '../utils/itinerary';
 import { useTip } from '../components/Tips';
 import * as Haptics from 'expo-haptics';
-import { PopOnTrue, SwapIcon, RevealImage } from '../components/Motion';
+import { HeartPop, SwapIcon, RevealImage } from '../components/Motion';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { showSignIn } from '../components/SignInHost';
 
@@ -466,9 +466,9 @@ export default function PlaceDetailScreen({ navigation, route }) {
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
     >
       {/* The heart pops in when you save. */}
-      <PopOnTrue active={icon === 'heart'}>
+      <HeartPop liked={icon === 'heart'} size={20} color={COLORS.accent} buzz={false}>
         <SwapIcon name={icon} size={20} color={active ? COLORS.accent : COLORS.white} />
-      </PopOnTrue>
+      </HeartPop>
     </TouchableOpacity>
   );
 
@@ -494,9 +494,9 @@ export default function PlaceDetailScreen({ navigation, route }) {
           onPress={toggleFavourite}
           accessibilityLabel={isFaved ? 'Remove from favourites' : 'Save to favourites'}
         >
-          <PopOnTrue active={isFaved}>
+          <HeartPop liked={isFaved} size={20} color={COLORS.accent} buzz={false}>
             <SwapIcon name={isFaved ? 'heart' : 'heart-outline'} size={20} color={isFaved ? COLORS.accent : COLORS.textPrimary} />
-          </PopOnTrue>
+          </HeartPop>
         </TouchableOpacity>
       </Animated.View>
 

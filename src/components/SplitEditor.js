@@ -6,6 +6,7 @@ import { COLORS, SIZES } from '../constants';
 import { formatMoney, groupDigits, formatAmountInput } from '../utils/money';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
+import WhyDisabled from './WhyDisabled';
 
 /**
  * Splitting an expense, for groups of any size.
@@ -371,16 +372,22 @@ export default function SplitEditor({
             {status.text}
           </Text>
         </View>
-        <TouchableOpacity
-          style={[styles.doneButton, !canFinish && styles.doneButtonOff]}
-          onPress={() => canFinish && onDone({ mode, splitWith, values })}
-          disabled={!canFinish}
-          activeOpacity={0.9}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !canFinish }}
+        <WhyDisabled
+          reason={canFinish ? null : (mode === 'equal' ? 'Pick at least one person to split with' : status.text)}
+          label="Done"
+          align="right"
         >
-          <Text style={styles.doneText}>Done</Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.doneButton, !canFinish && styles.doneButtonOff]}
+            onPress={() => canFinish && onDone({ mode, splitWith, values })}
+            disabled={!canFinish}
+            activeOpacity={0.9}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canFinish }}
+          >
+            <Text style={styles.doneText}>Done</Text>
+          </TouchableOpacity>
+        </WhyDisabled>
       </View>
     </View>
   );

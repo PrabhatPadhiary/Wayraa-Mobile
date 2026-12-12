@@ -14,6 +14,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SIZES } from '../constants';
 import KeyboardSheet from './KeyboardSheet';
+import WhyDisabled from './WhyDisabled';
 import { panelStyles } from './ChecklistWhoPanel';
 import useKeyboardHeight from '../hooks/useKeyboardHeight';
 import {
@@ -135,6 +136,13 @@ export default function PollComposer({ trip, sortedDests = [], draft, onClose, o
   const canSave = !!question.trim() && question.length <= POLL_QUESTION_MAX
     && filled.length >= POLL_MIN_OPTIONS && !saving;
   const showIdeas = !question.trim() && filled.length === 0;
+  // Why Start is grey, for a tap on it.
+  let whyNotSave = null;
+  if (!saving) {
+    if (!question.trim()) whyNotSave = 'Write your question first';
+    else if (question.length > POLL_QUESTION_MAX) whyNotSave = `Keep the question under ${POLL_QUESTION_MAX} characters`;
+    else if (filled.length < POLL_MIN_OPTIONS) whyNotSave = `Add at least ${POLL_MIN_OPTIONS} options to vote on`;
+  }
 
   const setRowText = (key, text) => {
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, text } : r)));
@@ -210,19 +218,21 @@ export default function PollComposer({ trip, sortedDests = [], draft, onClose, o
     <View>
       <View style={styles.header}>
         <Text style={styles.title}>New poll</Text>
-        <TouchableOpacity
-          style={[styles.start, !canSave && styles.startOff]}
-          onPress={save}
-          disabled={!canSave}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel="Start poll"
-          accessibilityState={{ disabled: !canSave }}
-        >
-          {saving
-            ? <ActivityIndicator size="small" color={COLORS.white} />
-            : <Text style={[styles.startText, !canSave && styles.startTextOff]}>Start</Text>}
-        </TouchableOpacity>
+        <WhyDisabled reason={whyNotSave} label="Start poll" placement="below" align="right">
+          <TouchableOpacity
+            style={[styles.start, !canSave && styles.startOff]}
+            onPress={save}
+            disabled={!canSave}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Start poll"
+            accessibilityState={{ disabled: !canSave }}
+          >
+            {saving
+              ? <ActivityIndicator size="small" color={COLORS.white} />
+              : <Text style={[styles.startText, !canSave && styles.startTextOff]}>Start</Text>}
+          </TouchableOpacity>
+        </WhyDisabled>
       </View>
 
       <ScrollView
@@ -549,6 +559,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
+    zIndex: 2, // the Start button's "why" bubble drops over the form
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

@@ -42,6 +42,9 @@ import {
 } from '../services';
 import SortablePhotoGrid from '../components/SortablePhotoGrid';
 import PagerDots from '../components/PagerDots';
+import WhyDisabled from '../components/WhyDisabled';
+import { useShake } from '../components/Motion';
+import Reanimated from 'react-native-reanimated';
 import Skeleton from '../components/Skeleton';
 import JournalCard from '../components/JournalCard';
 import {
@@ -54,7 +57,6 @@ import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import PlaceSearchField from '../components/PlaceSearchField';
 import { startStoryUpload, isStoryUploading, prepareForUpload } from '../services/storyUpload';
 import { showAlert } from '../components/AppDialog';
-import { LoaderOverlay } from '../components/WayraaLoader';
 import { groupDigits, formatAmountInput } from '../utils/money';
 
 const MAX_PHOTOS = 10;
@@ -228,6 +230,7 @@ export default function WriteJournalScreen({ navigation, route }) {
   const [visibility, setVisibility] = useState('public');
 
   const [error, setError] = useState('');
+  const [errorShake, shakeError] = useShake(); // "Add a title to share"
 
   // Editing: the story as loaded, its trip (kept unless you pick another or
   // clear it) and what the form looked like, to know if anything changed.
@@ -760,6 +763,7 @@ export default function WriteJournalScreen({ navigation, route }) {
   const saveEdit = async () => {
     if (missing) {
       setError(`Add ${missing} to save.`);
+      shakeError();
       return;
     }
     if (saving || !original) return;
@@ -827,6 +831,7 @@ export default function WriteJournalScreen({ navigation, route }) {
     }
     if (missing) {
       setError(`Add ${missing} to share.`);
+      shakeError();
       return;
     }
     if (isStoryUploading()) {
@@ -933,7 +938,16 @@ export default function WriteJournalScreen({ navigation, route }) {
           showsVerticalScrollIndicator={false}
         >
           {/* ── Step 1: Where ── */}
-          {step === 1 && (
+          {/* Opening a story to edit: its shape while it loads. */}
+          {editLoading && (
+            <View style={styles.editLoading} accessible accessibilityLabel="Opening your story">
+              <Skeleton width="55%" height={22} />
+              <Skeleton width="100%" height={52} radius={SIZES.radius_md} style={styles.editLoadingGap} />
+              <Skeleton width="100%" height={52} radius={SIZES.radius_md} style={styles.editLoadingGap} />
+              <Skeleton width="100%" height={140} radius={SIZES.radius_md} style={styles.editLoadingGap} />
+            </View>
+          )}
+          {!editLoading && step === 1 && (
             <>
               {!isEdit && (
                 <DraftsRow onOpen={openDraft} excludeId={draftId} style={styles.drafts} />
@@ -1096,7 +1110,7 @@ export default function WriteJournalScreen({ navigation, route }) {
           )}
 
           {/* ── Step 2: Photos ── */}
-          {step === 2 && (
+          {!editLoading && step === 2 && (
             <>
               <View onLayout={(e) => setPhotoHeadH(e.nativeEvent.layout.height)}>
                 <Text style={styles.stepTitle}>Add your photos</Text>
@@ -1213,7 +1227,7 @@ export default function WriteJournalScreen({ navigation, route }) {
           )}
 
           {/* ── Step 3: Your story ── */}
-          {step === 3 && (
+          {!editLoading && step === 3 && (
             <>
               <Text style={[styles.label, styles.firstLabel]}>Title</Text>
               <TextInput
@@ -1341,7 +1355,7 @@ export default function WriteJournalScreen({ navigation, route }) {
                 })}
               </View>
 
-              {!!error && <Text style={styles.error}>{error}</Text>}
+              {!!error && <Reanimated.Text style={[styles.error, errorShake]}>{error}</Reanimated.Text>}
             </>
           )}
         </ScrollView>
@@ -1355,18 +1369,24 @@ export default function WriteJournalScreen({ navigation, route }) {
               <Text style={styles.backText}>Back</Text>
             </TouchableOpacity>
           )}
-          <TouchableOpacity
-            style={[styles.nextButton, (nextDisabled || (last && !!missing)) && styles.nextButtonOff]}
-            onPress={onNext}
-            disabled={nextDisabled}
-            activeOpacity={0.9}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: nextDisabled }}
+          <WhyDisabled
+            reason={step === 1 && !destination.trim() && !saving && !editLoading ? 'Add where it was first' : null}
+            label={nextLabel}
+            style={styles.nextWrap}
           >
-            {saving
-              ? <ActivityIndicator color={COLORS.white} />
-              : <Text style={styles.nextText}>{nextLabel}</Text>}
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.nextButton, (nextDisabled || (last && !!missing)) && styles.nextButtonOff]}
+              onPress={onNext}
+              disabled={nextDisabled}
+              activeOpacity={0.9}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: nextDisabled }}
+            >
+              {saving
+                ? <ActivityIndicator color={COLORS.white} />
+                : <Text style={styles.nextText}>{nextLabel}</Text>}
+            </TouchableOpacity>
+          </WhyDisabled>
         </View>
         )}
       </KeyboardAvoidingView>
@@ -1383,8 +1403,6 @@ export default function WriteJournalScreen({ navigation, route }) {
       </Modal>
 
       {/* Saving an edited story: the animated logo over the form. */}
-      <LoaderOverlay visible={saving} message="Saving your story…" />
-      <LoaderOverlay visible={editLoading} message="Opening your story…" />
     </View>
   );
 }
@@ -1510,6 +1528,10 @@ const styles = StyleSheet.create({
   },
   backButton: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 52, paddingHorizontal: SIZES.spacing_sm },
   backText: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  // Next's wrapper (says why it's grey) takes the row's room; the button fills it.
+  nextWrap: { flex: 1, height: 52 },
+  editLoading: { paddingTop: SIZES.spacing_base },
+  editLoadingGap: { marginTop: SIZES.spacing_base },
   nextButton: {
     flex: 1, height: 52, borderRadius: SIZES.radius_full,
     justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.accentDeep,
