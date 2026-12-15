@@ -473,8 +473,9 @@ export default function FavoritesScreen({ navigation }) {
   const scrollContent = useMemo(() => (
           <LazyPhotoArea ref={photoArea} style={styles.photoArea}>
           <ScrollView
-            onContentSizeChange={checkPhotos}
-            onMomentumScrollEnd={checkPhotos}
+            {...onBarScroll.drag}
+            onMomentumScrollEnd={(e) => { onBarScroll.drag.onMomentumScrollEnd(e); checkPhotos(); }}
+            onContentSizeChange={(w, h) => { onBarScroll.drag.onContentSizeChange(w, h); checkPhotos(); }}
             contentContainerStyle={[styles.scrollContent, { paddingTop: headerHeight + SIZES.spacing_md }]}
             showsVerticalScrollIndicator={false}
             onScroll={(e) => { onBarScroll(e); checkPhotos(); }}

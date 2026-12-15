@@ -713,6 +713,7 @@ export default function JournalDetailScreen({ navigation, route }) {
               setPastPhoto(past);
             }
           }}
+          {...onBarScroll.drag}
           scrollEventThrottle={16}
           contentContainerStyle={styles.scrollContent}
           refreshControl={(

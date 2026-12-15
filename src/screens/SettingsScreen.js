@@ -241,6 +241,7 @@ export default function SettingsScreen({ navigation }) {
       <StatusBar barStyle="dark-content" />
       <ScrollView
         onScroll={onBarScroll}
+        {...onBarScroll.drag}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingTop: headerHeight + SIZES.spacing_sm, paddingBottom: 140 }}

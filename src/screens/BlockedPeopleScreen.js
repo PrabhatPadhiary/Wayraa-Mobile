@@ -106,6 +106,7 @@ export default function BlockedPeopleScreen({ navigation }) {
       <StatusBar barStyle="dark-content" />
       <FlatList
         onScroll={onBarScroll}
+        {...onBarScroll.drag}
         scrollEventThrottle={16}
         data={people}
         keyExtractor={(p) => String(p.id)}

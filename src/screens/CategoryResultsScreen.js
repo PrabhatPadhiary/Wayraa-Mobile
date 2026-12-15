@@ -201,6 +201,7 @@ export default function CategoryResultsScreen({ route, navigation }) {
 
       <ScrollView
         onScroll={onBarScroll}
+        {...onBarScroll.drag}
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingTop: headerHeight + SIZES.spacing_sm, paddingBottom: 120 }}
         showsVerticalScrollIndicator={false}

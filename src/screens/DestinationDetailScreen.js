@@ -629,8 +629,9 @@ export default function DestinationDetailScreen({ navigation, route }) {
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={(e) => { onListScroll(e); onBarScroll(e); checkPhotos(); }}
-        onMomentumScrollEnd={checkPhotos}
-        onContentSizeChange={checkPhotos}
+        {...onBarScroll.drag}
+        onMomentumScrollEnd={(e) => { onBarScroll.drag.onMomentumScrollEnd(e); checkPhotos(); }}
+        onContentSizeChange={(w, h) => { onBarScroll.drag.onContentSizeChange(w, h); checkPhotos(); }}
       />
       </LazyPhotoArea>
 

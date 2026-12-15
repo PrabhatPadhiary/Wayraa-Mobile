@@ -508,6 +508,7 @@ export default function PlaceDetailScreen({ navigation, route }) {
           useNativeDriver: true,
           listener: (e) => { onScroll(e); onBarScroll(e); },
         })}
+        {...onBarScroll.drag}
         contentContainerStyle={{ paddingBottom: insets.bottom + 120 }}
       >
         {/* ── Hero: photos (swipe), the place on top ── */}

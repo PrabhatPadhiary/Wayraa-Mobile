@@ -412,6 +412,7 @@ export default function ProfileScreen({ navigation }) {
       <Animated.ScrollView
         ref={scrollRef}
         onScroll={onScroll}
+        {...onBarScroll.drag}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 140 }}

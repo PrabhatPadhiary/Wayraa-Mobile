@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useNavigation } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -139,10 +140,16 @@ function DropLine({ end = false }) {
 }
 
 /** A date: a soft tile with the weekday, the date and ticks for stops. */
-function DialDate({ index, x, sel, live, half, weekday, date, ticks, active, target }) {
+function DialDate({ index, x, sel, live, half, weekday, date, ticks, active, target, today }) {
   const { box, text, tile } = useDialStyles(index, x, half, target, sel, live);
   return (
     <Reanimated.View style={[styles.dialDate, tile, target && styles.dialDateTarget, box]}>
+      {/* Today: a small orange tag sitting on the tile's top edge. */}
+      {today && (
+        <View style={styles.todayTag} pointerEvents="none">
+          <Text style={styles.todayTagText}>TODAY</Text>
+        </View>
+      )}
       <Reanimated.Text style={[styles.dialWeek, text]} numberOfLines={1}>{weekday}</Reanimated.Text>
       <Reanimated.Text style={[styles.dialNum, text]}>{date}</Reanimated.Text>
       {/* One short tick per stop (an empty day has none). */}
@@ -216,6 +223,7 @@ function animateNext() {
  * @param {(pollId) => void} [onOpenPoll]  a slot's "being voted on" line: show the poll (Overview)
  * @param {number|null} [initialDay]  open on this day (a whole-day number),
  *   e.g. from a day tapped in the Overview's "Trip at a glance"
+ * @param {boolean} [active]  the tab is the one showing (coming back to it opens today)
  * @param {{ slot: string, key: any }|null} [focusSlot]  a notification's part
  *   of that day: scroll to it and let it glow (a new key plays it again)
  */
@@ -233,6 +241,7 @@ export default function ItineraryTab({
   onOpenPoll,
   onTripChanged,
   initialDay = null,
+  active = true,
   focusSlot = null,
 }) {
   // The floating tab bar (higher on Android with the three-button navigation bar).
@@ -252,6 +261,14 @@ export default function ItineraryTab({
   const [addSlot, setAddSlot] = useState(null); // add sheet open for this part of the day
   const [addAtStay, setAddAtStay] = useState(false); // ...opened straight at "where are you staying?"
   const [mapOpen, setMapOpen] = useState(false);
+  const navigation = useNavigation();
+  // Left the map for a place page: open it again on the way back.
+  const reopenMap = useRef(false);
+  useEffect(() => navigation.addListener('focus', () => {
+    if (!reopenMap.current) return;
+    reopenMap.current = false;
+    setMapOpen(true);
+  }), [navigation]);
   const [staySheet, setStaySheet] = useState(null); // null | { stay?, draft? }
   const [clearing, setClearing] = useState(false);
   // Removed, with Undo in its place until it's deleted: { item, day, slot, index }.
@@ -386,6 +403,19 @@ export default function ItineraryTab({
       return daySet.has(today) ? today : days[0].day;
     });
   }, [days, daySet]);
+
+  // Coming back to the tab: today again (Day 1 before the trip), unless it
+  // was opened for a day (a notification, "Trip at a glance").
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (active && !wasActive.current && days.length) {
+      const today = todayDay();
+      setSelectedDay(initialDay != null && daySet.has(initialDay)
+        ? initialDay
+        : daySet.has(today) ? today : days[0].day);
+    }
+    wasActive.current = active;
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The tab stays open in the background, so a day picked later from
   // Overview ("Trip at a glance") switches to it here.
@@ -1578,7 +1608,8 @@ export default function ItineraryTab({
                   sel={wheelSel}
                   live={wheelLive}
                   half={wheelW / 2}
-                  weekday={today ? 'TODAY' : weekdayOf(d.day).toUpperCase()}
+                  weekday={weekdayOf(d.day).toUpperCase()}
+                  today={today}
                   date={dateOf(d.day)}
                   ticks={count}
                   active={active}
@@ -1715,6 +1746,13 @@ export default function ItineraryTab({
           setMapOpen(false);
           // After the map has gone (two modals can't move at once on iOS).
           setTimeout(() => setExpandedId(id), 450);
+        }}
+        onOpenPlace={(params) => {
+          // The map is a modal: close it, show the place, and open the map
+          // again (search and card as they were) when coming back.
+          setMapOpen(false);
+          reopenMap.current = true;
+          setTimeout(() => navigation.navigate('PlaceDetail', params), 450);
         }}
         onClose={() => setMapOpen(false)}
         days={mapOpen ? days.map((d) => {
@@ -1949,8 +1987,11 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_sm,
   },
   dayStrip: {
-    gap: 8,
+    // Must match DAY_PILL_STEP, or dates drift away from the marker as the
+    // dial turns (snapping and centring count in steps).
+    gap: DAY_PILL_STEP - DAY_PILL_W,
     paddingHorizontal: SIZES.spacing_lg,
+    paddingTop: 8, // room for the "Today" tag on top of today's date
   },
   // A date: a soft tile (colours from the dial, see useDialStyles).
   dialDate: {
@@ -1964,6 +2005,26 @@ const styles = StyleSheet.create({
   // A stop dragged over a date (its colours: useDialStyles).
   dialDateTarget: {
     borderWidth: 2,
+  },
+  todayTag: {
+    position: 'absolute',
+    top: -8,
+    alignSelf: 'center',
+    paddingHorizontal: 6,
+    height: 15,
+    justifyContent: 'center',
+    borderRadius: 7.5,
+    backgroundColor: COLORS.accent,
+    borderWidth: 1.5,
+    borderColor: COLORS.white,
+    zIndex: 1,
+  },
+  todayTagText: {
+    fontSize: 8,
+    fontFamily: 'Poppins_700Bold',
+    letterSpacing: 0.5,
+    color: COLORS.white,
+    includeFontPadding: false,
   },
   dialWeek: {
     fontSize: 11,

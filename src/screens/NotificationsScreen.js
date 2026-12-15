@@ -248,6 +248,7 @@ export default function NotificationsScreen({ navigation }) {
       <StatusBar barStyle="dark-content" />
       <SectionList
         onScroll={onBarScroll}
+        {...onBarScroll.drag}
         scrollEventThrottle={16}
         sections={sections}
         keyExtractor={(n) => String(n.id)}

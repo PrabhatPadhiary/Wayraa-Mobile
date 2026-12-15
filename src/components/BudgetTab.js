@@ -12,6 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
 import SheetModal from './SheetModal';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInUp, FadeOut } from 'react-native-reanimated';
@@ -381,8 +382,10 @@ export default function BudgetTab({
     onExpenseSheetOpened?.();
   }, [openExpenseSheet, canEdit, onExpenseSheetOpened]);
 
-  // Owners can change any expense; editors only the ones they paid (backend rule).
-  const canChange = (expense) => isOwner || (canEdit && !!myUserId && expense.paidByMemberId === myUserId);
+  // Owners can change any expense; editors the ones they paid or added
+  // (backend rule). Older expenses don't know who added them: payer only.
+  const canChange = (expense) =>
+    isOwner || (canEdit && !!myUserId && (expense.paidByMemberId === myUserId || expense.createdByUserId === myUserId));
 
   // Saving is instant: the list shows the change at once ("Saving…" on the
   // row), while the server catches up (it can take a few seconds, more when
@@ -410,7 +413,7 @@ export default function BudgetTab({
     const tempId = `pending-${Date.now()}`;
     const now = new Date().toISOString();
     markJustAdded(tempId);
-    setExpenses((prev) => [...prev, { ...draft, id: tempId, clientKey: tempId, createdAt: now, updatedAt: now, pending: true }]);
+    setExpenses((prev) => [...prev, { ...draft, id: tempId, clientKey: tempId, createdByUserId: myUserId, createdAt: now, updatedAt: now, pending: true }]);
     createExpense(trip.id, draft)
       .then((created) => {
         // A live reload may already have brought it in: never twice. It keeps
@@ -440,8 +443,8 @@ export default function BudgetTab({
     if (removing) setExpenses((prev) => prev.filter((e) => e.id !== removing.id));
   }, [removing]);
 
-  const removeExpense = () => {
-    const editing = sheet?.expense;
+  const removeExpense = () => deleteNow(sheet?.expense);
+  const deleteNow = (editing) => {
     if (!editing) return;
     setSheet(null);
     setRemoving(editing);
@@ -452,6 +455,31 @@ export default function BudgetTab({
         setExpenses((prev) => (prev.some((e) => e.id === editing.id) ? prev : [...prev, editing]));
         showAlert(`Couldn't delete "${editing.title}"`, err?.message || 'Check your connection and try again.');
       });
+  };
+
+  // Holding an expense: what you can do with it, from a menu.
+  const expenseMenu = (e) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    const amount = formatMoney(e.amount, currency);
+    if (!canChange(e)) {
+      showAlert(e.title, `${amount} · ${payerLabel(e)} paid`, [
+        { text: 'View details', icon: 'eye-outline', onPress: () => setViewing(e) },
+        { text: 'Cancel', style: 'cancel' },
+      ], { sheet: true });
+      return;
+    }
+    showAlert(e.title, `${amount} · ${payerLabel(e)} paid`, [
+      { text: 'Edit expense', onPress: () => setSheet({ expense: e }) },
+      {
+        text: 'Delete expense',
+        style: 'destructive',
+        onPress: () => showAlert('Delete expense?', `"${e.title}" will be removed.`, [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Delete', style: 'destructive', onPress: () => deleteNow(e) },
+        ]),
+      },
+      { text: 'Cancel', style: 'cancel' },
+    ], { sheet: true });
   };
 
   // ── Settling up ────────────────────────────────────────────────────────
@@ -680,6 +708,35 @@ export default function BudgetTab({
   const readOnlyNote = (e) => (!canEdit
     ? "You're viewing this trip, so you can't change its expenses."
     : `You can't edit this because you didn't pay for it. Only ${e ? firstName(e.paidByName || 'the payer') : 'the payer'} or the trip owner can change it.`);
+  // How your balance comes about, under it: what you paid against your share
+  // of everything (and any paying back), so "you owe ₹X" adds up. From the
+  // expenses here, so it matches the list (the server folds paybacks into
+  // paid/share).
+  const myMath = (() => {
+    if (!me || !myUserId) return null;
+    let paid = 0;
+    let share = 0;
+    for (const e of expenses) {
+      if (e.paidByMemberId === myUserId) paid += Number(e.amount) || 0;
+      share += sharesOf(e).find((x) => x.userId === myUserId)?.amount || 0;
+    }
+    let sentBack = 0;
+    let gotBack = 0;
+    for (const s of balances?.settlements || []) {
+      if (s.fromUserId === myUserId) sentBack += Number(s.amount) || 0;
+      if (s.toUserId === myUserId) gotBack += Number(s.amount) || 0;
+    }
+    if (share < 0.5 && paid < 0.5) return null;
+    // [label, amount]: the amounts are drawn bold.
+    const yourShare = ['your share', share];
+    const youPaid = ['you paid', paid];
+    // The bigger side first: "You paid ₹72,436 · your share ₹20,687".
+    const parts = paid > share ? [youPaid, yourShare] : [yourShare, youPaid];
+    if (sentBack >= 0.5) parts.push(['you paid back', sentBack]);
+    if (gotBack >= 0.5) parts.push(['paid back to you', gotBack]);
+    parts[0] = [parts[0][0].charAt(0).toUpperCase() + parts[0][0].slice(1), parts[0][1]];
+    return parts.map(([label, v]) => ({ label, amount: formatMoney(Math.round(v), currency) }));
+  })();
   // How many people share it ("split 8 ways").
   const splitCount = (e) => (Array.isArray(e.shares)
     ? e.shares.filter((x) => Number(x.amount) > 0).length
@@ -861,6 +918,16 @@ export default function BudgetTab({
           ) : (
             <Text style={styles.myBalance}>You're all settled up</Text>
           ))}
+          {!!myMath && (
+            <Text style={styles.leftText}>
+              {myMath.map((p, i) => (
+                <Text key={p.label}>
+                  {i > 0 ? ' · ' : ''}
+                  {p.label} <Text style={styles.mathAmount}>{p.amount}</Text>
+                </Text>
+              ))}
+            </Text>
+          )}
           {balances.transfers.length === 0 ? (
             <View style={styles.settledRow}>
               <Ionicons name="checkmark-circle" size={16} color="#327956" />
@@ -1092,11 +1159,13 @@ export default function BudgetTab({
                       // Yours to change: the edit sheet. Otherwise its details,
                       // read-only. Still saving: wait (it has no id yet).
                       onPress={() => (editable ? setSheet({ expense: e }) : setViewing(e))}
+                      onLongPress={() => expenseMenu(e)}
+                      delayLongPress={350}
                       disabled={!!e.pending}
                       activeOpacity={0.8}
                       accessibilityRole="button"
                       accessibilityLabel={`${e.title}, ${formatMoney(e.amount, currency)}, ${payerLabel(e)} paid`}
-                      accessibilityHint={editable ? 'Edit this expense' : 'See its details'}
+                      accessibilityHint={editable ? 'Edit this expense. Hold for more' : 'See its details'}
                     >
                       <ArrivalGlow active={freshExpenses.has(e.id) || added || flashExpenseId === e.id} radius={12} style={styles.expenseGlow} />
                       <View style={[styles.expenseIcon, { backgroundColor: c.tint }]}>
@@ -1432,6 +1501,10 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.textSecondary,
     includeFontPadding: false,
+  },
+  mathAmount: {
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
   },
   myBalance: {
     marginTop: SIZES.spacing_md,

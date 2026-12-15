@@ -346,6 +346,7 @@ export default function CommunityScreen({ navigation }) {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         onScroll={onListScroll}
+        {...onBarScroll.drag}
         scrollEventThrottle={16}
         refreshControl={(
           <RefreshControl

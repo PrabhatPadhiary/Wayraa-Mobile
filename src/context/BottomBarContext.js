@@ -35,7 +35,16 @@ export function BottomBarProvider({ children }) {
   const [collapsed, setCollapsed] = useState(false);
   const [cta, setCta] = useState(null); // { label, icon, onPress } | null
   const [tabs, setTabs] = useState(null);
-  const [hidden, setHidden] = useState(false);
+  // Hidden by a scroll: one value for the whole app. Screens just say what
+  // they want; saying it again changes nothing (no re-render per scroll).
+  const [hidden, setHiddenState] = useState(false);
+  const hiddenNow = useRef(false);
+  const setHidden = useCallback((next) => {
+    const v = !!next;
+    if (hiddenNow.current === v) return;
+    hiddenNow.current = v;
+    setHiddenState(v);
+  }, []);
   // Kept off screen by the screen that owns the bar (claimBar `away`).
   const [away, setAway] = useState(false);
   // The CTA alone, full width, no Home circle (claimBar `ctaOnly`).
@@ -50,7 +59,7 @@ export function BottomBarProvider({ children }) {
     setHidden(false);
     setAway(false);
     setCtaOnly(false);
-  }, []);
+  }, [setHidden]);
 
   const claimBar = useCallback((who, { cta: nextCta = null, away: nextAway = false, ctaOnly: nextCtaOnly = false } = {}) => {
     owner.current = who;
@@ -90,7 +99,7 @@ export function BottomBarProvider({ children }) {
       hidden: hidden || away, ctaOnly, setHidden, reset, claimBar, releaseBar,
       notifyScroll, onScrollActivity,
     }),
-    [collapsed, cta, tabs, hidden, away, ctaOnly, reset, clearTabs, claimBar, releaseBar, notifyScroll, onScrollActivity]
+    [collapsed, cta, tabs, hidden, away, ctaOnly, setHidden, reset, clearTabs, claimBar, releaseBar, notifyScroll, onScrollActivity]
   );
 
   return <BottomBarContext.Provider value={value}>{children}</BottomBarContext.Provider>;

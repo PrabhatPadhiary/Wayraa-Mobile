@@ -325,6 +325,7 @@ export default function JoinTripScreen({ navigation, route }) {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           onScroll={onBarScroll}
+          {...onBarScroll.drag}
           scrollEventThrottle={16}
         >
 

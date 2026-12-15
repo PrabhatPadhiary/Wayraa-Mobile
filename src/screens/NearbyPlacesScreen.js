@@ -254,6 +254,7 @@ export default function NearbyPlacesScreen({ navigation, route }) {
         maxToRenderPerBatch={1}
         windowSize={1.2}
         onScroll={onBarScroll}
+        {...onBarScroll.drag}
         scrollEventThrottle={16}
         data={shown}
         keyExtractor={(item) => item.placeId}

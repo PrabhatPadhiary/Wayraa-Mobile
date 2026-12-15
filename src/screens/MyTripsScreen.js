@@ -893,6 +893,7 @@ export default function MyTripsScreen({ navigation }) {
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             onScroll={onListScroll}
+            {...onBarScroll.drag}
             scrollEventThrottle={16}
             refreshControl={<RefreshControl {...refreshControlProps} />}
           />

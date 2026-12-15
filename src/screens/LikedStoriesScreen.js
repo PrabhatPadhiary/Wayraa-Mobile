@@ -83,6 +83,7 @@ export default function LikedStoriesScreen({ navigation }) {
       <StatusBar barStyle="dark-content" />
       <FlatList
         onScroll={onBarScroll}
+        {...onBarScroll.drag}
         scrollEventThrottle={16}
         data={stories}
         keyExtractor={(j) => String(j.id)}

@@ -327,7 +327,9 @@ function SectionTabs({ tabs, width }) {
 }
 
 export default function AppTabBar({ state, navigation }) {
-  const { collapsed: claimed, cta, tabs, hidden, ctaOnly, onScrollActivity } = useBottomBar();
+  const { collapsed: claimed, cta, tabs, hidden, ctaOnly, onScrollActivity, setHidden } = useBottomBar();
+  // Safety net: a new main tab always starts with the bar showing.
+  useEffect(() => { setHidden(false); }, [state.index, setHidden]);
   // A screen collapsed the bar to its Home circle (+ its button): tapping
   // the circle opens the full menu right there instead of leaving the page.
   // Back to the circle when the screen sets the bar up again (it's left, or

@@ -653,8 +653,9 @@ export default function DestinationPlacesScreen({ navigation, route }) {
       <LazyPhotoArea ref={photoArea} style={styles.photoArea}>
       <FlatList
         onScroll={(e) => { onBarScroll(e); checkPhotos(); }}
-        onMomentumScrollEnd={checkPhotos}
-        onContentSizeChange={checkPhotos}
+        {...onBarScroll.drag}
+        onMomentumScrollEnd={(e) => { onBarScroll.drag.onMomentumScrollEnd(e); checkPhotos(); }}
+        onContentSizeChange={(w, h) => { onBarScroll.drag.onContentSizeChange(w, h); checkPhotos(); }}
         scrollEventThrottle={16}
         data={places}
         keyExtractor={(item) => item.placeId}

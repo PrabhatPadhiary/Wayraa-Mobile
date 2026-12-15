@@ -3,12 +3,13 @@ import { View, Text, StyleSheet, Linking, Platform } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
-import { distanceKm, ITINERARY_CATEGORY } from '../utils/itinerary';
+import { distanceKm, ITINERARY_CATEGORY, travelBetween, formatDuration } from '../utils/itinerary';
 
 /*
  * The Itinerary's map: full screen behind the plan's bottom sheet. The day's
- * stops as name pills joined by soft dotted arcs, and saved-but-unplanned
- * spots nearby as faded pins.
+ * stops as name pills joined by thin dark dotted arcs, and saved-but-unplanned
+ * spots nearby as faded pins. A tapped stop's legs (from the stop before, to
+ * the one after) stay dark and show how long they take; the rest fade.
  *
  * Stops: [{ id, n, title, latitude, longitude, color }] in visiting order.
  * Extras: [{ id, title, latitude, longitude, place }] (unplanned spots).
@@ -30,6 +31,11 @@ const MUTED_STYLE = [
 const mapLook = Platform.OS === 'ios'
   ? { mapType: 'mutedStandard' }
   : { customMapStyle: MUTED_STYLE };
+
+// The route: thin dark dots (round caps on near-zero dashes draw dots).
+const ROUTE = 'rgba(29,43,54,0.85)';
+const ROUTE_FADED = 'rgba(29,43,54,0.3)';
+const ROUTE_DOTS = Platform.OS === 'ios' ? [0.1, 6] : [2, 6];
 
 const coord = (p) => ({ latitude: p.latitude, longitude: p.longitude });
 
@@ -169,25 +175,48 @@ function Pins({ stops, extras, found, onPressStop, onPressExtra, onPressFound, s
     nums: g.stops.map((x) => x.n).join(','),
   }));
   const labelled = pickLabels(groups, selectedId, region, size);
+  // A tapped stop: how long its legs take, halfway along each.
+  const selectedIdx = stops.findIndex((x) => x.id === selectedId);
+  const legTimes = selectedIdx < 0 ? [] : [selectedIdx - 1, selectedIdx]
+    .filter((i) => i >= 0 && i + 1 < stops.length)
+    .map((i) => {
+      const a = stops[i], b = stops[i + 1];
+      const t = travelBetween(a, b);
+      const pts = arc(a, b);
+      if (!t || t.mode === 'here' || pts.length < 2) return null;
+      return {
+        key: `t-${a.id}-${b.id}`,
+        at: pts[Math.floor(pts.length / 2)],
+        walk: t.mode === 'walk',
+        text: formatDuration(t.minutes),
+      };
+    })
+    .filter(Boolean);
   return (
     <>
       {stops.slice(1).map((s, i) => {
         const pts = arc(stops[i], s);
         if (pts.length < 2) return null;
+        const near = selectedIdx >= 0 && (i === selectedIdx || i + 1 === selectedIdx);
         return (
-          <React.Fragment key={`leg-${stops[i].id}-${s.id}`}>
-            {/* White halo so the line stays readable over roads and labels */}
-            <Polyline coordinates={pts} strokeColor="rgba(255,255,255,0.85)" strokeWidth={4.5} lineCap="round" />
-            <Polyline
-              coordinates={pts}
-              strokeColor="rgba(233,96,54,0.7)"
-              strokeWidth={2.5}
-              lineCap="round"
-              lineDashPattern={[0.5, 7]}
-            />
-          </React.Fragment>
+          <Polyline
+            key={`leg-${stops[i].id}-${s.id}`}
+            coordinates={pts}
+            strokeColor={selectedIdx < 0 || near ? ROUTE : ROUTE_FADED}
+            strokeWidth={near ? 3.5 : 3}
+            lineCap="round"
+            lineDashPattern={ROUTE_DOTS}
+          />
         );
       })}
+      {legTimes.map((t) => (
+        <LiveMarker key={t.key} look={t.text} coordinate={t.at} tappable={false} zIndex={6}>
+          <View style={styles.legChip}>
+            <Ionicons name={t.walk ? 'walk' : 'car'} size={11} color={COLORS.white} />
+            <Text style={styles.legText}>{t.text}</Text>
+          </View>
+        </LiveMarker>
+      ))}
       {extras.map((x) => {
         const on = selectedId === x.id;
         return (
@@ -278,12 +307,13 @@ function Pins({ stops, extras, found, onPressStop, onPressExtra, onPressFound, s
  * @param {(result) => void} [onPressFound]
  * @param {(region, byUser) => void} [onRegionChange]  after each move (byUser: panned/zoomed by hand)
  * @param {({latitude, longitude}) => void} [onLongPress]
+ * @param {() => void} [onPressMap]  a tap on the map itself (not a pin)
  * @param {{latitude, longitude}|null} [spot]  a long-pressed point, shown as a dropped pin
  * @param {string|null} [selectedId]
  */
 export function DayMapBackground({
   stops, extras = [], found = [], spot = null, area, topInset, bottomInset, selectedId,
-  onPressStop, onPressExtra, onPressFound, onRegionChange, onLongPress,
+  onPressStop, onPressExtra, onPressFound, onRegionChange, onLongPress, onPressMap,
 }) {
   const mapRef = useRef(null);
   const [ready, setReady] = useState(false);
@@ -347,6 +377,8 @@ export function DayMapBackground({
         onRegionChange?.(r, !!details?.isGesture);
       }}
       onLongPress={onLongPress ? (e) => onLongPress(e.nativeEvent.coordinate) : undefined}
+      // iOS also reports a pin's tap here: those aren't taps on the map.
+      onPress={onPressMap ? (e) => { if (e.nativeEvent.action !== 'marker-press') onPressMap(); } : undefined}
       showsUserLocation
       showsPointsOfInterest={false}
       showsCompass={false}
@@ -436,6 +468,22 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: COLORS.accent,
     ...pinShadow,
+  },
+  legChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    height: 22,
+    paddingHorizontal: 8,
+    borderRadius: 11,
+    backgroundColor: '#1D2B36',
+    ...pinShadow,
+  },
+  legText: {
+    fontSize: 11,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.white,
+    includeFontPadding: false,
   },
   extraPin: {
     width: 20,

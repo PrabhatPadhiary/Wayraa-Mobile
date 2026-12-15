@@ -166,6 +166,7 @@ export default function ReportsScreen({ navigation }) {
       <StatusBar barStyle="dark-content" />
       <FlatList
         onScroll={onBarScroll}
+        {...onBarScroll.drag}
         scrollEventThrottle={16}
         data={items}
         keyExtractor={keyOf}

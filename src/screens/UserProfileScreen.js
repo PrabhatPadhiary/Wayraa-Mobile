@@ -323,6 +323,7 @@ export default function UserProfileScreen({ navigation, route }) {
       <StatusBar barStyle="light-content" />
       <ScrollView
         onScroll={onBarScroll}
+        {...onBarScroll.drag}
         scrollEventThrottle={16}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}

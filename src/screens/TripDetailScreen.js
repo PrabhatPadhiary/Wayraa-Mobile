@@ -208,7 +208,9 @@ export default function TripDetailScreen({ navigation, route }) {
     TRIP_TABS.some((t) => t.key === route.params?.initialTab) ? route.params.initialTab : 'overview'
   ));
   // The trip's tab bar hides while you scroll down and returns on scroll up; a new section starts with it showing.
-  const onBarScroll = useHideTabBarOnScroll(activeTab);
+  // The trip's bar holds its sections (Overview, Itinerary, Budget, Checklist):
+  // how you get around the trip, so it stays up while you scroll.
+  const onBarScroll = useHideTabBarOnScroll(activeTab, { enabled: false });
   // Tabs opened once stay built (hidden) so going back to them is instant.
   const [visitedTabs, setVisitedTabs] = useState(() => [activeTab]);
   // Itinerary drag and drop: a layer above the page (drag card, drop bar,
@@ -1293,7 +1295,7 @@ export default function TripDetailScreen({ navigation, route }) {
   });
   // Flip the status bar to dark text once the light header is mostly in.
   const onOverviewScroll = (e) => {
-    onBarScroll(e);   // the trip's tab bar hides on scroll down, returns on scroll up
+    onBarScroll(e);   // (the bar stays up; a scroll still closes its opened menu)
     overviewYRef.current = e.nativeEvent.contentOffset.y;
     const dark = e.nativeEvent.contentOffset.y > HEADER_SHOW_AT - 20;
     if (dark !== darkStatusBarRef.current) {
@@ -1558,6 +1560,7 @@ export default function TripDetailScreen({ navigation, route }) {
           canEdit={canEdit}
           onEditTripDates={() => openTripDates()}
           initialDay={itinStartDay}
+          active={activeTab === 'itinerary'}
           focusSlot={itinFocusSlot}
           renderOverlay={setTabOverlay}
           onListScroll={onBarScroll}

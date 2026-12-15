@@ -155,7 +155,7 @@ function ProgressRing({ ratio, color, byProgress = false, done, size = 26, strok
   if (done) {
     return (
       <Reanimated.View
-        entering={popIn && !reduced ? ZoomIn.springify().damping(11).stiffness(260) : undefined}
+        entering={popIn && !reduced ? ZoomIn.springify().damping(24).stiffness(240) : undefined}
         style={[styles.ringDone, box]}
       >
         <Ionicons name="checkmark" size={Math.round(size * 0.55)} color={COLORS.white} />

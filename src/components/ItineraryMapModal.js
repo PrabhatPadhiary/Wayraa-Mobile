@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, Linking, ScrollView, FlatList, useWindowDimensions, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, Linking, ScrollView, FlatList, useWindowDimensions, ActivityIndicator, TextInput, Keyboard } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import Animated, { Easing, useSharedValue, useAnimatedStyle, withTiming, runOnJS } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Image from './PlaceImage';
@@ -9,7 +10,8 @@ import { COLORS, SIZES } from '../constants';
 import { DayMapBackground, openDirections, shortName } from './DayMap';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import { areaFromAddress } from '../utils/address';
-import { getNearbyPlaces } from '../services';
+import { getNearbyPlaces, searchAnyPlace, getPlaceDetails, placeCoords, tripCategoryForPlace, isRegionResult } from '../services';
+import useKeyboardHeight from '../hooks/useKeyboardHeight';
 import { AppDialogHost } from './AppDialog';
 import {
   ITINERARY_CATEGORY,
@@ -55,28 +57,64 @@ const hasTime = (t) => timeToMinutes(t) != null;
  * @param {(result, slot) => Promise<boolean>} [onAddFound]  add a place found
  *        with "Search this area" to the day (editors only; also turns search on)
  * @param {(itemId) => void} onShowStop      "Open" on a stop's card
+ * @param {(place) => void} [onOpenPlace]    a spot's card was tapped: show its
+ *        place page ({ placeId, name, vicinity, photoUrl, rating }). The map
+ *        keeps its search and card for when it's opened again.
  * @param {() => void} onClose
  * @param {object[]} [days]          { day, index, planned } for the date strip
  * @param {number} [currentDay]      the day shown
  * @param {(day) => void} [onDay]    switch the day (the map follows)
  */
 export default function ItineraryMapModal({
-  visible, title, stops, extras, area, onPlan, onAddFound, onShowStop, onClose, days, currentDay, onDay,
+  visible, title, stops, extras, area, onPlan, onAddFound, onShowStop, onOpenPlace, onClose, days, currentDay, onDay,
 }) {
   const insets = useSafeAreaInsets();
   const [pin, setPin] = useState(null); // { type: 'stop' | 'extra' | 'found', data }
   const search = useAreaSearch({ stops, extras, enabled: !!onAddFound });
+  // Closed for a place page: keep the search and the open card for coming back.
+  const keep = useRef(false);
   useEffect(() => {
-    if (!visible) { setPin(null); search.close(); }
+    if (visible) keep.current = false;
+    else if (!keep.current) { setPin(null); search.close(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
   // A pin belongs to one day: close its card when the day changes.
-  useEffect(() => { setPin(null); }, [currentDay]);
+  const lastDay = useRef(currentDay);
+  useEffect(() => {
+    if (lastDay.current !== currentDay) setPin(null);
+    lastDay.current = currentDay;
+  }, [currentDay]);
+  // The found card last open: the cards come back scrolled to it.
+  const lastFound = useRef(null);
+  if (pin?.type === 'found') lastFound.current = pin.data.id;
+  const openPlace = onOpenPlace ? (d) => {
+    const place = d.place || {};
+    if (!place.placeId) return;
+    keep.current = true;
+    onOpenPlace({
+      placeId: place.placeId,
+      name: d.title,
+      vicinity: place.vicinity,
+      photoUrl: place.photoUrl,
+      rating: place.rating,
+    });
+  } : null;
 
   const top = insets.top + SIZES.spacing_sm;
   const showDays = !!onDay && (days?.length || 0) > 1;
-  const searchTop = top + 44 + SIZES.spacing_sm + (showDays ? STRIP_H : 0);
+  const mapTop = top + 44 + SIZES.spacing_sm + (showDays ? STRIP_H : 0);
+  // The search panel sits along the bottom; cards float just above it.
+  const panel = search.enabled;
+  const keyboard = useKeyboardHeight();
+  const [panelH, setPanelH] = useState(PANEL_H);
+  const [typing, setTyping] = useState(false); // the search field has focus
+  // Floats just above the bottom edge, or above the keyboard while typing.
+  const panelBottom = keyboard ? keyboard + SIZES.spacing_sm : insets.bottom + SIZES.spacing_sm;
+  const cardsBottom = panel ? panelBottom + panelH + SIZES.spacing_sm : insets.bottom + SIZES.spacing_sm;
   const card = pin && pin.type !== 'stop';
+  // A tap on the map closes a spot's card the same way its ✕ does (it
+  // shrinks into the small card); a new number asks the card to fold.
+  const [fold, setFold] = useState(0);
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
@@ -88,12 +126,20 @@ export default function ItineraryMapModal({
             area={area}
             found={search.results}
             spot={search.spot}
-            topInset={searchTop + (search.enabled ? 44 : 0)}
-            bottomInset={stops.length ? insets.bottom + SIZES.spacing_base + CARD_H : insets.bottom + 40}
+            topInset={mapTop}
+            // Room for a row of cards above the panel (kept the same when
+            // cards come and go, so the map doesn't jump).
+            bottomInset={(panel ? insets.bottom + SIZES.spacing_sm + PANEL_H + SIZES.spacing_sm : insets.bottom + SIZES.spacing_sm)
+              + (stops.length || panel ? CARD_H + 16 : 30)}
             selectedId={pin?.data.id || null}
             onPressStop={(st) => setPin({ type: 'stop', data: st })}
             onPressExtra={(x) => setPin({ type: 'extra', data: x })}
             onPressFound={(r) => setPin({ type: 'found', data: r })}
+            onPressMap={() => {
+              Keyboard.dismiss();
+              if (card) setFold((n) => n + 1);
+              else setPin(null);
+            }}
             onRegionChange={search.onRegion}
             onLongPress={search.enabled ? (c) => { setPin(null); search.openAt(c); } : undefined}
           />
@@ -134,23 +180,23 @@ export default function ItineraryMapModal({
           <DayStrip days={days} currentDay={currentDay} onDay={onDay} top={top + 44 + SIZES.spacing_sm} />
         )}
 
-        {search.enabled && <AreaSearchBar search={search} top={searchTop} onPick={() => setPin(null)} />}
-
-        {stops.length > 0 && !card && (
+        {/* Cards: a tapped stop (swipe through the day), a tapped spot, or
+            what a search found. Nothing until one of those. */}
+        {!typing && pin?.type === 'stop' && stops.length > 0 && (
           <StopCarousel
             stops={stops}
-            selectedId={pin?.type === 'stop' ? pin.data.id : null}
-            bottom={insets.bottom + SIZES.spacing_sm}
+            selectedId={pin.data.id}
+            bottom={cardsBottom}
             onSelect={(st) => setPin({ type: 'stop', data: st })}
             onOpen={(id) => { setPin(null); onShowStop(id); }}
           />
         )}
 
-        {card && (
+        {!typing && card && (
           <PinCard
             key={pin.data.id}
             pin={pin}
-            bottom={insets.bottom + SIZES.spacing_base}
+            bottom={cardsBottom}
             onPlan={pin.type === 'extra'
               ? (onPlan ? (place, slot) => { onPlan(place, slot); setPin(null); } : null)
               : (onAddFound ? async (r, slot) => {
@@ -158,8 +204,31 @@ export default function ItineraryMapModal({
                 if (ok) { search.remove(r.id); setPin(null); }
               } : null)}
             onClose={() => setPin(null)}
+            onOpen={openPlace}
+            fold={fold}
           />
         )}
+
+        {!typing && !pin && search.results.length > 0 && (
+          <FoundCarousel
+            results={search.results}
+            focusId={lastFound.current}
+            bottom={cardsBottom}
+            onSelect={(r) => setPin({ type: 'found', data: r })}
+          />
+        )}
+
+        {panel && (
+          <SearchPanel
+            search={search}
+            bottom={panelBottom}
+            onLayout={(h) => setPanelH(h)}
+            onTyping={setTyping}
+            onPick={() => setPin(null)}
+            onFound={(r) => setPin({ type: 'found', data: r })}
+          />
+        )}
+
         {/* Alerts (e.g. "Already saved") show over the map, not behind it */}
         {visible && <AppDialogHost />}
       </View>
@@ -170,13 +239,13 @@ export default function ItineraryMapModal({
 // ── Search this area ─────────────────────────────────────────────────────
 // Kinds of place to look for (Google types the backend's nearby search takes).
 const AREA_KINDS = [
-  { type: 'tourist_attraction', label: 'Sights', icon: 'camera', category: 'activity' },
-  { type: 'restaurant', label: 'Food', icon: 'restaurant', category: 'food' },
-  { type: 'cafe', label: 'Cafés', icon: 'cafe', category: 'food' },
-  { type: 'park', label: 'Parks', icon: 'leaf', category: 'activity' },
-  { type: 'museum', label: 'Museums', icon: 'business', category: 'activity' },
-  { type: 'bar', label: 'Bars', icon: 'wine', category: 'food' },
-  { type: 'shopping_mall', label: 'Shopping', icon: 'bag-handle', category: 'activity' },
+  { type: 'tourist_attraction', label: 'Sights', icon: 'camera', category: 'activity', color: '#8E7CF0' },
+  { type: 'restaurant', label: 'Food', icon: 'restaurant', category: 'food', color: '#F2B33D' },
+  { type: 'cafe', label: 'Cafés', icon: 'cafe', category: 'food', color: '#B98355' },
+  { type: 'park', label: 'Parks', icon: 'leaf', category: 'activity', color: '#3FA66B' },
+  { type: 'museum', label: 'Museums', icon: 'business', category: 'activity', color: '#5B8DEF' },
+  { type: 'bar', label: 'Bars', icon: 'wine', category: 'food', color: '#E0607E' },
+  { type: 'shopping_mall', label: 'Shopping', icon: 'bag-handle', category: 'activity', color: '#2BB3B1' },
 ];
 const SPOT_RADIUS = 1500; // a long-pressed spot: what's within ~1.5 km
 // Each search costs a Google call: the same one again (same kind, same
@@ -193,7 +262,6 @@ const viewRadius = (r) => Math.round(Math.min(50000, Math.max(500, (r.latitudeDe
  */
 function useAreaSearch({ stops, extras, enabled }) {
   const region = useRef(null);
-  const [open, setOpen] = useState(false);
   const [kind, setKind] = useState(null);
   const [spot, setSpot] = useState(null); // long-pressed point, else the view
   const [results, setResults] = useState([]);
@@ -243,7 +311,6 @@ function useAreaSearch({ stops, extras, enabled }) {
 
   return {
     enabled,
-    open,
     kind,
     spot,
     results,
@@ -252,107 +319,288 @@ function useAreaSearch({ stops, extras, enabled }) {
     empty,
     onRegion: (r, byUser) => {
       region.current = r;
-      if (byUser && (open || results.length)) setMoved(true);
+      if (byUser && (kind || results.length)) setMoved(true);
     },
-    start: () => { setSpot(null); setOpen(true); },
     openAt: (c) => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       setSpot(c);
-      setOpen(true);
       setResults([]);
       if (kind) run(kind, areaOf(c));
     },
     pick: (k) => run(k, areaOf(spot)),
+    // Where typed searches look: around the middle of the view.
+    near: () => (region.current
+      ? { lat: region.current.latitude, lng: region.current.longitude, radius: viewRadius(region.current) }
+      : null),
+    // A place picked from the typed search: shown on its own.
+    showPlace: (r) => {
+      runId.current += 1;
+      setKind(null); setSpot(null); setResults([r]);
+      setBusy(false); setMoved(false); setEmpty(false);
+    },
     // After a pan: search the new view (a long-pressed spot is let go).
     again: () => { setSpot(null); run(kind, areaOf(null)); },
     remove: (id) => setResults((prev) => prev.filter((r) => r.id !== id)),
     close: () => {
       runId.current += 1;
-      setOpen(false); setKind(null); setSpot(null); setResults([]);
+      setKind(null); setSpot(null); setResults([]);
       setBusy(false); setMoved(false); setEmpty(false);
     },
   };
 }
 
 /**
- * The search control under the dates: a "Search this area" pill; tapped, a
- * row of kinds (Sights, Food, ...). After a pan, "Search this area" offers
- * the same kind again where the map is now.
+ * Floating along the bottom, always there (like a maps app): a field to
+ * search any place by name (suggestions open above it, near the view), and
+ * a row of kinds (Sights, Food, ...) to search the area. A line on top says
+ * what's going on: "Looking for food…", "8 food nearby", or "Search here
+ * again" after the map was moved.
  */
-function AreaSearchBar({ search, top, onPick }) {
-  if (!search.open) {
-    return (
-      <View style={[styles.searchWrap, { top }]} pointerEvents="box-none">
-        <TouchableOpacity
-          style={styles.searchPill}
-          onPress={search.start}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityHint="Or long-press anywhere on the map"
-        >
-          <Ionicons name="search" size={15} color={COLORS.primary} />
-          <Text style={styles.searchPillText}>Search this area</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
+function SearchPanel({ search, bottom, onLayout, onTyping, onPick, onFound }) {
+  const [query, setQuery] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const timer = useRef(null);
+  const latest = useRef('');
+  const input = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const onChange = (text) => {
+    setQuery(text);
+    clearTimeout(timer.current);
+    const q = text.trim();
+    latest.current = q;
+    if (q.length < 2) { setSuggestions([]); setLoading(false); return; }
+    setLoading(true);
+    timer.current = setTimeout(async () => {
+      const found = await searchAnyPlace(q, { near: search.near() });
+      if (latest.current !== q) return; // a newer query is on its way
+      // Places only: a city or area isn't something to add to the day.
+      setSuggestions(found.filter((r) => !isRegionResult(r)).slice(0, 5));
+      setLoading(false);
+    }, 300);
+  };
+
+  const clearText = () => {
+    clearTimeout(timer.current);
+    latest.current = '';
+    setQuery(''); setSuggestions([]); setLoading(false);
+  };
+
+  // A suggestion: where it is (place details), then onto the map with its card.
+  const choose = async (r) => {
+    latest.current = '';
+    setSuggestions([]);
+    setQuery(r.name);
+    setLoading(true);
+    Keyboard.dismiss();
+    const details = await getPlaceDetails(r.placeId);
+    setLoading(false);
+    const at = placeCoords(details);
+    if (!at) return;
+    const category = tripCategoryForPlace(r.types || [], r.name);
+    const found = {
+      id: `g-${r.placeId}`,
+      title: details?.name || r.name,
+      icon: category === 'food' ? 'restaurant' : category === 'stay' ? 'bed' : 'location',
+      latitude: at.lat,
+      longitude: at.lng,
+      placeId: r.placeId,
+      category,
+      place: {
+        placeId: r.placeId,
+        rating: details?.rating,
+        vicinity: details?.vicinity || details?.formattedAddress || r.secondary,
+        photoUrl: details?.photoUrl,
+        category,
+      },
+    };
+    search.showPlace(found);
+    onFound(found);
+  };
+
+  const label = search.kind?.label.toLowerCase();
+  let line = null;
+  if (search.kind && search.busy) line = `Looking for ${label}…`;
+  else if (search.kind && search.empty) line = `No new ${label} here. Try zooming out.`;
+  else if (search.kind) line = `${search.results.length} ${label} nearby`;
+  else if (search.spot) line = 'Near this spot: pick what to look for';
+  const active = !!(search.kind || search.spot);
+  const again = search.kind && search.moved && !search.busy;
+
   return (
-    <View style={[styles.searchWrap, { top }]} pointerEvents="box-none">
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.kindRow}
-        keyboardShouldPersistTaps="handled"
-      >
-        <TouchableOpacity
-          style={[styles.kindChip, styles.kindClose]}
-          onPress={() => { onPick(); search.close(); }}
-          accessibilityRole="button"
-          accessibilityLabel="Close search"
-          hitSlop={6}
-        >
-          <Ionicons name="close" size={17} color={COLORS.primary} />
-        </TouchableOpacity>
-        {search.spot && (
-          <View style={[styles.kindChip, styles.kindHint]}>
-            <Ionicons name="location" size={14} color={COLORS.accentDeep} />
-            <Text style={styles.kindHintText}>Near this spot</Text>
-          </View>
-        )}
-        {AREA_KINDS.map((k) => {
-          const on = search.kind?.type === k.type;
-          return (
+    <View
+      style={[styles.panel, { bottom }]}
+      onLayout={(e) => onLayout(Math.round(e.nativeEvent.layout.height))}
+    >
+      {suggestions.length > 0 && (
+        <View style={styles.suggestions}>
+          {suggestions.map((r) => (
+            <TouchableOpacity key={r.placeId} style={styles.suggestion} onPress={() => choose(r)} activeOpacity={0.8}>
+              <Ionicons name="location-outline" size={17} color={COLORS.textMuted} />
+              <View style={styles.flex}>
+                <Text style={styles.suggestionName} numberOfLines={1}>{r.name}</Text>
+                {!!r.secondary && <Text style={styles.suggestionSub} numberOfLines={1}>{r.secondary}</Text>}
+              </View>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+
+      {(again || line) && !focused && (
+        <View style={styles.panelHead}>
+          {again ? (
             <TouchableOpacity
-              key={k.type}
-              style={[styles.kindChip, on && styles.kindChipOn]}
-              onPress={() => { onPick(); search.pick(k); }}
+              style={styles.againButton}
+              onPress={() => { onPick(); search.again(); }}
               activeOpacity={0.85}
               accessibilityRole="button"
-              accessibilityState={{ selected: on }}
             >
-              {on && search.busy
-                ? <ActivityIndicator size="small" color={COLORS.white} />
-                : <Ionicons name={k.icon} size={14} color={on ? COLORS.white : COLORS.primary} />}
-              <Text style={[styles.kindText, on && styles.kindTextOn]}>{k.label}</Text>
+              <Ionicons name="refresh" size={15} color={COLORS.white} />
+              <Text style={styles.againText}>Search here again</Text>
             </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
-      {search.kind && !search.busy && (search.moved || search.empty) && (
-        search.moved ? (
-          <TouchableOpacity style={[styles.searchPill, styles.againPill]} onPress={() => { onPick(); search.again(); }} activeOpacity={0.85}>
-            <Ionicons name="refresh" size={15} color={COLORS.primary} />
-            <Text style={styles.searchPillText}>Search this area</Text>
+          ) : (
+            <Text style={styles.panelTitle} numberOfLines={1}>{line}</Text>
+          )}
+          {active && (
+            <TouchableOpacity
+              style={styles.panelClose}
+              onPress={() => { onPick(); search.close(); }}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              hitSlop={8}
+            >
+              <Ionicons name="close" size={16} color={COLORS.primary} />
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      <View style={styles.field}>
+        <Ionicons name="search" size={19} color={COLORS.primary} />
+        <TextInput
+          ref={input}
+          style={styles.fieldInput}
+          value={query}
+          onChangeText={onChange}
+          placeholder="Search a place in this area"
+          placeholderTextColor={COLORS.textMuted}
+          returnKeyType="search"
+          autoCorrect={false}
+          onFocus={() => { setFocused(true); onTyping(true); onPick(); }}
+          onBlur={() => { setFocused(false); onTyping(false); }}
+        />
+        {loading ? (
+          <ActivityIndicator size="small" color={COLORS.textMuted} />
+        ) : query.length > 0 ? (
+          <TouchableOpacity onPress={clearText} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear">
+            <Ionicons name="close-circle" size={19} color={COLORS.textMuted} />
           </TouchableOpacity>
-        ) : (
-          <View style={[styles.searchPill, styles.againPill]}>
-            <Text style={styles.searchPillText}>No new {search.kind.label.toLowerCase()} here. Try zooming out.</Text>
-          </View>
-        )
+        ) : null}
+      </View>
+
+      {!focused && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.kindRow}
+          keyboardShouldPersistTaps="handled"
+        >
+          {AREA_KINDS.map((k) => {
+            const on = search.kind?.type === k.type;
+            return (
+              <TouchableOpacity
+                key={k.type}
+                style={[styles.kindChip, on && styles.kindChipOn]}
+                onPress={() => { onPick(); clearText(); search.pick(k); }}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+              >
+                <View style={[styles.kindIcon, { backgroundColor: k.color }]}>
+                  {on && search.busy
+                    ? <ActivityIndicator size="small" color={COLORS.white} />
+                    : <Ionicons name={k.icon} size={15} color={COLORS.white} />}
+                </View>
+                <Text style={styles.kindText}>{k.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       )}
     </View>
   );
 }
+
+/** What a search found, as swipeable cards; tapping one opens its card (add to the day). */
+/**
+ * A found spot's small card face: photo, "Found nearby", name, rating and
+ * area, and a round + on the right. The big card's top is this same face, so
+ * shrinking into the small card ends on exactly what the small card shows.
+ */
+function FoundFace({ d, label = 'Found nearby', right }) {
+  const place = d.place;
+  const cat = ITINERARY_CATEGORY[placeToItineraryCategory(place?.category)] || ITINERARY_CATEGORY.custom;
+  const photo = place ? (placePhotoUrl(place.placeId) || normalizePhotoUrl(place.photoUrl)) : null;
+  const sub = [ratingText(place?.rating) || null, areaFromAddress(place?.vicinity) || null].filter(Boolean).join(' · ');
+  return (
+    <>
+      {photo ? (
+        <Image source={{ uri: photo }} style={styles.stopPhoto} contentFit="cover" cachePolicy="memory-disk" />
+      ) : (
+        <View style={[styles.stopPhoto, styles.iconTile, { backgroundColor: cat.tint }]}>
+          <Ionicons name={d.icon || cat.icon} size={26} color={cat.color} />
+        </View>
+      )}
+      <View style={styles.flex}>
+        <Text style={styles.cardLabel} numberOfLines={1}>{label}</Text>
+        <Text style={styles.cardTitle} numberOfLines={2}>{d.title}</Text>
+        {!!sub && <Text style={styles.cardSub} numberOfLines={1}>{sub}</Text>}
+      </View>
+      {right}
+    </>
+  );
+}
+
+function FoundCarousel({ results, bottom, focusId, onSelect }) {
+  const { width } = useWindowDimensions();
+  const cardW = Math.min(width - 56, 380);
+  const step = cardW + CARD_GAP;
+  const side = (width - cardW) / 2;
+  const start = Math.max(0, results.findIndex((r) => r.id === focusId));
+  return (
+    <View style={[styles.carousel, { bottom }]}>
+    <FlatList
+      data={results}
+      initialScrollIndex={start}
+      getItemLayout={(_, i) => ({ length: step, offset: step * i, index: i })}
+      keyExtractor={(x) => String(x.id)}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      snapToInterval={cardW + CARD_GAP}
+      decelerationRate="fast"
+      disableIntervalMomentum
+      contentContainerStyle={{ paddingHorizontal: side, gap: CARD_GAP }}
+      renderItem={({ item: r }) => (
+        <TouchableOpacity
+          style={[styles.stopCard, { width: cardW }]}
+          onPress={() => onSelect(r)}
+          activeOpacity={0.9}
+          accessibilityRole="button"
+          accessibilityLabel={`${r.title}. Tap to add it to this day`}
+        >
+          <FoundFace d={r} right={<Ionicons name="add-circle" size={28} color={COLORS.accent} />} />
+        </TouchableOpacity>
+      )}
+    />
+    </View>
+  );
+}
+
+// A spot's card grows out of the small card (taller, a little wider) and
+// shrinks back into it on ✕: only its size moves, nothing fades.
+const MORPH = { duration: 260, easing: Easing.out(Easing.cubic) };
 
 const PILL_W = 48;
 const PILL_GAP = 2;
@@ -392,15 +640,16 @@ function DayStrip({ days, currentDay, onDay, top }) {
             return (
               <TouchableOpacity
                 key={d.day}
-                style={[styles.dayPill, today && styles.dayPillToday, active && styles.dayPillActive]}
+                style={[styles.dayPill, active && styles.dayPillActive]}
                 onPress={() => onDay(d.day)}
                 activeOpacity={0.85}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
-                accessibilityLabel={`Day ${d.index + 1}, ${dayLabel(d.day)}${d.planned ? ', has plans' : ''}`}
+                accessibilityLabel={`Day ${d.index + 1}, ${today ? 'today, ' : ''}${dayLabel(d.day)}${d.planned ? ', has plans' : ''}`}
               >
-                <Text style={[styles.dayPillWeek, active && styles.dayPillTextActive]}>
-                  {weekdayOf(d.day).toUpperCase()}
+                {/* Today: "TODAY" in orange (as on the plan's dates), not a ring. */}
+                <Text style={[styles.dayPillWeek, today && styles.dayPillWeekToday, active && styles.dayPillTextActive]}>
+                  {today ? 'TODAY' : weekdayOf(d.day).toUpperCase()}
                 </Text>
                 <Text style={[styles.dayPillDate, active && styles.dayPillTextActive]}>{dateOf(d.day)}</Text>
                 <View
@@ -419,6 +668,8 @@ function DayStrip({ days, currentDay, onDay, top }) {
 }
 
 const CARD_H = 112;
+// The search panel's usual height (field + row of kinds); measured once shown.
+const PANEL_H = 140;
 const CARD_GAP = 10;
 
 /** "25 min drive from Toit", "Same spot as stop 1", or nothing for stop 1. */
@@ -546,15 +797,53 @@ function StopCard({ st, width, on, from, onPress }) {
  * Card for a saved spot or a search result: photo, rating and area, and
  * "Add to this day" (a part of the day) for editors.
  */
-function PinCard({ pin, bottom, onPlan, onClose }) {
+function PinCard({ pin, bottom, onPlan, onClose, onOpen, fold }) {
+  // The small card's size and place: as wide as a card in the row, and 8
+  // higher (the row's padding). The big card starts there and grows to fit;
+  // on ✕ it shrinks back to exactly that, its + turning back from a ✕.
+  const { width } = useWindowDimensions();
+  const inset = Math.max(0, (width - Math.min(width - 56, 380)) / 2 - SIZES.spacing_base);
+  const h = useSharedValue(CARD_H);
+  const side = useSharedValue(inset);
+  const lift = useSharedValue(8);
+  const turn = useSharedValue(0); // 0: a +, 1: turned into a ✕
+  const closing = useRef(false);
+  const shell = useAnimatedStyle(() => ({
+    height: h.value,
+    marginHorizontal: side.value,
+    transform: [{ translateY: -lift.value }],
+  }));
+  // Open: an ✕ in the top right corner. Shrinking, it slides down to the
+  // middle of the right edge and turns back into the small card's +.
+  const plusStyle = useAnimatedStyle(() => ({
+    top: (CARD_H - 28) / 2 - turn.value * ((CARD_H - 28) / 2 - 10),
+    transform: [{ rotate: `${turn.value * 45}deg` }],
+  }));
+  const grow = (e) => {
+    if (closing.current) return;
+    h.value = withTiming(e.nativeEvent.layout.height, MORPH);
+    side.value = withTiming(0, MORPH);
+    lift.value = withTiming(0, MORPH);
+    turn.value = withTiming(1, MORPH);
+  };
+  const shrink = () => {
+    if (closing.current) return;
+    closing.current = true;
+    side.value = withTiming(inset, MORPH);
+    lift.value = withTiming(8, MORPH);
+    turn.value = withTiming(0, MORPH);
+    h.value = withTiming(CARD_H, MORPH, (done) => { if (done) runOnJS(onClose)(); });
+  };
+  // Asked to fold from outside (a tap on the map): same as the ✕.
+  const foldSeen = useRef(fold);
+  useEffect(() => {
+    if (fold === foldSeen.current) return;
+    foldSeen.current = fold;
+    shrink();
+  }, [fold]); // eslint-disable-line react-hooks/exhaustive-deps
   const isFound = pin.type === 'found';
   const d = pin.data;
   const place = d.place;
-  const cat = ITINERARY_CATEGORY[placeToItineraryCategory(place?.category)] || ITINERARY_CATEGORY.custom;
-  const photo = place ? (placePhotoUrl(place.placeId) || normalizePhotoUrl(place.photoUrl)) : null;
-  const label = isFound ? 'Found nearby' : 'Saved, not planned yet';
-  const area = areaFromAddress(place?.vicinity, place?.destName);
-  const sub = [ratingText(place?.rating) || null, cat.label, area || null].filter(Boolean).join(' · ');
   const [adding, setAdding] = useState(null); // the part of the day being added to
   const plan = async (slot) => {
     if (adding) return;
@@ -570,56 +859,71 @@ function PinCard({ pin, bottom, onPlan, onClose }) {
     Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${q}`
       + `${place?.placeId ? `&destination_place_id=${encodeURIComponent(place.placeId)}` : ''}`).catch(() => {});
   };
+  const canOpen = !!onOpen && !!place?.placeId;
   return (
-    <View style={[styles.card, { bottom }]}>
-      <View style={styles.cardTop}>
-        {photo ? (
-          <Image source={{ uri: photo }} style={styles.photo} contentFit="cover" cachePolicy="memory-disk" />
-        ) : (
-          <View style={[styles.photo, styles.iconTile, { backgroundColor: cat.tint }]}>
-            <Ionicons name={d.icon || cat.icon} size={24} color={cat.color} />
-          </View>
-        )}
-        <View style={styles.flex}>
-          <Text style={styles.cardLabel} numberOfLines={1}>{label}</Text>
-          <Text style={styles.cardTitle} numberOfLines={2}>{d.title}</Text>
-          {!!sub && <Text style={styles.cardSub} numberOfLines={1}>{sub}</Text>}
-        </View>
-        <TouchableOpacity onPress={onClose} hitSlop={10} accessibilityLabel="Close">
-          <Ionicons name="close" size={22} color={COLORS.textMuted} />
-        </TouchableOpacity>
-      </View>
+    <Animated.View style={[styles.card, { bottom }, shell]}>
+      <View style={styles.cardClip}>
+        <View onLayout={grow}>
+          <TouchableOpacity
+            style={styles.cardFace}
+            onPress={canOpen ? () => onOpen(d) : undefined}
+            disabled={!canOpen}
+            activeOpacity={0.8}
+            accessibilityRole={canOpen ? 'button' : undefined}
+            accessibilityLabel={canOpen ? `${d.title}. Open the place page` : undefined}
+          >
+            <FoundFace
+              d={d}
+              label={isFound ? 'Found nearby' : 'Saved, not planned yet'}
+              right={<View style={styles.plusSpace} />}
+            />
+          </TouchableOpacity>
+          <Animated.View style={[styles.plus, plusStyle]}>
+            <TouchableOpacity onPress={shrink} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
+              <Ionicons name="add-circle" size={28} color={COLORS.accent} />
+            </TouchableOpacity>
+          </Animated.View>
 
-      {onPlan && (
-        <>
-          <Text style={styles.planLabel}>Add to this day</Text>
-          <View style={styles.planChips}>
-            {DAY_SLOTS.map((sl) => (
-              <TouchableOpacity
-                key={sl.key}
-                style={[styles.planChip, adding && adding !== sl.key && styles.planChipIdle]}
-                onPress={() => plan(sl.key)}
-                disabled={!!adding}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel={`Plan in the ${sl.label.toLowerCase()}`}
-              >
-                {adding === sl.key
-                  ? <ActivityIndicator size="small" color={COLORS.primary} />
-                  : <Ionicons name={sl.icon} size={15} color={COLORS.primary} />}
-                <Text style={styles.planChipText}>{sl.label}</Text>
+          <View style={styles.cardBody}>
+            {onPlan && (
+              <>
+                <Text style={styles.planLabel}>Add to this day</Text>
+                <View style={styles.planChips}>
+                  {DAY_SLOTS.map((sl) => (
+                    <TouchableOpacity
+                      key={sl.key}
+                      style={[styles.planChip, adding && adding !== sl.key && styles.planChipIdle]}
+                      onPress={() => plan(sl.key)}
+                      disabled={!!adding}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Plan in the ${sl.label.toLowerCase()}`}
+                    >
+                      {adding === sl.key
+                        ? <ActivityIndicator size="small" color={COLORS.primary} />
+                        : <Ionicons name={sl.icon} size={15} color={COLORS.primary} />}
+                      <Text style={styles.planChipText}>{sl.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </>
+            )}
+            <View style={styles.actions}>
+              <TouchableOpacity style={styles.button} onPress={directionsTo} activeOpacity={0.85} accessibilityRole="button">
+                <Ionicons name="navigate-outline" size={17} color={COLORS.primary} />
+                <Text style={styles.buttonText}>Directions</Text>
               </TouchableOpacity>
-            ))}
+              {canOpen && (
+                <TouchableOpacity style={styles.button} onPress={() => onOpen(d)} activeOpacity={0.85} accessibilityRole="button">
+                  <Ionicons name="information-circle-outline" size={18} color={COLORS.primary} />
+                  <Text style={styles.buttonText}>See details</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
-        </>
-      )}
-      <View style={styles.actions}>
-        <TouchableOpacity style={styles.button} onPress={directionsTo} activeOpacity={0.85} accessibilityRole="button">
-          <Ionicons name="navigate-outline" size={17} color={COLORS.primary} />
-          <Text style={styles.buttonText}>Directions</Text>
-        </TouchableOpacity>
+        </View>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -706,8 +1010,10 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: 'transparent',
   },
-  dayPillToday: {
-    borderColor: COLORS.accent,
+  dayPillWeekToday: {
+    color: COLORS.accentDeep,
+    fontFamily: 'Poppins_700Bold',
+    letterSpacing: 0,
   },
   dayPillActive: {
     backgroundColor: COLORS.accent,
@@ -737,71 +1043,126 @@ const styles = StyleSheet.create({
   dayPillTextActive: {
     color: COLORS.white,
   },
-  searchWrap: {
+  panel: {
     position: 'absolute',
-    left: 0,
-    right: 0,
+    left: SIZES.spacing_base,
+    right: SIZES.spacing_base,
+    paddingVertical: SIZES.spacing_md,
+    gap: SIZES.spacing_sm,
+    borderRadius: 26,
+    backgroundColor: COLORS.white,
+    ...shadow,
+  },
+  field: {
+    flexDirection: 'row',
     alignItems: 'center',
     gap: SIZES.spacing_sm,
+    height: 50,
+    marginHorizontal: SIZES.spacing_md,
+    paddingHorizontal: SIZES.spacing_base,
+    borderRadius: 25,
+    backgroundColor: '#F2F5F7',
   },
-  searchPill: {
+  fieldInput: {
+    flex: 1,
+    height: '100%',
+    fontSize: SIZES.base,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+    paddingVertical: 0,
+  },
+  suggestions: {
+    marginHorizontal: SIZES.spacing_sm,
+  },
+  suggestion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    paddingHorizontal: SIZES.spacing_md,
+    paddingVertical: 10,
+  },
+  suggestionName: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  suggestionSub: {
+    marginTop: 1,
+    fontSize: SIZES.xs,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
+  panelHead: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: SIZES.spacing_sm,
+    paddingHorizontal: SIZES.spacing_base,
+  },
+  panelTitle: {
+    fontSize: SIZES.base,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  panelClose: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F2F5F7',
+  },
+  againButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     height: 36,
     paddingHorizontal: SIZES.spacing_base,
     borderRadius: 18,
-    backgroundColor: COLORS.white,
-    ...shadow,
+    backgroundColor: COLORS.primary,
   },
-  searchPillText: {
+  againText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.primary,
+    color: COLORS.white,
     includeFontPadding: false,
   },
-  againPill: {
-    height: 32,
-  },
   kindRow: {
-    gap: 6,
-    paddingHorizontal: SIZES.spacing_base,
-    paddingVertical: 6,
+    gap: SIZES.spacing_sm,
+    paddingHorizontal: SIZES.spacing_md,
   },
   kindChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    height: 36,
-    paddingHorizontal: 13,
-    borderRadius: 18,
+    gap: SIZES.spacing_sm,
+    height: 48,
+    paddingLeft: 6,
+    paddingRight: 16,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: '#E8ECEF',
     backgroundColor: COLORS.white,
-    ...shadow,
-  },
-  kindClose: {
-    width: 36,
-    paddingHorizontal: 0,
-    justifyContent: 'center',
   },
   kindChipOn: {
-    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+    backgroundColor: '#F2F5F7',
+  },
+  kindIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   kindText: {
-    fontSize: SIZES.sm,
+    fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.primary,
-    includeFontPadding: false,
-  },
-  kindTextOn: {
-    color: COLORS.white,
-  },
-  kindHint: {
-    backgroundColor: '#FFF4EF',
-  },
-  kindHintText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.textPrimary,
     includeFontPadding: false,
   },
   planChipIdle: {
@@ -852,25 +1213,42 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#F2F5F7',
   },
+  // Shadow on the outside, clipping inside (iOS drops a clipped view's shadow).
   card: {
     position: 'absolute',
     left: SIZES.spacing_base,
     right: SIZES.spacing_base,
-    padding: SIZES.spacing_base,
-    gap: SIZES.spacing_md,
-    borderRadius: 22,
+    borderRadius: 20,
     backgroundColor: COLORS.white,
     ...shadow,
   },
-  cardTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: SIZES.spacing_md,
+  cardClip: {
+    flex: 1,
+    borderRadius: 20,
+    overflow: 'hidden',
   },
-  photo: {
-    width: 68,
-    height: 68,
-    borderRadius: 14,
+  // The top of the big card: the small card's face, same size and spacing.
+  cardFace: {
+    height: CARD_H,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    padding: 10,
+  },
+  plusSpace: {
+    width: 28,
+  },
+  // The + / ✕: the same spot as the small card's + (right: its padding).
+  plus: {
+    position: 'absolute',
+    right: 10,
+    zIndex: 2,
+  },
+  cardBody: {
+    gap: SIZES.spacing_md,
+    paddingHorizontal: SIZES.spacing_base,
+    paddingTop: 4,
+    paddingBottom: SIZES.spacing_base,
   },
   iconTile: {
     justifyContent: 'center',

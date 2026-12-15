@@ -25,6 +25,7 @@ import { Ionicons } from '@expo/vector-icons';
 // expo-image: shares the disk/memory cache the startup preload fills.
 import { Image } from 'expo-image';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
+import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { COLORS, SIZES } from '../constants';
 import {
   PlaceTile,
@@ -74,7 +75,6 @@ const SEARCH_FIELD_H = 54;
 import { BlurView, BlurTargetView } from 'expo-blur';
 import { ANDROID_BLUR, ANDROID_BLUR_METHOD } from '../utils/glass';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
-import { useBottomBar } from '../context/BottomBarContext';
 import { useTip } from '../components/Tips';
 import UnfinishedTripCard from '../components/UnfinishedTripCard';
 import CommunityHighlights from '../components/CommunityHighlights';
@@ -117,8 +117,6 @@ const TILE_GAP = 12;
 const FAVS_LOAD_AHEAD = 150; // px before the favourites come on screen
 const NEARBY_LOAD_AHEAD = 150; // the same for Near you
 const HOME_NEARBY = 5;
-// Scroll this far in one direction before the tab bar hides / returns.
-const SCROLL_SLOP = 12;
 
 
 const CATEGORIES = [
@@ -363,20 +361,9 @@ export default function ExploreScreen({ route, navigation }) {
     }).start();
   }, [headerCollapsed, headerAnim]);
 
-  // Tab bar: slides away while you scroll down, back as soon as you scroll
-  // up (or near the top). Small jitters under SCROLL_SLOP are ignored.
-  const { setHidden: setTabBarHidden } = useBottomBar();
-  const tabBarHiddenRef = useRef(false);
-  const lastScrollY = useRef(0);
-  const scrollYNow = useRef(0);
-  const setTabBarHiddenOnce = useCallback((hide) => {
-    if (tabBarHiddenRef.current === hide) return;
-    tabBarHiddenRef.current = hide;
-    setTabBarHidden(hide);
-  }, [setTabBarHidden]);
-
-  // Always bring it back when leaving Home.
-  useFocusEffect(useCallback(() => () => setTabBarHiddenOnce(false), [setTabBarHiddenOnce]));
+  // Tab bar: slides away while you scroll down, back when you scroll up a
+  // little (same rules as every other page: useHideTabBarOnScroll).
+  const onBarScroll = useHideTabBarOnScroll();
 
   const [headerSolid, setHeaderSolid] = useState(false);
   // The question's full height (measured), for its fold-away animation.
@@ -423,7 +410,7 @@ export default function ExploreScreen({ route, navigation }) {
   };
 
   const handleContentScroll = (e) => {
-    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    const { contentOffset, layoutMeasurement } = e.nativeEvent;
     const y = contentOffset.y;
     scrollYNow.current = y;
     if (!nearbyReached && nearbyTop.current != null
@@ -442,17 +429,7 @@ export default function ExploreScreen({ route, navigation }) {
     if (y > collapseDistance + 40 && !headerCollapsed) setHeaderCollapsed(true);
     else if (y < collapseDistance + 20 && headerCollapsed) setHeaderCollapsed(false);
 
-    // Ignore the bounce past the bottom edge (it reads as scrolling up).
-    const maxY = contentSize.height - layoutMeasurement.height;
-    if (y > maxY) return;
-    const dy = y - lastScrollY.current;
-    if (y < 80) {
-      setTabBarHiddenOnce(false);
-      lastScrollY.current = y;
-    } else if (Math.abs(dy) > SCROLL_SLOP) {
-      setTabBarHiddenOnce(dy > 0);
-      lastScrollY.current = y;
-    }
+    onBarScroll(e);
   };
 
   // Detected nearby location label (reverse-geocoded), shown as a chip.
@@ -1348,6 +1325,7 @@ export default function ExploreScreen({ route, navigation }) {
         contentContainerStyle={{ paddingTop: headerHeight || insets.top + 80 }}
         showsVerticalScrollIndicator={false}
         onScroll={handleContentScroll}
+        {...onBarScroll.drag}
         scrollEventThrottle={16}
         refreshControl={(
           <RefreshControl
