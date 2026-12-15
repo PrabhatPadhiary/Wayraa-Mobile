@@ -66,5 +66,11 @@
     "ios": "expo run:ios",
     "web": "expo start --web"
   },
-  "private": true
+  "private": true,
+  "resolutions": {
+    "@babel/core": "7.29.19"
+  },
+  "overrides": {
+    "@babel/core": "7.29.19"
+  }
 }
