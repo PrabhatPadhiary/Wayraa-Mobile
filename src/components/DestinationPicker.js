@@ -715,9 +715,11 @@ const styles = StyleSheet.create({
     width: 16,
     backgroundColor: COLORS.primary,
   },
-  // A plain button (the slide is on the form, the last step).
+  // A plain button (the slide is on the form, the last step). A set width:
+  // sized to the name, it grew and shrank with every card swiped past.
   cta: {
     alignSelf: 'center',
+    width: 240,
     maxWidth: '80%',
     marginTop: SIZES.spacing_xl,
     marginBottom: SIZES.spacing_base,
