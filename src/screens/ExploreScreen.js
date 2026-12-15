@@ -364,6 +364,8 @@ export default function ExploreScreen({ route, navigation }) {
   // Tab bar: slides away while you scroll down, back when you scroll up a
   // little (same rules as every other page: useHideTabBarOnScroll).
   const onBarScroll = useHideTabBarOnScroll();
+  // Where Home is scrolled to (for loading sections as they come near).
+  const scrollYNow = useRef(0);
 
   const [headerSolid, setHeaderSolid] = useState(false);
   // The question's full height (measured), for its fold-away animation.

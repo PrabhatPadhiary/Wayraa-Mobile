@@ -42,6 +42,7 @@ const TYPE_ICON = {
   likes: { name: 'heart', bg: '#E05024' },
   comment: { name: 'chatbubble', bg: COLORS.primaryLight },
   reply: { name: 'return-down-forward', bg: COLORS.primaryLight },
+  trip_story: { name: 'book', bg: COLORS.accent },
   report: { name: 'flag', bg: COLORS.error },
 };
 
@@ -120,7 +121,8 @@ export default function NotificationsScreen({ navigation }) {
     // Stories and trips open on top of the notifications (this stack has
     // them), so back comes back here, and Home stays the Home tab.
     if (item.journalId) {
-      navigation.navigate('JournalDetail', { journalId: item.journalId, title: item.title, focusComments: true });
+      // A story from your trip opens at the top; likes and comments at the comments.
+      navigation.navigate('JournalDetail', { journalId: item.journalId, title: item.title, focusComments: item.type !== 'trip_story' });
       return;
     }
     if (!item.tripId) return;

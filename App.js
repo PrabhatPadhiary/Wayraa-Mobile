@@ -120,7 +120,8 @@ function openTripFromNotification(data) {
       screen: 'Community',
       params: {
         screen: 'JournalDetail',
-        params: { journalId: data.journalId, title: data.journalTitle, focusComments: true },
+        // A story from your trip opens at the top; likes and comments at the comments.
+        params: { journalId: data.journalId, title: data.journalTitle, focusComments: data.type !== 'trip_story' },
         initial: false,
       },
     });

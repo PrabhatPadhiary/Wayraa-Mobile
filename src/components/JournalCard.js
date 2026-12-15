@@ -468,19 +468,22 @@ const styles = StyleSheet.create({
   round: {
     borderRadius: 999,
   },
+  // Both fades run 2px past the card's edge (the card clips them): its
+  // height is rarely a whole pixel, and a fade ending exactly on the edge
+  // left a bright hairline of bare photo along the bottom.
   topShade: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 110,
+    top: -2,
+    left: -2,
+    right: -2,
+    height: 112,
   },
   bottomShade: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: '58%',
+    left: -2,
+    right: -2,
+    bottom: -2,
+    height: '60%',
   },
 
   top: {
