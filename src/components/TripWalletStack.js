@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable, useWindowDimensions } from 'react-na
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
+  useAnimatedReaction,
   withSpring,
   withTiming,
   withSequence,
@@ -12,6 +13,7 @@ import Animated, {
   useReducedMotion,
   Easing,
 } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
@@ -23,6 +25,9 @@ import { COLORS, SIZES } from '../constants';
 const PEEK = 30;
 // Cards drawn behind the front one (more are kept, just not shown).
 const MAX_BEHIND = 2;
+// Room kept round a card for its shadow when it's cut short (below).
+const SHADOW_ROOM = 56;
+const SHADE = '#0E161D';
 const SETTLE = { duration: 420, dampingRatio: 0.82 };
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const EASE_IN_OUT = Easing.bezier(0.65, 0, 0.35, 1);
@@ -37,9 +42,18 @@ const NUDGE_DELAY = 700;
  * like a pass pulled out of a wallet; thrown far or fast enough, it's tucked
  * behind the others (`onSendBack`) and slides back in from the side.
  */
-function StackCard({ depth, isFront, width, reduced, nudge, onBringFront, onSendBack, onHeight, children, label, radius }) {
+function StackCard({ depth, isFront, width, reduced, nudge, onBringFront, onSendBack, onHeight, children, label, radius, cardH, frontX, shape }) {
+  // The card's size, for its shade's shape.
+  const [size, setSize] = useState(null);
   const d = useSharedValue(depth);
   const x = useSharedValue(0);
+  // The front card's sideways slide, for the cards behind (see `clip`).
+  useAnimatedReaction(() => x.get(), (v) => {
+    if (isFront) frontX.set(v);
+  }, [isFront]);
+  useEffect(() => {
+    if (isFront) frontX.set(reduced ? 0 : withTiming(0, { duration: 220 }));
+  }, [isFront]); // eslint-disable-line react-hooks/exhaustive-deps
   // Nudged: slide partway out to the left, as if pulled, then spring back.
   useEffect(() => {
     if (!nudge || !isFront || reduced) return;
@@ -102,20 +116,59 @@ function StackCard({ depth, isFront, width, reduced, nudge, onBringFront, onSend
       ],
     };
   });
+  // A card behind is cut off just under the strip that peeks out above the
+  // front card, so it doesn't show through the front card's notches (or past
+  // its corners). Whole the moment it's at the front, or moved to the side,
+  // or the front card is (a part-way cut would show as a hard line).
+  // (Below the peek strip: the front card's rounded corners, and a margin.)
+  const below = (radius ?? 26) + 18;
+  const clip = useAnimatedStyle(() => {
+    const depthNow = d.get();
+    const open = isFront ? 1 : Math.min(1, Math.max(
+      1 - depthNow,
+      Math.abs(x.get()) / 4,
+      Math.abs(frontX.get()) / 4,
+    ));
+    const full = cardH ? cardH + SHADOW_ROOM * 2 : 100000;
+    const back = Math.min(Math.max(depthNow, 1), MAX_BEHIND);
+    const cut = SHADOW_ROOM + (back * PEEK + below) / (1 - back * 0.05);
+    return { maxHeight: cardH ? cut + (full - cut) * open : full };
+  });
   const shade = useAnimatedStyle(() => ({
     opacity: interpolate(d.get(), [0, 1, MAX_BEHIND], [0, 0.16, 0.28], Extrapolation.CLAMP),
   }));
 
   return (
     <Animated.View
-      style={[styles.card, { zIndex: 100 - depth }, style]}
-      onLayout={(e) => onHeight(e.nativeEvent.layout.height)}
+      // A set height, so cutting the card short (clip) doesn't move it.
+      style={[styles.card, cardH ? { height: cardH } : null, { zIndex: 100 - depth }, style]}
       pointerEvents={depth > MAX_BEHIND ? 'none' : 'box-none'}
     >
-      <GestureDetector gesture={pan}>
-        <View>{children}</View>
-      </GestureDetector>
-      <Animated.View style={[styles.shade, radius != null && { borderRadius: radius }, shade]} pointerEvents="none" />
+      <Animated.View style={[styles.clip, clip]} pointerEvents="box-none">
+        <GestureDetector gesture={pan}>
+          <View
+            onLayout={(e) => {
+              const { width: w, height: h } = e.nativeEvent.layout;
+              onHeight(h);
+              if (shape && (!size || size.w !== w || size.h !== h)) setSize({ w, h });
+            }}
+          >
+            {children}
+            {shape ? (
+              // In the card's own shape, so its notches stay see-through.
+              size && (
+                <Animated.View style={[styles.shapeShade, shade]} pointerEvents="none">
+                  <Svg width={size.w} height={size.h}>
+                    <Path d={shape(size.w, size.h)} fill={SHADE} />
+                  </Svg>
+                </Animated.View>
+              )
+            ) : (
+              <Animated.View style={[styles.shade, radius != null && { borderRadius: radius }, shade]} pointerEvents="none" />
+            )}
+          </View>
+        </GestureDetector>
+      </Animated.View>
       {/* Behind: the visible strip brings this card to the front. */}
       {!isFront && (
         <Pressable
@@ -140,10 +193,12 @@ function StackCard({ depth, isFront, width, reduced, nudge, onBringFront, onSend
  * @param {object} [style]        on the whole stack
  * @param {number} [cardHeight]   the cards' height when it's known (no measuring first)
  * @param {number} [cardRadius]   the cards' corner radius, for their shade
+ * @param {(w: number, h: number) => string} [cardShape]  the cards' outline as
+ *   an SVG path, for their shade when they aren't plain rounded boxes (notches)
  * @param {boolean} [intro]       the "trips on right now" line and the one-time nudge
  * @param {boolean} [hint]        that line (off where the page has its own heading)
  */
-export default function TripWalletStack({ items, renderItem, style, cardHeight = 0, cardRadius, intro = true, hint = true }) {
+export default function TripWalletStack({ items, renderItem, style, cardHeight = 0, cardRadius, cardShape, intro = true, hint = true }) {
   const { width: screenW } = useWindowDimensions();
   const reduced = useReducedMotion();
   const n = items.length;
@@ -152,6 +207,7 @@ export default function TripWalletStack({ items, renderItem, style, cardHeight =
   const [cardH, setCardH] = useState(cardHeight);
   // Bumped once to nudge the front card (see NUDGE_TIP).
   const [nudge, setNudge] = useState(0);
+  const frontX = useSharedValue(0);
 
   // First time this person sees a stack: nudge the front card so it's clear
   // the cards swipe. Waits until the screen is in view and the cards are laid
@@ -219,6 +275,9 @@ export default function TripWalletStack({ items, renderItem, style, cardHeight =
               nudge={nudge}
               label={item.label}
               radius={cardRadius}
+              cardH={cardH}
+              frontX={frontX}
+              shape={cardShape}
               onBringFront={() => bringFront(key)}
               onSendBack={sendFrontBack}
               onHeight={(h) => { if (isFront && h && Math.abs(h - cardH) > 1) setCardH(h); }}
@@ -274,6 +333,12 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
   },
+  // Reaches past the card on every side, so its shadow isn't cut off.
+  clip: {
+    margin: -SHADOW_ROOM,
+    padding: SHADOW_ROOM,
+    overflow: 'hidden',
+  },
   shade: {
     position: 'absolute',
     top: 0,
@@ -281,7 +346,12 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     borderRadius: 26,
-    backgroundColor: '#0E161D',
+    backgroundColor: SHADE,
+  },
+  shapeShade: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
   },
   peekHit: {
     position: 'absolute',

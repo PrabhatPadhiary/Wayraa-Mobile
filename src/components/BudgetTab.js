@@ -870,7 +870,12 @@ export default function BudgetTab({
         ) : (
           <>
             <View style={styles.spentRow}>
-              <Text style={styles.spentValue}>{formatMoney(spentShown, currency)}</Text>
+              {/* Holds the final figure's width while it counts up, so the
+                  label beside it doesn't jump to the next line and back. */}
+              <View>
+                <Text style={[styles.spentValue, styles.spentSizer]} accessible={false} importantForAccessibility="no" accessibilityElementsHidden>{formatMoney(spent, currency)}</Text>
+                <Text style={[styles.spentValue, styles.spentCounting]}>{formatMoney(spentShown, currency)}</Text>
+              </View>
               <Text style={styles.spentLabel}>
                 {budget > 0 ? ` spent of ${formatMoney(budget, currency)}` : ' spent'}
               </Text>
@@ -1326,6 +1331,18 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_700Bold',
     color: COLORS.textPrimary,
     includeFontPadding: false,
+  },
+  spentSizer: {
+    opacity: 0,
+  },
+  // Room to spare on the right: an in-between figure can be a hair wider than
+  // the final one (digits aren't all the same width), and squeezed into the
+  // exact width Android would wrap it or cut it short with "…".
+  spentCounting: {
+    position: 'absolute',
+    left: 0,
+    right: -120,
+    bottom: 0,
   },
   spentLabel: {
     fontSize: SIZES.md,

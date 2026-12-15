@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import MaskedView from '@react-native-masked-view/masked-view';
 import Svg, { Path } from 'react-native-svg';
 import { ticketPath } from '../utils/ticketShape';
+import TicketShadow from './TicketShadow';
 import { COLORS, SIZES } from '../constants';
 import { dayCount, daysUntil } from '../utils/tripDates';
 import { formatMoney } from '../utils/money';
@@ -27,6 +28,12 @@ export const FEATURED_TIP_SHAPE = {
     { side: 'right', at: PHOTO_HEIGHT + NOTCH / 2, r: NOTCH / 2 },
   ],
 };
+// Android's shadow, drawn in the card's shape (TicketShadow).
+const ANDROID_SHADOW = [
+  { y: 2, blur: 3, alpha: 0.13 },
+  { y: 6, blur: 12, alpha: 0.08 },
+  { y: 18, blur: 32, alpha: 0.16 },
+];
 const MAX_PLAN_ROWS = 2;
 const MAX_DAY_SEGMENTS = 14;
 const AVATAR = 24;
@@ -161,6 +168,7 @@ export default function FeaturedTripPass({ trip, imageUri, onOpen, style, onLong
 
   return (
     <Animated.View ref={cardRef} collapsable={false} style={[styles.shadow, style, hold.style]}>
+      <TicketShadow d={size ? ticketPath(size.w, size.h, FEATURED_TIP_SHAPE) : null} w={size?.w} h={size?.h} layers={ANDROID_SHADOW} />
       {/* iOS casts one shadow per view: this one's the tight contact shadow
           under the edge (the outer view's is the soft, far one). */}
       <View style={styles.contactShadow}>
@@ -377,9 +385,9 @@ const styles = StyleSheet.create({
   // Layered for depth: a soft shadow far below (lifted off the page) and a
   // tight, darker one right under the edge (where it meets it). The big card
   // sits a little higher than the tickets in the list.
-  // iOS: the shadows follow what's drawn, notches included. Android's
-  // elevation would show grey through the notches, so it gets outer box
-  // shadows (drawn only outside the card), all three layers in one.
+  // iOS: the shadows follow what's drawn, notches included. Android can't
+  // (elevation shows grey through the notches; a box shadow leaves them
+  // light), so it draws its own in the card's shape: TicketShadow.
   shadow: {
     borderRadius: RADIUS,
     ...Platform.select({
@@ -389,9 +397,7 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.17,
         shadowRadius: 24,
       },
-      default: {
-        boxShadow: '0px 2px 3px rgba(28, 40, 51, 0.13), 0px 6px 12px rgba(28, 40, 51, 0.08), 0px 18px 32px rgba(28, 40, 51, 0.16)',
-      },
+      default: {},
     }),
     marginBottom: SIZES.spacing_base,
   },

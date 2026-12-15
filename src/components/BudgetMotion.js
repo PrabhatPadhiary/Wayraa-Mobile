@@ -58,7 +58,9 @@ export function useCountUp(value, { fromZero = false, duration = 650, delay = 0,
       if (started == null) started = now;
       const p = Math.min(1, (now - started) / duration);
       const eased = 1 - (1 - p) ** (slowEnd ? 5 : 3);
-      const v = p >= 1 ? target : from + (target - from) * eased;
+      const mid = from + (target - from) * eased;
+      // Whole numbers count in whole steps (no paise flickering past).
+      const v = p >= 1 ? target : Number.isInteger(target) ? Math.round(mid) : mid;
       current.current = v;
       setShown(v);
       if (p < 1) frame = requestAnimationFrame(tick);
@@ -93,23 +95,43 @@ export function BudgetBar({ ratio, fromZero = false, style }) {
     }));
   }, [ratio]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The track's width: the parts are full-width strips slid into place
+  // (transforms only). Animating their widths redid the screen's layout every
+  // frame, which on Android made the whole screen flicker as the bar went
+  // past the budget.
+  const tw = useSharedValue(0);
   // Up to the budget: a share of the bar. Past it: the budget's share of all
   // that's been spent, so the overspend gets the rest.
   const budgetPart = useAnimatedStyle(() => {
     const v = Math.max(0, r.value);
+    const f = v <= 1 ? v : 1 / v;
     return {
-      width: `${(v <= 1 ? v : 1 / v) * 100}%`,
+      opacity: tw.value > 0 ? 1 : 0, // hidden until the track's measured
+      transform: [{ translateX: -(1 - f) * tw.value }],
       backgroundColor: interpolateColor(v, [0.7, 0.8, 0.92, 1], [GREEN, ORANGE, ORANGE, COLORS.error]),
     };
   });
-  const gap = useAnimatedStyle(() => ({ width: r.value > 1 ? GAP : 0 }));
-  const extraPart = useAnimatedStyle(() => ({ flexGrow: r.value > 1 ? 1 : 0 }));
+  // The budget line, then what went past it, just after the budget's part.
+  const gap = useAnimatedStyle(() => {
+    const v = r.value;
+    return {
+      opacity: v > 1 && tw.value > 0 ? 1 : 0,
+      transform: [{ translateX: v > 1 ? tw.value / v : tw.value }],
+    };
+  });
+  const extraPart = useAnimatedStyle(() => {
+    const v = r.value;
+    return {
+      opacity: v > 1 && tw.value > 0 ? 1 : 0,
+      transform: [{ translateX: v > 1 ? tw.value / v + GAP : tw.value }],
+    };
+  });
 
   return (
-    <View style={[styles.track, style]}>
-      <Animated.View style={[styles.part, budgetPart]} />
+    <View style={[styles.track, style]} onLayout={(e) => { tw.value = e.nativeEvent.layout.width; }}>
+      <Animated.View style={[styles.strip, budgetPart]} />
       <Animated.View style={[styles.gap, gap]} />
-      <Animated.View style={[styles.part, styles.extra, extraPart]} />
+      <Animated.View style={[styles.strip, styles.extra, extraPart]} />
     </View>
   );
 }
@@ -132,9 +154,14 @@ export function CategoryBar({ share, color, fromZero = false, delay = 0 }) {
       easing: opening ? EASE_OUT_SLOW : EASE_OUT,
     }));
   }, [share]); // eslint-disable-line react-hooks/exhaustive-deps
-  const bar = useAnimatedStyle(() => ({ width: `${Math.max(0, w.value) * 100}%` }));
+  // Slid in rather than widened (see BudgetBar).
+  const tw = useSharedValue(0);
+  const bar = useAnimatedStyle(() => ({
+    opacity: tw.value > 0 ? 1 : 0,
+    transform: [{ translateX: -(1 - Math.min(1, Math.max(0, w.value))) * tw.value }],
+  }));
   return (
-    <View style={styles.breakTrack}>
+    <View style={styles.breakTrack} onLayout={(e) => { tw.value = e.nativeEvent.layout.width; }}>
       <Animated.View style={[styles.breakBar, { backgroundColor: color }, bar]} />
     </View>
   );
@@ -142,22 +169,28 @@ export function CategoryBar({ share, color, fromZero = false, delay = 0 }) {
 
 const styles = StyleSheet.create({
   track: {
-    flexDirection: 'row',
     height: 10,
     borderRadius: 5,
     overflow: 'hidden',
     backgroundColor: COLORS.borderLight,
   },
-  part: {
-    height: '100%',
+  strip: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: '100%',
     borderRadius: 5,
   },
   gap: {
-    height: '100%',
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: GAP,
     backgroundColor: COLORS.white,
   },
   extra: {
-    width: 0,
     backgroundColor: OVER_RED,
   },
   breakTrack: {
@@ -168,7 +201,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   breakBar: {
-    height: '100%',
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: '100%',
     borderRadius: 3,
   },
 });

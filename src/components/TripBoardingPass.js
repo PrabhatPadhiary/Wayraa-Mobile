@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated, Platform, Dimensions } from 'react-native';
 import Svg, { Path, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg';
 import { ticketPath } from '../utils/ticketShape';
+import TicketShadow from './TicketShadow';
 import useHoldPress, { HOLD_MS } from '../hooks/useHoldPress';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -53,6 +54,12 @@ export const PASS_TIP_SHAPE = {
     { side: 'bottom', at: TEAR_FROM_RIGHT, fromEnd: true, r: NOTCH / 2 },
   ],
 };
+// Android's shadow, drawn in the pass's shape (TicketShadow).
+const ANDROID_SHADOW = [
+  { y: 2, blur: 3, alpha: 0.16 },
+  { y: 6, blur: 10, alpha: 0.1 },
+  { y: 16, blur: 26, alpha: 0.18 },
+];
 const AVATAR = 22;
 const PLANE = 16;
 
@@ -305,6 +312,9 @@ export default function TripBoardingPass({
 
   return (
     <Animated.View style={[styles.shadow, flatBottom && styles.flatBottom, onLongPress && hold.style]}>
+      {!flatBottom && (
+        <TicketShadow d={passW ? ticketPath(passW, H, { radius: RADIUS, notches }) : null} w={passW} h={H} layers={ANDROID_SHADOW} />
+      )}
       {/* iOS casts one shadow per view: this one's the tight contact shadow
           under the edge (the outer view's is the soft, far one). */}
       <View style={[styles.contactShadow, flatBottom && styles.flatBottom]}>
@@ -480,9 +490,9 @@ export default function TripBoardingPass({
 const styles = StyleSheet.create({
   // Layered for depth: a soft shadow far below (lifted off the page) and a
   // tight, darker one right under the edge (where it meets it).
-  // iOS: the shadows follow what's drawn, notches included. Android's
-  // elevation would show grey through the notches, so it gets outer box
-  // shadows (drawn only outside the card), all three layers in one.
+  // iOS: the shadows follow what's drawn, notches included. Android can't
+  // (elevation shows grey through the notches; a box shadow leaves them
+  // light), so it draws its own in the pass's shape: TicketShadow.
   shadow: {
     borderRadius: RADIUS,
     ...Platform.select({
@@ -492,9 +502,7 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.2,
         shadowRadius: 18,
       },
-      default: {
-        boxShadow: '0px 2px 3px rgba(28, 40, 51, 0.16), 0px 6px 10px rgba(28, 40, 51, 0.1), 0px 16px 26px rgba(28, 40, 51, 0.18)',
-      },
+      default: {},
     }),
   },
   contactShadow: {

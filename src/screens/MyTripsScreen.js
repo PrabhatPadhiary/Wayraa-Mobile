@@ -23,6 +23,7 @@ import TripBoardingPass, { PASS_TIP_SHAPE, placeName, placeCode, tripPhase } fro
 import TripSortSheet, { SORT_OPTIONS } from '../components/TripSortSheet';
 import FeaturedTripPass, { FEATURED_TIP_SHAPE } from '../components/FeaturedTripPass';
 import TripWalletStack from '../components/TripWalletStack';
+import { ticketPath } from '../utils/ticketShape';
 import { LazyPhotoArea } from '../components/LazyPhotos';
 import { useTip } from '../components/Tips';
 import { showPassFlip } from '../components/PassFlipOverlay';
@@ -42,6 +43,9 @@ import { useOnReconnect, useRetryHint } from '../hooks/useNetwork';
 import useRollingHints from '../hooks/useRollingHints';
 import * as Haptics from 'expo-haptics';
 import { registerTripPasses } from '../components/TicketHomeOverlay';
+
+// The featured cards' outline, for the wallet stack's shade.
+const featuredShape = (w, h) => ticketPath(w, h, FEATURED_TIP_SHAPE);
 
 const SEARCH_LABEL = 'Search trips, places or people';
 
@@ -877,6 +881,7 @@ export default function MyTripsScreen({ navigation }) {
               if (item.type === 'wallet') {
                 return (
                   <TripWalletStack
+                    cardShape={featuredShape}
                     hint={false}
                     style={styles.walletStack}
                     items={item.entries.map((e) => ({ key: String(e.trip.id), label: e.trip.name, entry: e }))}
