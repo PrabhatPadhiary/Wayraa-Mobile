@@ -34,6 +34,7 @@ import { sortTripsForList, dayCount } from '../utils/tripDates';
 import useAuth from '../hooks/useAuth';
 import { showAlert } from '../components/AppDialog';
 import UnfinishedTripCard from '../components/UnfinishedTripCard';
+import MemoryShelf from '../components/MemoryShelf';
 import RefreshSpinner from '../components/RefreshSpinner';
 import TravelScene from '../components/TravelScene';
 import SignInSheet from '../components/SignInSheet';
@@ -274,6 +275,32 @@ function MemoryStats({ items }) {
 }
 
 /**
+ * The heading over the shelf of books: set apart from the other sections
+ * like the title page of a book, centred, in the covers' serif, with your
+ * totals in italic under it.
+ */
+function MemoriesHeader({ items, first }) {
+  const stats = memoryStats(items);
+  const line = stats.filter((st) => st.value > 0).map((st) => `${st.value} ${st.label}`).join('  ·  ');
+  return (
+    <View
+      style={[styles.memories, !first && styles.memoriesSpaced]}
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={`Memories, ${stats.map((st) => `${st.value} ${st.label}`).join(', ')}`}
+    >
+      <View style={styles.memoriesKickerRow}>
+        <View style={styles.memoriesRule} />
+        <Text style={styles.memoriesKicker}>WHERE YOU'VE BEEN</Text>
+        <View style={styles.memoriesRule} />
+      </View>
+      <Text style={styles.memoriesTitle}>Memories</Text>
+      {!!line && <Text style={styles.memoriesLine}>{line}</Text>}
+    </View>
+  );
+}
+
+/**
  * MyTripsScreen: the signed-in user's trips as boarding passes, grouped by
  * year or place, with search, a Mine / Joined switch, sort options, and
  * clear Join and New trip buttons in the header.
@@ -473,9 +500,15 @@ export default function MyTripsScreen({ navigation }) {
       ? [{ type: 'wallet', id: 'wallet', entries: featured }]
       : featured.map((e) => ({ type: 'featured', id: `f-${e.trip.id}`, entry: e }))),
     ...sections.flatMap((sec, i) => [
-    { type: 'section', id: `s-${sec.key}`, section: sec, first: i === 0 && !featuredSection },
-    ...(sec.key === 'past' ? [{ type: 'stats', id: 'memory-stats', items: sec.items }] : []),
-    ...sec.groups.flatMap((g) => [
+    // Memories (as a shelf): a heading of its own, like a book's title page.
+    sec.key === 'past' && !q
+      ? { type: 'memories', id: `s-${sec.key}`, items: sec.items, first: i === 0 && !featuredSection }
+      : { type: 'section', id: `s-${sec.key}`, section: sec, first: i === 0 && !featuredSection },
+    // Memories: a shelf of books, one per finished trip (while searching, the
+    // matching trips as tickets instead, so results are easy to scan).
+    ...(sec.key === 'past' && !q ? [{ type: 'book', id: 'memory-book', entries: sec.items }] : []),
+    ...(sec.key === 'past' && q ? [{ type: 'stats', id: 'memory-stats', items: sec.items }] : []),
+    ...(sec.key === 'past' && !q ? [] : sec.groups).flatMap((g) => [
       ...(sec.showGroups ? [{ type: 'header', id: `h-${sec.key}-${g.key}`, group: g }] : []),
       ...g.items.map((e) => ({ type: 'trip', id: String(e.trip.id), entry: e })),
     ]),
@@ -862,6 +895,18 @@ export default function MyTripsScreen({ navigation }) {
               }
               if (item.type === 'section') return <SectionHeader section={item.section} first={item.first} />;
               if (item.type === 'stats') return <MemoryStats items={item.items} />;
+              if (item.type === 'memories') return <MemoriesHeader items={item.items} first={item.first} />;
+              if (item.type === 'book') {
+                return (
+                  <MemoryShelf
+                    entries={item.entries}
+                    coverFor={coverFor}
+                    onOpenTrip={(trip) => openTrip(trip)}
+                    onPlanAgain={(trip) => setDuplicating(trip)}
+                    onMenu={(entry) => entry && showPassMenu(entry.trip, entry.isOwner)}
+                  />
+                );
+              }
               if (item.type === 'header') return <DepartureHeader group={item.group} />;
               const removingH = removing[item.entry.trip.id];
               if (removingH != null) {
@@ -1320,6 +1365,46 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     includeFontPadding: false,
     textAlignVertical: 'center',
+  },
+
+  // The Memories heading (a title page, not a list section).
+  memories: {
+    alignItems: 'center',
+    paddingTop: SIZES.spacing_sm,
+    paddingHorizontal: 12,
+  },
+  memoriesSpaced: {
+    marginTop: SIZES.spacing_xl,
+  },
+  memoriesKickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  memoriesRule: {
+    width: 28,
+    height: StyleSheet.hairlineWidth * 2,
+    backgroundColor: '#8A6F4E',
+    opacity: 0.5,
+  },
+  memoriesKicker: {
+    fontFamily: 'DMMono_500Medium',
+    fontSize: 10.5,
+    letterSpacing: 2,
+    color: '#8A6F4E',
+  },
+  memoriesTitle: {
+    fontFamily: 'PlayfairDisplay_400Regular',
+    fontSize: 40,
+    lineHeight: 50,
+    color: COLORS.textPrimary,
+    marginTop: 2,
+  },
+  memoriesLine: {
+    fontFamily: 'PlayfairDisplay_400Regular_Italic',
+    fontSize: 15,
+    lineHeight: 20,
+    color: COLORS.textSecondary,
   },
 
   // Totals under Memories.
