@@ -6,7 +6,16 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://wanderlust-backend-8qn5.onrender.com/api",
+        "EXPO_PUBLIC_APP_ENV": "development",
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "armeabi-v7a,arm64-v8a"
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "environment": "preview"
     },
     "preview": {
       "distribution": "internal",
@@ -22,7 +31,8 @@
     "production": {
       "env": {
         "EXPO_PUBLIC_API_URL": "https://wanderlust-backend-8qn5.onrender.com/api",
-        "EXPO_PUBLIC_APP_ENV": "production"
+        "EXPO_PUBLIC_APP_ENV": "production",
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "armeabi-v7a,arm64-v8a"
       },
       "environment": "production"
     }

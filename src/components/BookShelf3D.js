@@ -5,7 +5,26 @@ import * as THREE from 'three';
 import { GestureDetector, usePanGesture, useTapGesture, useLongPressGesture, useCompetingGestures } from 'react-native-gesture-handler';
 import { createRenderer, disposeScene } from '../three/glRenderer';
 import { makeBook, dressBook, addLights, BOOK } from '../three/bookModel';
-import { bookArt } from '../three/bookTextures';
+import { bookArt, CoverPrinter } from '../three/bookTextures';
+
+/**
+ * expo-gl's GLView, but a GL that isn't there (expo-gl's "GL is currently
+ * not available") goes to `onFail` instead of a red screen: GLView throws
+ * it before onContextCreate, where our own try/catch can't see it.
+ */
+class SafeGLView extends GLView {
+  constructor(props) {
+    super(props);
+    const create = this._onSurfaceCreate;
+    this._onSurfaceCreate = (e) => {
+      try {
+        create(e);
+      } catch (err) {
+        this.props.onFail?.(err);
+      }
+    };
+  }
+}
 
 // The camera: straight in front of the books.
 const FOV = 30;
@@ -276,9 +295,11 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
         if (name === 'activate') open(Math.round(s.target));
       }}
     >
+      {/* Draws the books' covers for their pictures, hidden under the GL view. */}
+      <CoverPrinter />
       <GestureDetector gesture={gesture}>
         <View style={styles.fill} collapsable={false}>
-          <GLView style={[styles.fill, { backgroundColor: BG_CSS }]} onContextCreate={onContextCreate} msaaSamples={4} />
+          <SafeGLView style={[styles.fill, { backgroundColor: BG_CSS }]} onContextCreate={onContextCreate} onFail={onFail} msaaSamples={4} />
         </View>
       </GestureDetector>
     </View>

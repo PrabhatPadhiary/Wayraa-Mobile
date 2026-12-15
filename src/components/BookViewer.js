@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Image, StyleSheet, Modal, TouchableOpacity, useWindowDimensions, StatusBar } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, useWindowDimensions, StatusBar } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -20,6 +20,7 @@ import { COLORS } from '../constants';
 import MemoryPage, { PAGE_W, PAGE_H, BookFront, bookColor, shortRange } from './MemoryPage';
 import { buildTripBook, bookPageCount } from '../utils/memoryBook';
 import { has3D } from '../three/support';
+import ShelfCover from './ShelfCover';
 
 // The app's page background, so the story sits on the same page as the shelf.
 const BACKDROP = COLORS.backgroundWarm;
@@ -32,74 +33,27 @@ const GROW = Easing.bezier(0.2, 0.9, 0.1, 1);
 const SLIDE = Easing.bezier(0.25, 0.8, 0.2, 1);
 const SHRINK = Easing.bezier(0.4, 0, 0.2, 1);
 
-// The 3D shelf's cover art (Skia), only in builds that have it.
-let coverKit;
-function kit() {
-  if (coverKit === undefined) {
-    coverKit = has3D()
-      ? { ...require('@shopify/react-native-skia'), bookArt: require('../three/bookTextures').bookArt }
-      : null;
-  }
-  return coverKit;
-}
-
-// Each book's cover as a picture (a JPEG in memory), by book.
-const coverPictures = new Map();
-const coverKey = (book) => `${book.trip.id}:${book.tint}:${book.photoUri || ''}:${book.trip.name}`;
-
 /**
- * The cover: the very picture on the shelf's 3D book (so the book seems to
- * come off the shelf), shown as a plain image; the drawn cover until it's
- * ready, and in builds without 3D. `onReady` once it's showing.
- *
- * (Not a Skia canvas: inside the story's modal it sometimes never drew,
- * and the first page came up blank.)
+ * The cover: the very picture on the shelf's book (so the book seems to
+ * come off the shelf). The 3D shelf's books wear a ShelfCover; the flat
+ * shelf (builds without 3D) its own drawn cover. `onReady` once it's showing.
  */
 function CoverArt({ book, width, height, onReady }) {
-  const k = kit();
-  const key = coverKey(book);
-  const [uri, setUri] = useState(() => coverPictures.get(key) || null);
-  useEffect(() => {
-    if (uri || !k) {
-      if (!k) onReady?.();
-      return undefined;
-    }
-    let live = true;
-    k.bookArt(book.trip, book.tint, book.photoUri)
-      .then((art) => {
-        const c = art?.cover;
-        if (!c) return;
-        const img = k.Skia.Image.MakeImage(
-          { width: c.width, height: c.height, alphaType: k.AlphaType.Unpremul, colorType: k.ColorType.RGBA_8888 },
-          k.Skia.Data.fromBytes(c.pixels),
-          c.width * 4,
-        );
-        const b64 = img?.encodeToBase64(k.ImageFormat.JPEG, 92);
-        img?.dispose?.();
-        if (!b64) return;
-        const picture = `data:image/jpeg;base64,${b64}`;
-        coverPictures.set(key, picture);
-        if (live) setUri(picture);
-      })
-      .catch(() => {})
-      .finally(() => { if (live && !coverPictures.has(key)) onReady?.(); });
-    return () => { live = false; };
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const photoUri = book.photoUri || book.coverUri;
+  if (!has3D()) {
+    return <CoverReady onReady={onReady}><BookFront trip={book.trip} tint={book.tint} photoUri={photoUri} width={width} height={height} /></CoverReady>;
+  }
   return (
-    <View style={{ width, height }}>
-      <BookFront trip={book.trip} tint={book.tint} photoUri={book.photoUri || book.coverUri} width={width} height={height} />
-      {!!uri && (
-        <Image
-          source={{ uri }}
-          style={[styles.fill, { width, height }]}
-          resizeMode="stretch"
-          fadeDuration={0}
-          onLoad={() => onReady?.()}
-          onError={() => onReady?.()}
-        />
-      )}
+    <View style={{ width, height, overflow: 'hidden' }}>
+      <ShelfCover trip={book.trip} tint={book.tint} photoUri={book.photoUri} width={width} onReady={onReady} />
     </View>
   );
+}
+
+/** Says it's ready as soon as it's on screen. */
+function CoverReady({ onReady, children }) {
+  useEffect(() => { onReady?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return children;
 }
 
 /**

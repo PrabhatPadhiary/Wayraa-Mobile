@@ -16,12 +16,15 @@ import { LazyPhotoArea } from './LazyPhotos';
 import BookViewer from './BookViewer';
 import { getMyJournals } from '../services/journalsService';
 import { storiesByTrip, buildTripBook, bookPageCount } from '../utils/memoryBook';
-import { has3D } from '../three/support';
+import { has3D, why3D } from '../three/support';
 
 // The 3D shelf, only in builds that have the 3D pieces (see three/support).
 let Shelf3D;
 function shelf3D() {
-  if (Shelf3D === undefined) Shelf3D = has3D() ? require('./BookShelf3D').default : null;
+  if (Shelf3D === undefined) {
+    Shelf3D = has3D() ? require('./BookShelf3D').default : null;
+    if (__DEV__ && !Shelf3D) console.warn('[Memories] no 3D in this app:', why3D());
+  }
   return Shelf3D;
 }
 
@@ -175,7 +178,10 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
             onMiddle={onMiddle}
             onOpen={(i, rect) => openBook(entries[i], i, rect)}
             onMenu={(i) => { tick(); if (entries[i]) onMenu(entries[i]); }}
-            onFail={() => setFlat(true)}
+            onFail={(e) => {
+              if (__DEV__) console.warn('[Memories] 3D shelf failed, showing the flat one:', e?.message || e);
+              setFlat(true);
+            }}
           />
         </View>
       )}
