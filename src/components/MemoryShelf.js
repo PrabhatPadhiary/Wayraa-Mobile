@@ -17,6 +17,9 @@ import BookViewer from './BookViewer';
 import { getMyJournals } from '../services/journalsService';
 import { storiesByTrip, buildTripBook, bookPageCount } from '../utils/memoryBook';
 import { has3D, why3D } from '../three/support';
+import { may3D, known3D, starting3D, working3D, failed3D } from '../three/glGuard';
+import * as Sentry from '@sentry/react-native';
+import { sentryEnabled } from '../config/sentry';
 
 // The 3D shelf, only in builds that have the 3D pieces (see three/support).
 let Shelf3D;
@@ -155,7 +158,34 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
   // Real 3D books when this build can draw them; the flat shelf if not (or
   // if 3D fails on this phone).
   const Shelf = shelf3D();
-  const [flat, setFlat] = useState(!Shelf);
+  const [flat, setFlat] = useState(!Shelf || known3D() === false);
+  // 3D only once we know it hasn't crashed this phone before (see
+  // three/glGuard), and "trying" is written down before it starts.
+  const [go3D, setGo3D] = useState(false);
+  useEffect(() => {
+    if (!Shelf) return undefined;
+    let live = true;
+    let timer = null;
+    may3D().then(async (ok) => {
+      if (!live) return;
+      if (!ok) {
+        setFlat(true);
+        return;
+      }
+      await starting3D();
+      if (!live) return;
+      setGo3D(true);
+      // Ran a while without taking the app down: it works here.
+      timer = setTimeout(working3D, 8000);
+    });
+    return () => {
+      live = false;
+      if (timer) {
+        clearTimeout(timer);
+        working3D();
+      }
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = entries[Math.min(middle, last)];
   const pages = useMemo(() => {
@@ -168,7 +198,8 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
 
   return (
     <View style={[styles.shelf, flat && styles.shelfDark]}>
-      {!flat && (
+      {!flat && !go3D && <View style={{ height: shelfH }} />}
+      {!flat && go3D && (
         <View ref={shelfRef} collapsable={false}>
           <Shelf
             height={shelfH}
@@ -180,6 +211,9 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
             onMenu={(i) => { tick(); if (entries[i]) onMenu(entries[i]); }}
             onFail={(e) => {
               if (__DEV__) console.warn('[Memories] 3D shelf failed, showing the flat one:', e?.message || e);
+              // Caught, so Sentry wouldn't hear of it otherwise.
+              if (sentryEnabled) Sentry.captureException(e instanceof Error ? e : new Error(String(e?.message || e)), { tags: { feature: 'memories-3d' } });
+              failed3D();
               setFlat(true);
             }}
           />

@@ -73,7 +73,7 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
     x: 0, v: 0, target: 0, dragging: false, from: 0, raf: null, mid: 0, dressed: new Set(),
   }).current;
   const props = useRef({});
-  props.current = { entries, photoFor, onOpen, onMenu, onMiddle, lifted };
+  props.current = { entries, photoFor, onOpen, onMenu, onMiddle, lifted, onFail };
 
   const draw = useCallback(() => {
     if (!s.renderer) return;
@@ -96,19 +96,43 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
       s.dressed.add(book.key);
       bookArt(trip, i, photo(trip))
         .then((art) => {
-          if (!s.books.includes(book)) return;
-          dressBook(book.group, art);
+          if (!s.books.includes(book) || s.failed) return;
+          try {
+            dressBook(book.group, art);
+          } catch (e) {
+            fail(e);
+            return;
+          }
           kick();
         })
         .catch(() => s.dressed.delete(book.key));
     }
   }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Something in the drawing failed (a graphics driver that won't do what
+  // three.js asks, say): stop for good and let the caller show the flat
+  // shelf. Uncaught, it would close the app.
+  const fail = useCallback((e) => {
+    if (s.failed) return;
+    s.failed = true;
+    if (s.raf) cancelAnimationFrame(s.raf);
+    s.raf = null;
+    props.current.onFail?.(e);
+  }, [s]);
+
   // One frame of the slide toward `target` (a soft spring), then the next
   // while it's still moving.
   const step = useCallback(() => {
     s.raf = null;
-    if (!s.renderer) return;
+    if (!s.renderer || s.failed) return;
+    try {
+      frame();
+    } catch (e) {
+      fail(e);
+    }
+  }, [s, fail]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const frame = () => {
     if (!s.dragging) {
       const dt = 1 / 60;
       const k = 140;
@@ -128,16 +152,24 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
       dressNear();
     }
     if (s.dragging || s.x !== s.target) s.raf = requestAnimationFrame(step);
-  }, [s, draw, dressNear]);
+  };
 
   const kick = useCallback(() => {
-    if (!s.raf) s.raf = requestAnimationFrame(step);
+    if (!s.raf && !s.failed) s.raf = requestAnimationFrame(step);
   }, [s, step]);
 
   // Books for the trips: rebuilt when the list changes (a trip deleted).
   const keys = entries.map((e) => `${e.trip.id}:${e.trip.name}`).join('|');
   const build = useCallback(() => {
-    if (!s.scene) return;
+    if (!s.scene || s.failed) return;
+    try {
+      buildBooks();
+    } catch (e) {
+      fail(e);
+    }
+  }, [s, fail]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const buildBooks = () => {
     s.books.forEach((b) => {
       s.scene.remove(b.group);
       disposeScene(b.group);
@@ -156,7 +188,7 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
     s.x = Math.min(s.x, last);
     dressNear();
     kick();
-  }, [s, dressNear, kick]);
+  };
   useEffect(() => { build(); }, [keys]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onContextCreate = useCallback((gl) => {
@@ -170,9 +202,9 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
       Object.assign(s, { scene, camera, renderer, gl });
       build();
     } catch (e) {
-      onFail?.(e);
+      fail(e);
     }
-  }, [s, build, onFail]);
+  }, [s, build, fail]);
 
   useEffect(() => () => {
     if (s.raf) cancelAnimationFrame(s.raf);
