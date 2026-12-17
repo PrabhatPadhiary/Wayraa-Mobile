@@ -4,8 +4,8 @@ import { GLView } from 'expo-gl';
 import * as THREE from 'three';
 import { GestureDetector, usePanGesture, useTapGesture, useLongPressGesture, useCompetingGestures } from 'react-native-gesture-handler';
 import { createRenderer, disposeScene } from '../three/glRenderer';
-import { makeBook, dressBook, addLights, BOOK } from '../three/bookModel';
-import { bookArt, CoverPrinter } from '../three/bookTextures';
+import { makeBook, dressBook, undressBook, addLights, BOOK } from '../three/bookModel';
+import { bookArt, forgetArt, CoverPrinter, setCoverOrder, holdCovers, nudgeCovers } from '../three/bookTextures';
 
 /**
  * expo-gl's GLView, but a GL that isn't there (expo-gl's "GL is currently
@@ -35,6 +35,10 @@ const GAP = 1.78;
 const SIDE_GAP = 1.4;
 // Books this far from the middle get their cover art.
 const DRESS_AHEAD = 2;
+// Books further than this from the middle give their cover art back (it's
+// drawn again if you come back): a cover is ~3.5 MB, and a shelf of 50
+// trips swiped end to end would otherwise keep them all.
+const KEEP_NEAR = 4;
 // The app's page background (Alpine frost), so the books stand on the page.
 const BG = 0xeef2f4;
 const BG_CSS = '#EEF2F4';
@@ -64,9 +68,10 @@ function place(group, d) {
  *
  * Draws only while something moves. `onFail` (no WebGL 2, say) lets the
  * caller fall back to the flat shelf. `lifted`: a book that's off the
- * shelf (open), not drawn.
+ * shelf (open), not drawn. `goToRef.current(i)` slides the shelf to book `i`
+ * (the year chips under it).
  */
-export default function BookShelf3D({ entries, photoFor, height = 380, lifted = -1, onOpen, onMenu, onMiddle, onFail, onDrawn }) {
+export default function BookShelf3D({ entries, photoFor, height = 380, lifted = -1, onOpen, onMenu, onMiddle, onFail, onDrawn, goToRef }) {
   const [size, setSize] = useState(null); // view size, in points
   const s = useRef({
     scene: null, camera: null, renderer: null, gl: null, books: [],
@@ -118,6 +123,21 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
         })
         .catch(() => { if (s.dressed.get(book.key) === uri) s.dressed.delete(book.key); });
     }
+    // Books left far behind give their covers back.
+    s.books.forEach((book, i) => {
+      if (Math.abs(i - mid) <= KEEP_NEAR || !s.dressed.has(book.key)) return;
+      const trip = list[i]?.trip;
+      const uri = s.dressed.get(book.key);
+      s.dressed.delete(book.key);
+      if (trip) forgetArt(trip, i, uri || null);
+      try {
+        undressBook(book.group);
+      } catch (e) {
+        fail(e);
+      }
+    });
+    // The shelf moved: covers for books left behind can be dropped.
+    nudgeCovers();
   }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Something in the drawing failed (a graphics driver that won't do what
@@ -128,6 +148,7 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
     s.failed = true;
     if (s.raf) cancelAnimationFrame(s.raf);
     s.raf = null;
+    holdCovers(false);
     props.current.onFail?.(e);
   }, [s]);
 
@@ -162,7 +183,13 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
       props.current.onMiddle?.(mid);
       dressNear();
     }
-    if (s.dragging || s.x !== s.target) s.raf = requestAnimationFrame(step);
+    const moving = s.dragging || s.x !== s.target;
+    if (moving) s.raf = requestAnimationFrame(step);
+    // No new cover is drawn while the shelf moves (see holdCovers).
+    if (moving !== !!s.moving) {
+      s.moving = moving;
+      holdCovers(moving);
+    }
   };
 
   const kick = useCallback(() => {
@@ -218,6 +245,24 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
       fail(e);
     }
   }, [s, build, fail]);
+
+  // Covers are drawn nearest first: the book you're heading to, then the
+  // ones beside it. A book swiped well past isn't drawn now (it is again
+  // when you come back), and nor is a cover that asked for an old photo.
+  useEffect(() => {
+    setCoverOrder((job) => {
+      const i = job.tint;
+      const book = s.books[i];
+      if (!book || book.key !== `${job.trip.id}:${i}`) return null;
+      if (s.dressed.get(book.key) !== (job.photoUri || '')) return null;
+      const d = Math.abs(i - s.target);
+      return d > DRESS_AHEAD + 1 ? null : d;
+    });
+    return () => {
+      setCoverOrder(null);
+      holdCovers(false);
+    };
+  }, [s]);
 
   useEffect(() => () => {
     if (s.raf) cancelAnimationFrame(s.raf);
@@ -296,6 +341,9 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
   });
   const tap = useTapGesture({
     runOnJS: true,
+    // A finger that moves isn't a tap: scrolling the page with a finger on
+    // a book mustn't open it.
+    maxDistance: 10,
     onActivate: (e) => {
       const i = bookAt(e.x, e.y);
       if (i < 0) return;
@@ -322,6 +370,7 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
       s.target = clampTo(i);
       kick();
     };
+    if (goToRef) goToRef.current = s.goTo;
   });
 
   return (

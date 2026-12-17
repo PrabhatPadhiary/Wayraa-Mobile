@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -39,6 +39,70 @@ const SLOT = 168;
 
 // Your stories, once per app session (they add photos and a line).
 let storiesCache = null;
+
+/**
+ * The shelf's years, for jumping back to old trips: each year with the
+ * first book from it, in shelf order. Null when they'd mislead: one year
+ * only, or the shelf not in date order (sorted by name, a year's books
+ * aren't together).
+ */
+function shelfYears(entries) {
+  const runs = [];
+  let year = null;
+  entries.forEach((e, i) => {
+    const d = e.trip.startDate ? new Date(e.trip.startDate) : null;
+    // No date: goes with the books around it.
+    const y = d && !Number.isNaN(d.getTime()) ? d.getUTCFullYear() : year;
+    if (y == null) return;
+    if (y !== year) {
+      runs.push({ year: y, first: i });
+      year = y;
+    }
+  });
+  if (runs.length < 2) return null;
+  if (new Set(runs.map((r) => r.year)).size !== runs.length) return null;
+  return runs;
+}
+
+/** A row of years under the shelf: tap one to slide to its first book. */
+function YearChips({ years, middle, dark, onPick }) {
+  // The year of the book in the middle.
+  let on = 0;
+  years.forEach((r, i) => { if (middle >= r.first) on = i; });
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.years}
+      contentContainerStyle={styles.yearsRow}
+    >
+      {years.map((r, i) => {
+        const active = i === on;
+        return (
+          <Pressable
+            key={r.year}
+            onPress={() => onPick(r.first)}
+            hitSlop={6}
+            style={[styles.year, active && (dark ? styles.yearOnDark : styles.yearOn)]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={`Trips from ${r.year}`}
+          >
+            <Text
+              style={[
+                styles.yearText,
+                dark && styles.onDarkSub,
+                active && (dark ? styles.yearTextOnDark : styles.yearTextOn),
+              ]}
+            >
+              {r.year}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
 
 /** A closed book standing on the shelf: spine, cover, and page edges. */
 function ShelfBook({ entry, tint, photoUri, index, x, onOpen, onMenu }) {
@@ -119,7 +183,13 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
   const x = useSharedValue(0);
   const [middle, setMiddle] = useState(0);
   const tick = useCallback(() => Haptics.selectionAsync().catch(() => {}), []);
-  const onMiddle = useCallback((i) => { setMiddle(i); tick(); }, [tick]);
+  // Quiet while a year chip slides the shelf past many books (one buzz
+  // per book would rattle).
+  const quietUntil = useRef(0);
+  const onMiddle = useCallback((i) => {
+    setMiddle(i);
+    if (Date.now() > quietUntil.current) tick();
+  }, [tick]);
   const last = Math.max(0, entries.length - 1);
   const onScroll = useAnimatedScrollHandler({ onScroll: (e) => { x.set(e.contentOffset.x); } });
   useAnimatedReaction(
@@ -196,6 +266,20 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Year chips: slide the shelf to a year's first book.
+  const years = useMemo(() => shelfYears(entries), [entries]);
+  const goTo3D = useRef(null);
+  const list = useRef(null);
+  const goToBook = (i) => {
+    Haptics.selectionAsync().catch(() => {});
+    quietUntil.current = Date.now() + 900;
+    if (flat) {
+      list.current?.scrollToOffset({ offset: i * SLOT, animated: true });
+      // Photos load when a scroll ends, and a scroll made in code may not say so.
+      setTimeout(() => area.current?.check(), 450);
+    } else goTo3D.current?.(i);
+  };
+
   const current = entries[Math.min(middle, last)];
   const pages = useMemo(() => {
     if (!current) return 0;
@@ -219,6 +303,7 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
             onOpen={(i, rect) => openBook(entries[i], i, rect)}
             onMenu={(i) => { tick(); if (entries[i]) onMenu(entries[i]); }}
             onDrawn={onDrawn}
+            goToRef={goTo3D}
             onFail={(e) => {
               if (__DEV__) console.warn('[Memories] 3D shelf failed, showing the flat one:', e?.message || e);
               // Caught, so Sentry wouldn't hear of it otherwise.
@@ -232,6 +317,7 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
       {flat && (
       <LazyPhotoArea ref={area}>
         <Animated.FlatList
+          ref={list}
           data={entries}
           horizontal
           keyExtractor={(e) => String(e.trip.id)}
@@ -266,6 +352,7 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
           </Text>
         </View>
       )}
+      {!!years && <YearChips years={years} middle={middle} dark={flat} onPick={goToBook} />}
 
       <BookViewer
         book={open}
@@ -381,5 +468,37 @@ const styles = StyleSheet.create({
   },
   onDarkSub: {
     color: '#C9D4DD',
+  },
+  years: {
+    marginTop: 10,
+    flexGrow: 0,
+  },
+  yearsRow: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 20,
+  },
+  year: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 14,
+  },
+  yearOn: {
+    backgroundColor: COLORS.primary,
+  },
+  yearOnDark: {
+    backgroundColor: COLORS.white,
+  },
+  yearText: {
+    fontFamily: 'Poppins_500Medium',
+    fontSize: 13,
+    color: COLORS.textSecondary,
+  },
+  yearTextOn: {
+    color: COLORS.white,
+  },
+  yearTextOnDark: {
+    color: COLORS.primary,
   },
 });

@@ -234,8 +234,11 @@ function Story({ book, closeRef, onClose, onOpenTrip, onPlanAgain }) {
   // In: once the cover is ready, it lifts off the shelf and grows.
   const [ready, setReady] = useState(false);
   const readyNow = useSharedValue(0);
+  // Closing: set at once (state comes a render later), so a cover that gets
+  // ready after ✕ can't start the opening again over the closing.
+  const shutting = useRef(false);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || shutting.current) return;
     readyNow.set(1);
     open.set(withTiming(1, { duration: reduced ? 0 : 460, easing: GROW }));
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -247,17 +250,33 @@ function Story({ book, closeRef, onClose, onOpenTrip, onPlanAgain }) {
 
   // Out: the cover comes back over the page, and it all shrinks back into
   // the book on the shelf.
+  // Told the shelf it's closed (once: the animation's end and the backup
+  // timer can both get here).
+  const closed = useRef(false);
+  const finish = useCallback(() => {
+    if (closed.current) return;
+    closed.current = true;
+    onClose();
+  }, [onClose]);
+  const backup = useRef(null);
+  useEffect(() => () => clearTimeout(backup.current), []);
   const close = useCallback(() => {
-    if (closing) return;
+    if (shutting.current) return;
+    shutting.current = true;
     setClosing(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const ms = reduced ? 0 : 380;
+    // Shown at once if it hadn't been yet, so it shrinks back from where it is.
+    readyNow.set(1);
     coverBack.set(withTiming(1, { duration: reduced ? 0 : 150 }));
     drag.set(withTiming(0, { duration: ms, easing: SHRINK }));
-    open.set(withTiming(0, { duration: ms, easing: SHRINK }, (done) => {
-      if (done) scheduleOnRN(onClose);
+    // Closed when the shrink ends, even if something cut it short: ✕ must
+    // always close the book.
+    open.set(withTiming(0, { duration: ms, easing: SHRINK }, () => {
+      scheduleOnRN(finish);
     }));
-  }, [closing, coverBack, drag, open, onClose, reduced]);
+    backup.current = setTimeout(finish, ms + 400);
+  }, [coverBack, drag, open, readyNow, finish, reduced]);
   useEffect(() => {
     closeRef.current = close;
     return () => { closeRef.current = null; };

@@ -6,8 +6,8 @@ import { toTexture } from './bookTextures';
  * A closed trip book as it stands on the Memories shelf, seen from the
  * front: a slim book whose cover is the trip's art to the edges (white
  * binding down the spine side, drawn into the art), square at the spine
- * and rounded on the open side, with a big soft shadow falling down and to
- * the right behind it.
+ * and rounded on the open side. Its shadow has the book's own shape: a crisp
+ * one close behind it, down and to the right, over a faint soft one.
  *
  * Units: 1.5 wide, 2.1 tall, the front cover on the z = 0 plane facing +z,
  * the spine on the left (-x). Built plain (book cloth) so it shows at
@@ -33,30 +33,47 @@ function outline() {
   return s;
 }
 
-/** A soft rounded-rectangle shadow, as alpha (made in plain JS). */
-function shadowTexture() {
-  const w = 96;
-  const h = 128;
+/**
+ * The book's shape as a shadow, as alpha (made in plain JS): square
+ * corners at the spine, round ones at the fore edge, like the book.
+ * `blur` (book units) is how soft its edge is; the picture covers the book
+ * plus `pad` all round, so the blur has room.
+ */
+function shadowTexture(blur, pad) {
+  const { W, H, R } = BOOK;
+  const fw = W + pad * 2;
+  const fh = H + pad * 2;
+  // Enough pixels that a short blur still looks smooth.
+  const w = 256;
+  const h = Math.round((w * fh) / fw);
   const px = new Uint8Array(w * h * 4);
-  // Solid in the middle, fading out over the outer `soft` of each side.
-  const soft = 0.24;
   for (let y = 0; y < h; y += 1) {
     for (let x = 0; x < w; x += 1) {
-      const u = (x + 0.5) / w;
-      const v = (y + 0.5) / h;
-      const dx = Math.max(soft - u, u - (1 - soft), 0) / soft;
-      const dy = Math.max(soft - v, v - (1 - soft), 0) / soft;
-      const k = 1 - Math.min(1, Math.sqrt(dx * dx + dy * dy));
+      // Where this pixel is on the book (book units, middle at 0).
+      const bx = ((x + 0.5) / w) * fw - fw / 2;
+      const by = ((y + 0.5) / h) * fh - fh / 2;
+      // How far outside the book's outline (negative inside).
+      const r = bx > 0 ? R : 0;
+      const qx = Math.abs(bx) - W / 2 + r;
+      const qy = Math.abs(by) - H / 2 + r;
+      const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+      // Full just inside the edge, gone `blur` outside it.
+      const k = Math.min(1, Math.max(0, (blur - d) / (blur * 1.5)));
       px[(y * w + x) * 4 + 3] = Math.round(k * k * (3 - 2 * k) * 255);
     }
   }
-  const t = new THREE.DataTexture(px, w, h, THREE.RGBAFormat);
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearFilter;
-  t.needsUpdate = true;
-  return t;
+  const tex = new THREE.DataTexture(px, w, h, THREE.RGBAFormat);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return { tex, width: fw, height: fh };
 }
-let shadowTex = null;
+// Made once, shared by every book: a crisp close shadow and a soft wide one.
+let shadows = null;
+function shadowArt() {
+  if (!shadows) shadows = { crisp: shadowTexture(0.045, 0.1), soft: shadowTexture(0.3, 0.45) };
+  return shadows;
+}
 
 export function makeBook(tint) {
   const { W, H, T } = BOOK;
@@ -77,14 +94,19 @@ export function makeBook(tint) {
   const book = new THREE.Mesh(geometry, [coverMat, edgeMat]);
   group.add(book);
 
-  // The shadow: down and to the right, behind the book.
-  if (!shadowTex) shadowTex = shadowTexture();
-  const shadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(W * 1.2, H * 1.12),
-    new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x1c2833, transparent: true, opacity: 0.32, depthWrite: false }),
-  );
-  shadow.position.set(W * 0.13, -H * 0.17, -T - 0.05);
-  group.add(shadow);
+  // The shadow, in the book's shape, behind it: a faint soft one further
+  // down, and a crisp one just down and to the right of the book's edge.
+  const art = shadowArt();
+  const layer = (s, opacity, dx, dy, z) => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(s.width, s.height),
+      new THREE.MeshBasicMaterial({ map: s.tex, color: 0x1c2833, transparent: true, opacity, depthWrite: false }),
+    );
+    m.position.set(dx, dy, z);
+    group.add(m);
+  };
+  layer(art.soft, 0.16, 0.07, -0.14, -T - 0.07);
+  layer(art.crisp, 0.34, 0.05, -0.07, -T - 0.05);
 
   group.userData = { tint, coverMat, dressed: false };
   return { group, hit: [book] };
@@ -106,6 +128,22 @@ export function dressBook(group, art) {
   u.coverMat.needsUpdate = true;
   u.dressed = true;
   if (old && old !== tex) old.dispose();
+}
+
+/**
+ * Take a book's art off again (plain book cloth), freeing its picture: for
+ * books far along the shelf, so a long shelf doesn't keep every cover it
+ * has shown. dressBook puts it back when the book comes near again.
+ */
+export function undressBook(group) {
+  const u = group.userData;
+  if (!u.dressed) return;
+  const old = u.coverMat.map;
+  u.coverMat.map = null;
+  u.coverMat.color.set(bookColor(u.tint));
+  u.coverMat.needsUpdate = true;
+  u.dressed = false;
+  old?.dispose();
 }
 
 /** Light for the book's edges (the cover shows its art as drawn). */
