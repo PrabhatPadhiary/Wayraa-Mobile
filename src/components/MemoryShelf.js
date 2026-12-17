@@ -162,6 +162,11 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
   // 3D only once we know it hasn't crashed this phone before (see
   // three/glGuard), and "trying" is written down before it starts.
   const [go3D, setGo3D] = useState(false);
+  const drawnTimer = useRef(null);
+  const onDrawn = useCallback(() => {
+    if (drawnTimer.current) return;
+    drawnTimer.current = setTimeout(working3D, 1000);
+  }, []);
   useEffect(() => {
     if (!Shelf) return undefined;
     let live = true;
@@ -175,7 +180,10 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
       await starting3D();
       if (!live) return;
       setGo3D(true);
-      // Ran a while without taking the app down: it works here.
+      // Ran a while without taking the app down: it works here. Usually
+      // decided sooner, a moment after the first frame is drawn (onDrawn):
+      // a crash after that (a trip's screen, say) isn't the shelf's doing
+      // and mustn't switch this phone to the flat shelf.
       timer = setTimeout(working3D, 8000);
     });
     return () => {
@@ -184,6 +192,7 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
         clearTimeout(timer);
         working3D();
       }
+      if (drawnTimer.current) clearTimeout(drawnTimer.current);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -209,6 +218,7 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
             onMiddle={onMiddle}
             onOpen={(i, rect) => openBook(entries[i], i, rect)}
             onMenu={(i) => { tick(); if (entries[i]) onMenu(entries[i]); }}
+            onDrawn={onDrawn}
             onFail={(e) => {
               if (__DEV__) console.warn('[Memories] 3D shelf failed, showing the flat one:', e?.message || e);
               // Caught, so Sentry wouldn't hear of it otherwise.

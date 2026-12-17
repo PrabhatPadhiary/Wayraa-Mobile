@@ -90,16 +90,22 @@ export function makeBook(tint) {
   return { group, hit: [book] };
 }
 
-/** Put a trip's art (from bookArt) on a book made by makeBook. */
+/**
+ * Put a trip's art (from bookArt) on a book made by makeBook. Called again
+ * when the cover photo changes (the trip's stories load after the shelf):
+ * the old cover is swapped out and freed.
+ */
 export function dressBook(group, art) {
   const u = group.userData;
-  if (!art?.cover || u.dressed) return;
+  if (!art?.cover) return;
   const tex = toTexture(art.cover);
   if (!tex) return;
+  const old = u.coverMat.map;
   u.coverMat.map = tex;
   u.coverMat.color.set(0xffffff);
   u.coverMat.needsUpdate = true;
   u.dressed = true;
+  if (old && old !== tex) old.dispose();
 }
 
 /** Light for the book's edges (the cover shows its art as drawn). */

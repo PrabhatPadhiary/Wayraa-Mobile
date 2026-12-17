@@ -66,14 +66,14 @@ function place(group, d) {
  * caller fall back to the flat shelf. `lifted`: a book that's off the
  * shelf (open), not drawn.
  */
-export default function BookShelf3D({ entries, photoFor, height = 380, lifted = -1, onOpen, onMenu, onMiddle, onFail }) {
+export default function BookShelf3D({ entries, photoFor, height = 380, lifted = -1, onOpen, onMenu, onMiddle, onFail, onDrawn }) {
   const [size, setSize] = useState(null); // view size, in points
   const s = useRef({
     scene: null, camera: null, renderer: null, gl: null, books: [],
-    x: 0, v: 0, target: 0, dragging: false, from: 0, raf: null, mid: 0, dressed: new Set(),
+    x: 0, v: 0, target: 0, dragging: false, from: 0, raf: null, mid: 0, dressed: new Map(),
   }).current;
   const props = useRef({});
-  props.current = { entries, photoFor, onOpen, onMenu, onMiddle, lifted, onFail };
+  props.current = { entries, photoFor, onOpen, onMenu, onMiddle, lifted, onFail, onDrawn };
 
   const draw = useCallback(() => {
     if (!s.renderer) return;
@@ -83,6 +83,11 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
     });
     s.renderer.render(s.scene, s.camera);
     s.gl.endFrameEXP();
+    // The first frame is on screen: the graphics driver took it.
+    if (!s.drawn) {
+      s.drawn = true;
+      props.current.onDrawn?.();
+    }
   }, [s]);
 
   // Cover art for the books near the middle.
@@ -92,11 +97,17 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
     for (let i = Math.max(0, mid - DRESS_AHEAD); i <= Math.min(list.length - 1, mid + DRESS_AHEAD); i += 1) {
       const trip = list[i]?.trip;
       const book = s.books[i];
-      if (!trip || !book || s.dressed.has(book.key)) continue;
-      s.dressed.add(book.key);
-      bookArt(trip, i, photo(trip))
+      if (!trip || !book) continue;
+      // Drawn already with this photo? (A trip's story photo can arrive
+      // after its cover was drawn: then it's drawn again, to match the
+      // flat shelf and the open book.)
+      const uri = photo(trip) || '';
+      if (s.dressed.get(book.key) === uri) continue;
+      s.dressed.set(book.key, uri);
+      bookArt(trip, i, uri || null)
         .then((art) => {
-          if (!s.books.includes(book) || s.failed) return;
+          // Gone, or a newer photo asked for since.
+          if (!s.books.includes(book) || s.failed || s.dressed.get(book.key) !== uri) return;
           try {
             dressBook(book.group, art);
           } catch (e) {
@@ -105,7 +116,7 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
           }
           kick();
         })
-        .catch(() => s.dressed.delete(book.key));
+        .catch(() => { if (s.dressed.get(book.key) === uri) s.dressed.delete(book.key); });
     }
   }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -190,6 +201,8 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
     kick();
   };
   useEffect(() => { build(); }, [keys]); // eslint-disable-line react-hooks/exhaustive-deps
+  // New cover photos (the stories loaded): redraw the books that changed.
+  useEffect(() => { dressNear(); }, [photoFor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onContextCreate = useCallback((gl) => {
     try {
