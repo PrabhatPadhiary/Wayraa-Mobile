@@ -29,6 +29,7 @@ import { avatarColorFor, initialsFor } from '../utils/avatars';
 import TripHero from '../components/TripHero';
 import AnnouncementsCard from '../components/AnnouncementsCard';
 import PollsCard from '../components/PollsCard';
+import AgencyTripCard from '../components/AgencyTripCard';
 import BeforeYouGoCard from '../components/BeforeYouGoCard';
 import StopMenu from '../components/StopMenu';
 import { isStay, stayNights } from '../utils/stays';
@@ -62,6 +63,8 @@ import {
   setPrimaryDestination,
   AuthRequiredError,
   peekTrip,
+  getMyAgency,
+  setAgencyTrip,
 } from '../services';
 import { setCache, CacheKeys } from '../services/cache';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
@@ -100,6 +103,13 @@ const TRIP_TABS = [
   { key: 'itinerary', label: 'Itinerary', icon: 'calendar' },
   { key: 'budget', label: 'Budget', icon: 'wallet' },
   { key: 'checklist', label: 'Checklist', icon: 'clipboard' },
+];
+// An agency trip (made by a travel agency for its customers): no Budget (the
+// package price is fixed), and the checklist is the agency's "Things to carry".
+const AGENCY_TRIP_TABS = [
+  { key: 'overview', label: 'Overview', icon: 'earth' },
+  { key: 'itinerary', label: 'Itinerary', icon: 'calendar' },
+  { key: 'checklist', label: 'To carry', title: 'Things to carry', icon: 'bag-handle' },
 ];
 // Progressive hero blur: one blur layer, masked by a vertical gradient so it
 // goes smoothly from sharp (top) to fully blurred (bottom, at the sheet edge).
@@ -655,10 +665,25 @@ export default function TripDetailScreen({ navigation, route }) {
     getTripWeather(tripId).then((w) => { if (!cancelled && w) setWeather(w); });
     return () => { cancelled = true; };
   }, [tripLoaded, tripId]);
+  const isAgencyTrip = !!trip?.isAgencyTrip;
+  // Does the owner run an agency? (Offers "Make it an agency trip" in the menu.)
+  const [hasAgency, setHasAgency] = useState(false);
+  const ownsTrip = (trip?.myRole || '').toLowerCase() === 'owner';
+  useEffect(() => {
+    if (!ownsTrip) return undefined;
+    let cancelled = false;
+    getMyAgency().then((a) => { if (!cancelled) setHasAgency(!!a); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [ownsTrip]);
+  const tripTabs = isAgencyTrip ? AGENCY_TRIP_TABS : TRIP_TABS;
+  // Opened on Budget (a link, a notification) but it's an agency trip: Overview.
+  useEffect(() => {
+    if (isAgencyTrip && activeTab === 'budget') selectTab('overview');
+  }, [isAgencyTrip, activeTab, selectTab]);
   useEffect(() => {
     if (!isFocused || !tripLoaded) return;
-    setTabs({ owner: tabsOwner, items: TRIP_TABS, activeKey: activeTab, onChange: selectTab });
-  }, [isFocused, tripLoaded, activeTab, selectTab, setTabs, tabsOwner]);
+    setTabs({ owner: tabsOwner, items: tripTabs, activeKey: activeTab, onChange: selectTab });
+  }, [isFocused, tripLoaded, activeTab, selectTab, setTabs, tabsOwner, tripTabs]);
   useEffect(() => {
     if (!isFocused) clearTabs(tabsOwner);
   }, [isFocused, clearTabs, tabsOwner]);
@@ -822,7 +847,20 @@ export default function TripDetailScreen({ navigation, route }) {
       tripName: trip.name,
       onEdit: () => setEditOpen(true),
       onDelete: () => confirmDeleteTrip(trip.name, removeTrip),
+      agencyToggle: (hasAgency || isAgencyTrip) ? {
+        text: isAgencyTrip ? 'Make it a personal trip' : 'Make it an agency trip',
+        onPress: () => toggleAgencyTrip(!isAgencyTrip),
+      } : null,
     });
+  };
+  // Agency trip on/off (owner). On: customers get the link, budget and polls hide.
+  const toggleAgencyTrip = async (on) => {
+    try {
+      await setAgencyTrip(trip.id, on);
+      await loadTrip();
+    } catch (e) {
+      showAlert('Couldn\'t change the trip', e?.message || 'Please try again.');
+    }
   };
   const addTarget = sortedDestinations.find((d) => d.id === addDestId) || primaryDestination;
   const allPlaces = destinations.flatMap((d) => d.places || []);
@@ -1574,7 +1612,7 @@ export default function TripDetailScreen({ navigation, route }) {
 
   // ── Budget / Checklist: plain header like My Trips, no photo ──
   const renderWorkTab = (tabKey) => {
-    const tabMeta = TRIP_TABS.find((t) => t.key === tabKey);
+    const tabMeta = tripTabs.find((t) => t.key === tabKey);
     // Trip options (⋯) are on Overview only, so the right of the title row
     // holds the live viewers' faces; adding is the floating + (bottom right).
     return (
@@ -1654,7 +1692,7 @@ export default function TripDetailScreen({ navigation, route }) {
         </ScrollView>
 
         <ScreenHeader
-          title={tabMeta?.label || ''}
+          title={tabMeta?.title || tabMeta?.label || ''}
           subtitle={trip.name}
           // Keep a long trip name clear of the buttons on either side.
           titleInset={38 + SIZES.spacing_sm}
@@ -2069,6 +2107,16 @@ export default function TripDetailScreen({ navigation, route }) {
             />
           )}
 
+          {/* The agency that made this trip: who to call. */}
+          {!!trip.agency && (
+            <AgencyTripCard
+              agency={trip.agency}
+              tripName={trip.name}
+              isOwner={isOwner}
+              onSend={canInvite ? () => setTravellersOpen(true) : undefined}
+            />
+          )}
+
           <View ref={announcementsRef} collapsable={false}>
             <AnnouncementsCard
               tripId={trip.id}
@@ -2081,7 +2129,7 @@ export default function TripDetailScreen({ navigation, route }) {
 
           {/* Polls: "Dinner on Day 2: where?". Owner and members start and vote;
               viewers see them once there are any. */}
-          <PollsCard
+          {!isAgencyTrip && <PollsCard
             trip={trip}
             sortedDests={sortedDestinations}
             canEdit={canEdit}
@@ -2094,7 +2142,7 @@ export default function TripDetailScreen({ navigation, route }) {
               animated: true,
             })}
             onFocused={() => setFocusPollId(null)}
-          />
+          />}
 
           {renderDestinationsCard()}
 
@@ -2420,7 +2468,7 @@ export default function TripDetailScreen({ navigation, route }) {
         barStyle={activeTab === 'overview' && !darkStatusBar ? 'light-content' : 'dark-content'}
         animated
       />
-      {TRIP_TABS.filter((t) => visitedTabs.includes(t.key)).map((t) => (
+      {tripTabs.filter((t) => visitedTabs.includes(t.key)).map((t) => (
         <TabLayer key={t.key} active={activeTab === t.key} render={() => renderTab(t.key)} />
       ))}
       {activeTab === 'itinerary' && tabOverlay}

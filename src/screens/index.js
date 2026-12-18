@@ -24,3 +24,5 @@ export { default as ReportsScreen } from './ReportsScreen';
 export { default as SettingsScreen } from './SettingsScreen';
 export { default as NotificationsScreen } from './NotificationsScreen';
 export { default as UserProfileScreen } from './UserProfileScreen';
+export { default as AgencyProfileScreen } from './AgencyProfileScreen';
+export { default as PublicTripScreen } from './PublicTripScreen';

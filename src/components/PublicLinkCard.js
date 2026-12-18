@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Share } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Share, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import { getPublicLink, createPublicLink, deletePublicLink } from '../services';
@@ -14,7 +14,7 @@ import { showAlert } from './AppDialog';
  * Off until the owner turns it on. The owner can also make a new link (the
  * old one stops working) or turn it off. Editors can share it once it's on.
  */
-export default function PublicLinkCard({ trip, isOwner }) {
+export default function PublicLinkCard({ trip, isOwner, forCustomers }) {
   // undefined = loading, null = off, { id, link } = on
   const [link, setLink] = useState(undefined);
   const [busy, setBusy] = useState(false);
@@ -42,9 +42,19 @@ export default function PublicLinkCard({ trip, isOwner }) {
     }
   };
 
+  const shareText = (l) => (forCustomers
+    ? `${trip.name}: your day-by-day trip plan. Tap "Get updates" on it for live changes. ${l.link}`
+    : `${trip.name}: the day-by-day plan, stays and map. ${l.link}`);
+
+  // Agencies send trips on WhatsApp, so it gets its own button.
+  const sendOnWhatsApp = () => {
+    if (!link?.link) return;
+    Linking.openURL(`https://wa.me/?text=${encodeURIComponent(shareText(link))}`).catch(() => share());
+  };
+
   const share = async (l = link) => {
     if (!l?.link) return;
-    const message = `${trip.name}: the day-by-day plan, stays and map. ${l.link}`;
+    const message = shareText(l);
     try {
       await Share.share({ message, url: l.link }, { subject: trip.name });
     } catch {
@@ -86,7 +96,7 @@ export default function PublicLinkCard({ trip, isOwner }) {
           <Ionicons name="globe-outline" size={18} color={COLORS.primary} />
         </View>
         <View style={styles.headText}>
-          <Text style={styles.title}>Share as a web page</Text>
+          <Text style={styles.title}>{forCustomers ? 'Send to customers' : 'Share as a web page'}</Text>
           <Text style={styles.status}>
             {link === undefined ? 'Checking…' : on ? 'On · anyone with the link can view' : 'Off'}
           </Text>
@@ -94,7 +104,9 @@ export default function PublicLinkCard({ trip, isOwner }) {
       </View>
 
       <Text style={styles.hint}>
-        Opens in any browser, no app or sign-in needed. Shows the days, stays and map. People, money and the checklist stay private.
+        {forCustomers
+          ? 'One link for all your customers. It opens in any browser with your logo and contact, and they can tap "Get updates" to join for live changes and things to carry.'
+          : 'Opens in any browser, no app or sign-in needed. Shows the days, stays and map. People, money and the checklist stay private.'}
       </Text>
 
       {link === undefined ? (
@@ -107,16 +119,29 @@ export default function PublicLinkCard({ trip, isOwner }) {
               {link.link.replace(/^https?:\/\//, '')}
             </Text>
           </View>
+          {forCustomers && (
+            <TouchableOpacity
+              style={[styles.button, styles.buttonWa, busy && styles.buttonBusy]}
+              onPress={sendOnWhatsApp}
+              disabled={busy}
+              activeOpacity={0.9}
+              accessibilityRole="button"
+              accessibilityLabel="Send the link on WhatsApp"
+            >
+              <Ionicons name="logo-whatsapp" size={18} color={COLORS.white} />
+              <Text style={styles.buttonText}>Send on WhatsApp</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
-            style={[styles.button, busy && styles.buttonBusy]}
+            style={[styles.button, forCustomers && styles.buttonQuiet, busy && styles.buttonBusy]}
             onPress={() => share()}
             disabled={busy}
             activeOpacity={0.9}
             accessibilityRole="button"
             accessibilityLabel="Share the public link"
           >
-            <Ionicons name="share-outline" size={18} color={COLORS.white} />
-            <Text style={styles.buttonText}>Share link</Text>
+            <Ionicons name="share-outline" size={18} color={forCustomers ? COLORS.primary : COLORS.white} />
+            <Text style={[styles.buttonText, forCustomers && styles.buttonTextQuiet]}>{forCustomers ? 'Share another way' : 'Share link'}</Text>
           </TouchableOpacity>
           {isOwner && (
             <View style={styles.actions}>
@@ -242,6 +267,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderLight,
   },
+  buttonWa: { backgroundColor: '#1FA855' },
   buttonBusy: { opacity: 0.8 },
   buttonText: {
     fontSize: SIZES.base,

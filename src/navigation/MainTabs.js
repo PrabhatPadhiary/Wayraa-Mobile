@@ -24,6 +24,8 @@ import {
   BlockedPeopleScreen,
   ReportsScreen,
   SettingsScreen,
+  AgencyProfileScreen,
+  PublicTripScreen,
   NotificationsScreen,
 } from '../screens';
 import { registerForPushNotifications, watchPushToken } from '../services';
@@ -88,6 +90,8 @@ function MyTripsStack() {
       <Stack.Screen name="DestinationPlaces" component={DestinationPlacesScreen} />
       {/* Joining a shared trip: from an invite link, or by pasting one. */}
       <Stack.Screen name="JoinTrip" component={JoinTripScreen} />
+      {/* A trip's public link (wayraa.com/t/<id>): the plan, or the trip if you're on it. */}
+      <Stack.Screen name="PublicTrip" component={PublicTripScreen} />
     </Stack.Navigator>
   );
 }
@@ -113,6 +117,8 @@ function ProfileStack() {
     <Stack.Navigator screenOptions={commonStackOptions}>
       <Stack.Screen name="ProfileHome" component={ProfileScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} />
+      {/* From Settings: the travel agency profile (makes this an agency account). */}
+      <Stack.Screen name="AgencyProfile" component={AgencyProfileScreen} />
       {/* From Settings: blocked people, and reports to review (admins). */}
       <Stack.Screen name="BlockedPeople" component={BlockedPeopleScreen} />
       <Stack.Screen name="Reports" component={ReportsScreen} />

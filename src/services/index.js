@@ -165,3 +165,15 @@ export {
   openOffer,
 } from './offersService';
 export { getTripWeather, peekTripWeather } from './weatherService';
+export {
+  getMyAgency,
+  saveMyAgency,
+  deleteMyAgency,
+  uploadAgencyLogo,
+  removeAgencyLogo,
+  setAgencyTrip,
+  getPublicTrip,
+  getMyTripFromLink,
+  joinFromPublicLink,
+  agencyContactLinks,
+} from './agencyService';

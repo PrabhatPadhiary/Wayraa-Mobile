@@ -81,6 +81,9 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
   const myRole = (trip?.myRole || '').toLowerCase();
   const isOwner = myRole === 'owner';
   const canInvite = myRole === 'owner' || myRole === 'member';
+  // An agency trip: customers get the web page link (first); the invite
+  // below is for colleagues who edit the trip.
+  const isAgencyTrip = !!trip?.isAgencyTrip;
 
   const [myUserId, setMyUserId] = useState(null);
   const [inviteRole, setInviteRole] = useState('member');
@@ -254,10 +257,13 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
         </View>
 
         <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
+          {/* Agency trip: the customers' link first. */}
+          {canInvite && isAgencyTrip && !!trip?.id && <PublicLinkCard trip={trip} isOwner={isOwner} forCustomers />}
+
           {/* Invite */}
           {canInvite && (
             <View style={styles.inviteCard}>
-              <Text style={styles.inviteTitle}>Invite friends</Text>
+              <Text style={styles.inviteTitle}>{isAgencyTrip ? 'Add a colleague' : 'Invite friends'}</Text>
               {/* Two ways in: send a link, or a friend next to you scans the code. */}
               <View style={styles.modeRow} accessibilityRole="tablist">
                 {[['link', 'Invite with link', 'link-outline'], ['qr', 'Invite with QR', 'qr-code-outline']].map(([key, label, icon]) => {
@@ -403,7 +409,7 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
           )}
 
           {/* The plan as a web page, for people who aren't joining (no sign-in). */}
-          {canInvite && !!trip?.id && <PublicLinkCard trip={trip} isOwner={isOwner} />}
+          {canInvite && !isAgencyTrip && !!trip?.id && <PublicLinkCard trip={trip} isOwner={isOwner} />}
 
           {/* Members */}
           <Text style={styles.sectionLabel}>

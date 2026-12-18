@@ -38,6 +38,11 @@
               "scheme": "https",
               "host": "wayraa.com",
               "pathPrefix": "/community/journal/"
+            },
+            {
+              "scheme": "https",
+              "host": "wayraa.com",
+              "pathPrefix": "/t/"
             }
           ],
           "category": [

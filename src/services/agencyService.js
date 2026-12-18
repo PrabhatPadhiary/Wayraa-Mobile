@@ -1,0 +1,126 @@
+import { File } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { API_URL } from '../config';
+import { getAuthToken } from './authService';
+import { AuthRequiredError } from './errors';
+
+/**
+ * Agency accounts and trips' public links.
+ *
+ * - Your agency profile (name, logo, phone, WhatsApp…): having one makes this
+ *   an agency account; its new trips are agency trips.
+ * - A trip's public link (wayraa.com/t/<id>) opened in the app: the plan, and
+ *   for agency trips, joining as a viewer for live updates.
+ * Backend: AgencyController, PublicTripsController.
+ */
+
+const LOGO_SIZE = 512;
+
+async function authed(path, options = {}) {
+  const token = await getAuthToken();
+  if (!token) throw new AuthRequiredError();
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: {
+      ...(options.body && !(options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
+      Authorization: `Bearer ${token}`,
+      ...(options.headers || {}),
+    },
+  });
+  if (response.status === 401) throw new AuthRequiredError();
+  return response;
+}
+
+async function errorFrom(response, fallback) {
+  let message = '';
+  try { message = (await response.text()).replace(/^"|"$/g, '').trim(); } catch { /* ignore */ }
+  const err = new Error(message && message.length < 200 ? message : `${fallback} (${response.status})`);
+  err.status = response.status;
+  return err;
+}
+
+// ── Your agency profile ──
+
+/** Your agency profile, or null for a personal account. */
+export async function getMyAgency() {
+  const response = await authed('/users/me/agency');
+  if (!response.ok) throw await errorFrom(response, 'Could not load your agency');
+  return (await response.json())?.agency || null;
+}
+
+/** Create or update it. { name, city, phone, whatsApp, email, website } */
+export async function saveMyAgency(form) {
+  const response = await authed('/users/me/agency', { method: 'PUT', body: JSON.stringify(form) });
+  if (!response.ok) throw await errorFrom(response, 'Could not save your agency');
+  return (await response.json())?.agency || null;
+}
+
+/** Back to a personal account (trips stay, without the agency on them). */
+export async function deleteMyAgency() {
+  const response = await authed('/users/me/agency', { method: 'DELETE' });
+  if (!response.ok) throw await errorFrom(response, 'Could not switch back');
+  return null;
+}
+
+/** Upload a picked logo (resized to 512 px, PNG keeps transparency). */
+export async function uploadAgencyLogo(asset) {
+  const ctx = ImageManipulator.manipulate(asset.uri);
+  if (!asset.width || asset.width > LOGO_SIZE) ctx.resize({ width: LOGO_SIZE });
+  const image = await ctx.renderAsync();
+  const saved = await image.saveAsync({ format: SaveFormat.PNG });
+  const form = new FormData();
+  form.append('file', new File(saved.uri), 'logo.png');
+  const response = await authed('/users/me/agency/logo', { method: 'POST', body: form });
+  if (!response.ok) throw await errorFrom(response, 'Could not upload the logo');
+  return (await response.json())?.agency || null;
+}
+
+export async function removeAgencyLogo() {
+  const response = await authed('/users/me/agency/logo', { method: 'DELETE' });
+  if (!response.ok) throw await errorFrom(response, 'Could not remove the logo');
+  return (await response.json())?.agency || null;
+}
+
+/** Make a trip an agency trip (its public link turns on) or a personal one. Owner only. */
+export async function setAgencyTrip(tripId, isAgencyTrip) {
+  const response = await authed(`/trips/${encodeURIComponent(tripId)}/agency`, {
+    method: 'PUT',
+    body: JSON.stringify({ isAgencyTrip }),
+  });
+  if (!response.ok) throw await errorFrom(response, 'Could not change the trip');
+  return response.json(); // { isAgencyTrip, publicLinkId }
+}
+
+// ── A trip's public link, in the app ──
+
+/** The plan as the public page shows it (no sign-in). 404 → err.status === 404. */
+export async function getPublicTrip(shareId) {
+  const response = await fetch(`${API_URL}/public/trips/${encodeURIComponent(shareId)}`);
+  if (!response.ok) throw await errorFrom(response, 'Could not load the trip');
+  return response.json();
+}
+
+/** Signed in: the trip's id if you're on it, else null. */
+export async function getMyTripFromLink(shareId) {
+  const response = await authed(`/public/trips/${encodeURIComponent(shareId)}/me`);
+  if (!response.ok) throw await errorFrom(response, 'Could not check the trip');
+  return (await response.json())?.tripId || null;
+}
+
+/** "Get live updates": join an agency trip from its link, as a viewer. { tripId, alreadyMember } */
+export async function joinFromPublicLink(shareId) {
+  const response = await authed(`/public/trips/${encodeURIComponent(shareId)}/join`, { method: 'POST' });
+  if (!response.ok) throw await errorFrom(response, 'Could not join the trip');
+  return response.json();
+}
+
+/** Links for an agency's contact buttons. */
+export function agencyContactLinks(agency, tripName) {
+  if (!agency) return {};
+  const text = tripName ? `?text=${encodeURIComponent(`Hi ${agency.name}, about my trip "${tripName}": `)}` : '';
+  return {
+    call: agency.phone ? `tel:${agency.phone.replace(/[^\d+]/g, '')}` : null,
+    whatsApp: agency.whatsApp ? `https://wa.me/${agency.whatsApp}${text}` : null,
+    email: agency.email ? `mailto:${agency.email}` : null,
+  };
+}

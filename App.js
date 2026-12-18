@@ -178,8 +178,8 @@ preloadPublic(HOME_STATIC_IMAGES);
  * My Trips → Join a trip.
  */
 const linking = {
-  // https://wayraa.com/join/<id> and shared stories
-  // (https://wayraa.com/community/journal/<id>) open here directly on Android
+  // https://wayraa.com/join/<id>, trip links (https://wayraa.com/t/<id>) and
+  // shared stories (https://wayraa.com/community/journal/<id>) open here directly on Android
   // (App Links: app.json intentFilters + wayraa.com/.well-known/assetlinks.json).
   prefixes: [Linking.createURL('/'), 'wayraa://', 'https://wayraa.com'],
   config: {
@@ -194,6 +194,8 @@ const linking = {
             initialRouteName: 'MyTripsHome',
             screens: {
               JoinTrip: 'join/:inviteId',
+              // A trip's public link: the plan, or the trip itself if you're on it.
+              PublicTrip: 't/:shareId',
             },
           },
           // A shared story opens on the Community tab, its list underneath

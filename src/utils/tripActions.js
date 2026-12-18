@@ -1,9 +1,11 @@
 import { showAlert } from '../components/AppDialog';
 
 /** Edit / Delete menu for a trip (a bottom sheet, the same on iOS and Android). */
-export function showTripActionMenu({ tripName, onEdit, onDelete }) {
+export function showTripActionMenu({ tripName, onEdit, onDelete, agencyToggle }) {
   showAlert(tripName, undefined, [
     { text: 'Edit trip', onPress: onEdit },
+    // Agencies only: an agency trip (customers' link, no budget) or a personal one.
+    ...(agencyToggle ? [{ text: agencyToggle.text, onPress: agencyToggle.onPress }] : []),
     { text: 'Delete trip', style: 'destructive', onPress: onDelete },
     { text: 'Cancel', style: 'cancel' },
   ]);
