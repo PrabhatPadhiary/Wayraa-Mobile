@@ -27,6 +27,7 @@ import {
 } from '../services';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { showAlert, AppDialogHost } from './AppDialog';
+import PublicLinkCard from './PublicLinkCard';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
 import QRCode from 'react-native-qrcode-svg';
 
@@ -400,6 +401,9 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
               {!!error && <Text style={styles.error}>{error}</Text>}
             </View>
           )}
+
+          {/* The plan as a web page, for people who aren't joining (no sign-in). */}
+          {canInvite && !!trip?.id && <PublicLinkCard trip={trip} isOwner={isOwner} />}
 
           {/* Members */}
           <Text style={styles.sectionLabel}>

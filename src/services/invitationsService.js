@@ -102,6 +102,46 @@ export async function resetShareLink(tripId, role) {
   return links;
 }
 
+// ── Public link: the plan as a web page anyone with the link can open ──
+
+/** Where a trip's public link points (the website shows the plan, no sign-in). */
+export const PUBLIC_TRIP_WEB_BASE = 'https://wayraa.com/t/';
+
+const publicLink = (data) => (data?.id ? { id: data.id, link: `${PUBLIC_TRIP_WEB_BASE}${data.id}` } : null);
+
+/**
+ * The trip's public link, or null when it's off. Owners and editors.
+ * Backend: GET /api/trips/{tripId}/public-link
+ */
+export async function getPublicLink(tripId) {
+  const response = await authedFetch(`/trips/${encodeURIComponent(tripId)}/public-link`);
+  if (response.status === 403) throw new ForbiddenError('Only the owner and editors can share the trip.');
+  if (!response.ok) throw await errorFrom(response, 'Could not load the public link');
+  return publicLink(await response.json());
+}
+
+/**
+ * Turn the public link on, or replace it (the old one stops working). Owner only.
+ * Backend: POST /api/trips/{tripId}/public-link
+ */
+export async function createPublicLink(tripId) {
+  const response = await authedFetch(`/trips/${encodeURIComponent(tripId)}/public-link`, { method: 'POST' });
+  if (response.status === 403) throw new ForbiddenError('Only the trip owner can change the public link.');
+  if (!response.ok) throw await errorFrom(response, 'Could not make the public link');
+  return publicLink(await response.json());
+}
+
+/**
+ * Turn the public link off. Owner only.
+ * Backend: DELETE /api/trips/{tripId}/public-link
+ */
+export async function deletePublicLink(tripId) {
+  const response = await authedFetch(`/trips/${encodeURIComponent(tripId)}/public-link`, { method: 'DELETE' });
+  if (response.status === 403) throw new ForbiddenError('Only the trip owner can turn off the public link.');
+  if (!response.ok) throw await errorFrom(response, 'Could not turn off the public link');
+  return null;
+}
+
 /**
  * Create an invite link. Owners and editors only.
  * Backend: POST /api/trips/{tripId}/invitations
