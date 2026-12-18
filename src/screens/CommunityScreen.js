@@ -316,7 +316,7 @@ export default function CommunityScreen({ navigation }) {
   return (
     // Top padding comes from the floating header (it clears the notch itself).
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+      <StatusBar barStyle="dark-content" />
 
       <FlatList
         ref={listRef}

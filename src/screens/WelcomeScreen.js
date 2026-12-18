@@ -174,7 +174,7 @@ export default function WelcomeScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
+      <StatusBar barStyle="dark-content" />
 
       <WelcomeScene style={styles.scene} paused={showAuthSheet} compact={compact} />
 

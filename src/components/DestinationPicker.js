@@ -287,7 +287,7 @@ export default function DestinationPicker({
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" animated />
+      <StatusBar barStyle="dark-content" animated />
 
       <ScrollView
         keyboardShouldPersistTaps="handled"

@@ -591,7 +591,7 @@ export default function CreateTripScreen({ navigation, route }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" animated />
+      <StatusBar barStyle="dark-content" animated />
 
       {/* Header: close (or back to "Where to?" after picking there) and the title. */}
       <View style={[styles.header, { paddingTop: insets.top + SIZES.spacing_sm }]}>

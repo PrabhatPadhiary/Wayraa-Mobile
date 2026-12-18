@@ -792,7 +792,7 @@ export default function MyTripsScreen({ navigation }) {
   if (needsAuth) {
     return (
       <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-        <StatusBar barStyle="dark-content" backgroundColor={COLORS.backgroundWarm} />
+        <StatusBar barStyle="dark-content" />
         <View style={styles.guest}>
           <View style={styles.guestScene}>
             <TravelScene style={styles.guestSceneFill} />
@@ -839,7 +839,7 @@ export default function MyTripsScreen({ navigation }) {
     // No top safe-area padding here: the floating header already clears the
     // status bar / notch itself, and content is offset by its measured height.
     <SafeAreaView style={styles.screen} edges={['left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+      <StatusBar barStyle="dark-content" />
 
       {/* A trip you started creating but didn't finish. */}
       {headerHeight > 0 && (

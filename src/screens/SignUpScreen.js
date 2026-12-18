@@ -89,7 +89,7 @@ export default function SignUpScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         style={styles.content}
         behavior="padding"

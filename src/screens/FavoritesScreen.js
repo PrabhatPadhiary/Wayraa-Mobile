@@ -555,7 +555,7 @@ export default function FavoritesScreen({ navigation }) {
   if (needsAuth) {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+        <StatusBar barStyle="dark-content" />
         <SignInPrompt
           icon="heart-outline"
           title="Save places you love"
@@ -582,7 +582,7 @@ export default function FavoritesScreen({ navigation }) {
     // No top safe-area padding: the floating header already clears the
     // status bar / notch, and content is offset by its measured height.
     <SafeAreaView style={styles.screen} edges={['left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+      <StatusBar barStyle="dark-content" />
 
       {loading ? (
         // Offset below the floating header, like the real list.

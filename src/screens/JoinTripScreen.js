@@ -263,7 +263,7 @@ export default function JoinTripScreen({ navigation, route }) {
   if (needsAuth) {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+        <StatusBar barStyle="dark-content" />
         <SignInPrompt
           icon="people-outline"
           title="Sign in to join the trip"
@@ -321,7 +321,7 @@ export default function JoinTripScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         {/* Back: above the content, so it stays put while you scroll. */}
         <TouchableOpacity

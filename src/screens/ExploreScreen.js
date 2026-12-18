@@ -1162,7 +1162,7 @@ export default function ExploreScreen({ route, navigation }) {
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
-      <StatusBar barStyle="dark-content" backgroundColor={PAGE_GRADIENT[0]} />
+      <StatusBar barStyle="dark-content" />
       {/* The page: a soft slate-to-white wash from top to bottom (stays put
           while the content scrolls over it). */}
       <LinearGradient colors={PAGE_GRADIENT} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
@@ -1716,7 +1716,9 @@ export default function ExploreScreen({ route, navigation }) {
           >
             {(Platform.OS === 'ios' || ANDROID_BLUR) && (
               <BlurView
-                intensity={50}
+                // iPhone: a heavier blur so the cards passing under turn to
+                // soft colour instead of staying readable.
+                intensity={Platform.OS === 'ios' ? 80 : 50}
                 tint="light"
                 style={StyleSheet.absoluteFill}
                 blurTarget={Platform.OS === 'android' ? homeBlurTarget : undefined}
@@ -1924,7 +1926,7 @@ const styles = StyleSheet.create({
   headerGlassFill: {
     // Over a real blur (iPhone, Android 12+), a light wash keeps it bright:
     // Android's blur lets dark photos through more, so it gets a little more.
-    backgroundColor: Platform.OS === 'ios' ? 'rgba(246, 248, 250, 0.55)' : 'rgba(246, 248, 250, 0.7)',
+    backgroundColor: Platform.OS === 'ios' ? 'rgba(238, 243, 247, 0.68)' : 'rgba(246, 248, 250, 0.7)',
   },
   // Android 11 and older: no blur, so a denser frost keeps what's behind soft.
   headerGlassFillDense: {

@@ -119,7 +119,7 @@ export default function LoginScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         style={styles.content}
         behavior="padding"
