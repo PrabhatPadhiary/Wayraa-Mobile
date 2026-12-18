@@ -28,6 +28,7 @@ import { normalizePhotoUrl } from '../utils/placePhotos';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import Skeleton from '../components/Skeleton';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
+import { useBottomBar } from '../context/BottomBarContext';
 import { showSignIn } from '../components/SignInHost';
 
 /**
@@ -105,6 +106,16 @@ export default function JoinTripScreen({ navigation, route }) {
   const [photoFailed, setPhotoFailed] = useState(false);
   // Something's copied: offer Paste (checking doesn't read it, so no prompt).
   const [hasClip, setHasClip] = useState(false);
+
+  // Joining is one task with its own back arrow: no tab bar under it (it
+  // comes back on leaving). From a scanned QR or a link, the bar's tabs would
+  // only lead away before the trip's been joined.
+  const { claimBar, releaseBar } = useBottomBar();
+  const barOwner = route?.key || 'JoinTrip';
+  useFocusEffect(useCallback(() => {
+    claimBar(barOwner, { away: true });
+    return () => releaseBar(barOwner);
+  }, [claimBar, releaseBar, barOwner]));
 
   useFocusEffect(useCallback(() => {
     let live = true;
