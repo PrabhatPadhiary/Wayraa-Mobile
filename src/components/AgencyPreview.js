@@ -125,8 +125,8 @@ export default function AgencyPreview({ name, city, logoUri, verified, contacts 
         <Text style={[styles.name, !name?.trim() && styles.placeholder]} numberOfLines={1}>
           {name?.trim() || 'Your agency name'}
         </Text>
-        {verified && <VerifiedTick />}
       </View>
+      {verified && <View style={styles.verified}><VerifiedTick /></View>}
       {!!city?.trim() && (
         <View style={styles.metaRow}>
           <Ionicons name="location-outline" size={13} color={COLORS.textMuted} />
@@ -196,6 +196,7 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: SIZES.spacing_md, maxWidth: '100%' },
   name: { flexShrink: 1, fontSize: SIZES.lg + 1, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   placeholder: { color: COLORS.textLight },
+  verified: { marginTop: 6 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 3, maxWidth: '100%' },
   meta: { flexShrink: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   footer: { alignSelf: 'stretch', marginTop: SIZES.spacing_base, gap: SIZES.spacing_sm },

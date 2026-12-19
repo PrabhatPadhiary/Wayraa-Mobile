@@ -62,8 +62,8 @@ export default function VerifyAgenciesScreen({ navigation }) {
         <View style={styles.text}>
           <View style={styles.nameRow}>
             <Text style={styles.name} numberOfLines={1}>{a.name}</Text>
-            {a.verified && <VerifiedTick />}
           </View>
+          {a.verified && <View style={styles.verified}><VerifiedTick /></View>}
           <Text style={styles.meta} numberOfLines={1}>{[a.city, a.ownerName].filter(Boolean).join(' · ')}</Text>
           {!!a.ownerEmail && <Text style={styles.meta} numberOfLines={1}>{a.ownerEmail}</Text>}
         </View>
@@ -141,6 +141,7 @@ const styles = StyleSheet.create({
   initials: { fontSize: SIZES.base, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
   text: { flex: 1, minWidth: 0 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  verified: { alignSelf: 'flex-start', marginTop: 3, marginBottom: 2 },
   name: { flexShrink: 1, fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   meta: { fontSize: SIZES.xs, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SIZES.spacing_md },
