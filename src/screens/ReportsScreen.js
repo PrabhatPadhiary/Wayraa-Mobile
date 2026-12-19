@@ -4,19 +4,19 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import { ScreenHeader } from '../components';
-import { getOpenReports, removeReported, dismissReports, suspendUser, REPORT_REASONS } from '../services';
+import { getOpenReports, removeReported, dismissReports, suspendUser, REPORT_REASONS, AGENCY_REPORT_REASONS } from '../services';
 import { showAlert } from '../components/AppDialog';
 import { RowListSkeleton } from '../components/skeletons';
 import { timeAgo } from '../components/JournalCard';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 
-const REASON_LABEL = Object.fromEntries(REPORT_REASONS.map((r) => [r.key, r.label]));
+const REASON_LABEL = Object.fromEntries([...REPORT_REASONS, ...AGENCY_REPORT_REASONS].map((r) => [r.key, r.label]));
 
-const KIND_LABEL = { story: 'Story', comment: 'Comment', profile: 'Profile' };
+const KIND_LABEL = { story: 'Story', comment: 'Comment', profile: 'Profile', agency: 'Agency' };
 
 /**
  * Reports to review (moderators only, from Settings or a "New report" push):
- * every reported story, comment and profile, with Remove (or Clear bio) or Dismiss.
+ * every reported story, comment, profile and agency, with Remove (or Clear bio) or Dismiss.
  */
 export default function ReportsScreen({ navigation }) {
   // The bottom bar slides away while scrolling down, back on scroll up.
@@ -64,6 +64,20 @@ export default function ReportsScreen({ navigation }) {
   };
 
   const confirmRemove = (item) => {
+    if (item.kind === 'agency') {
+      const name = item.journalTitle || 'this agency';
+      showAlert(
+        `Remove ${name}?`,
+        'Its agency name, logo and contact details are deleted, and its trips stop showing them. The account and its trips stay; suspend it if the person is the problem.',
+        [
+          { text: 'Remove agency', style: 'destructive', icon: 'trash-outline', onPress: () => act(item, 'remove') },
+          { text: `Remove and suspend ${item.authorName || 'owner'}`, style: 'destructive', icon: 'ban-outline', onPress: () => act(item, 'suspend') },
+          { text: 'Cancel', style: 'cancel' },
+        ],
+        { sheet: true },
+      );
+      return;
+    }
     const profile = item.kind === 'profile';
     const what = item.kind === 'story' ? 'story' : 'comment';
     showAlert(
@@ -89,7 +103,7 @@ export default function ReportsScreen({ navigation }) {
 
   const openStory = (item) => {
     // Same stack (Home's), so back comes here.
-    if (item.kind === 'profile') {
+    if (item.kind === 'profile' || item.kind === 'agency') {
       navigation.navigate('UserProfile', { userId: item.targetId, name: item.authorName });
       return;
     }
@@ -106,7 +120,7 @@ export default function ReportsScreen({ navigation }) {
     return (
       <View style={styles.card}>
         <View style={styles.cardHead}>
-          <View style={[styles.kind, item.kind === 'story' ? styles.kindStory : item.kind === 'profile' ? styles.kindProfile : styles.kindComment]}>
+          <View style={[styles.kind, item.kind === 'story' ? styles.kindStory : item.kind === 'profile' ? styles.kindProfile : item.kind === 'agency' ? styles.kindAgency : styles.kindComment]}>
             <Text style={styles.kindText}>{KIND_LABEL[item.kind] || 'Report'}</Text>
           </View>
           <Text style={styles.meta} numberOfLines={1}>
@@ -117,13 +131,13 @@ export default function ReportsScreen({ navigation }) {
 
         <TouchableOpacity onPress={() => openStory(item)} activeOpacity={0.7} accessibilityRole="link">
           <Text style={styles.by} numberOfLines={1}>
-            {item.kind === 'story' ? 'By' : item.kind === 'profile' ? 'Profile of' : 'Comment by'} {item.authorName || 'a traveller'}
+            {item.kind === 'story' ? 'By' : item.kind === 'profile' ? 'Profile of' : item.kind === 'agency' ? 'Agency run by' : 'Comment by'} {item.authorName || 'a traveller'}
             {item.kind === 'comment' && item.journalTitle ? ` on “${item.journalTitle}”` : ''}
           </Text>
-          {item.kind === 'story' && !!item.journalTitle && <Text style={styles.title}>{item.journalTitle}</Text>}
+          {(item.kind === 'story' || item.kind === 'agency') && !!item.journalTitle && <Text style={styles.title}>{item.journalTitle}</Text>}
           {!!item.content && <Text style={styles.content} numberOfLines={6}>{item.content}</Text>}
           {item.kind === 'profile' && !item.content && <Text style={styles.content}>No bio. Check their name and photo.</Text>}
-          <Text style={styles.open}>Open {item.kind === 'story' ? 'story' : item.kind === 'profile' ? 'profile' : 'in story'} ›</Text>
+          <Text style={styles.open}>Open {item.kind === 'story' ? 'story' : item.kind === 'profile' || item.kind === 'agency' ? 'profile' : 'in story'} ›</Text>
         </TouchableOpacity>
 
         {(item.details || []).length > 0 && (
@@ -141,7 +155,7 @@ export default function ReportsScreen({ navigation }) {
                 <Text style={styles.dismissText}>Dismiss</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.button, styles.remove]} onPress={() => confirmRemove(item)} accessibilityRole="button">
-                <Text style={styles.removeText}>{item.kind === 'profile' ? 'Clear bio' : 'Remove'}</Text>
+                <Text style={styles.removeText}>{item.kind === 'profile' ? 'Clear bio' : item.kind === 'agency' ? 'Remove agency' : 'Remove'}</Text>
               </TouchableOpacity>
             </>
           )}
@@ -156,7 +170,7 @@ export default function ReportsScreen({ navigation }) {
       <View style={styles.state}>
         <Feather name={error ? 'cloud-off' : 'check-circle'} size={36} color={COLORS.textMuted} />
         <Text style={styles.stateTitle}>{error || 'Nothing to review'}</Text>
-        {!error && <Text style={styles.stateText}>Reported stories and comments show up here.</Text>}
+        {!error && <Text style={styles.stateText}>Reported stories, comments, profiles and agencies show up here.</Text>}
       </View>
     );
   };
@@ -222,6 +236,7 @@ const styles = StyleSheet.create({
   kindStory: { backgroundColor: '#FDEBDD' },
   kindComment: { backgroundColor: '#E6EEF5' },
   kindProfile: { backgroundColor: '#EDE6F5' },
+  kindAgency: { backgroundColor: '#E3EEF7' },
   kindText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   meta: { flex: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   reasons: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.error, includeFontPadding: false },

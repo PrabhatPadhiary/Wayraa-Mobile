@@ -67,8 +67,10 @@ function ExploreStack({ route }) {
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="TripDetail" component={TripDetailScreen} />
       <Stack.Screen name="AgencyProfile" component={AgencyProfileScreen} />
-      {/* Reports to review: from the bell's notifications (and their push). */}
+      {/* Reports to review, new agencies to verify: from the bell's
+          notifications (and their push). */}
       <Stack.Screen name="Reports" component={ReportsScreen} />
+      <Stack.Screen name="VerifyAgencies" component={VerifyAgenciesScreen} />
     </Stack.Navigator>
   );
 }

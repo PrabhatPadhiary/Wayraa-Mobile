@@ -44,6 +44,7 @@ const TYPE_ICON = {
   reply: { name: 'return-down-forward', bg: COLORS.primaryLight },
   trip_story: { name: 'book', bg: COLORS.accent },
   report: { name: 'flag', bg: COLORS.error },
+  agency_new: { name: 'briefcase', bg: COLORS.primary },
 };
 
 /**
@@ -118,6 +119,10 @@ export default function NotificationsScreen({ navigation }) {
       navigation.navigate('Reports'); // same stack as the bell
       return;
     }
+    if (item.type === 'agency_new') {
+      navigation.navigate('VerifyAgencies');
+      return;
+    }
     // Stories and trips open on top of the notifications (this stack has
     // them), so back comes back here, and Home stays the Home tab.
     if (item.journalId) {
@@ -157,7 +162,7 @@ export default function NotificationsScreen({ navigation }) {
           !last && styles.rowDivider,
         ]}
         onPress={() => openTrip(item)}
-        disabled={!item.tripId && !item.journalId && item.type !== 'report'}
+        disabled={!item.tripId && !item.journalId && item.type !== 'report' && item.type !== 'agency_new'}
         activeOpacity={0.75}
         accessibilityRole="button"
         accessibilityLabel={`${item.isRead ? '' : 'New. '}${item.body}. ${item.title}, ${timeAgo(item.createdAt)}`}

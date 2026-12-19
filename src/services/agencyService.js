@@ -40,6 +40,25 @@ async function errorFrom(response, fallback) {
   return err;
 }
 
+// ── Reporting an agency (from its card on a trip) ──
+
+export const AGENCY_REPORT_REASONS = [
+  { key: 'fake', label: 'Not a real agency' },
+  { key: 'impersonation', label: 'Using another company\'s name' },
+  { key: 'scam', label: 'Scam or asked for money' },
+  { key: 'other', label: 'Something else' },
+];
+
+/** Report the agency on a trip: { tripId } or { shareId } (public link), reason key. */
+export async function reportAgency({ tripId, shareId }, reason, details) {
+  const response = await authed('/agencies/report', {
+    method: 'POST',
+    body: JSON.stringify({ tripId: tripId || null, shareId: shareId || null, reason, details: details || null }),
+  });
+  if (!response.ok) throw await errorFrom(response, 'Couldn\'t send the report');
+  return response.json();
+}
+
 // ── Your agency profile ──
 
 // The last one seen, saved on the phone for this account (like the profile),

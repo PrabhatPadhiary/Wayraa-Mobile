@@ -218,7 +218,7 @@ export default function PublicTripScreen({ navigation, route }) {
 
           {/* The agency */}
           {!!agency && (
-            <AgencyTripCard agency={agency} tripName={trip.name} style={styles.agencyCard} />
+            <AgencyTripCard agency={agency} tripName={trip.name} reportFrom={{ shareId }} style={styles.agencyCard} />
           )}
 
           {/* Live updates (agency trips) */}

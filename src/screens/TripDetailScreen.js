@@ -2114,6 +2114,7 @@ export default function TripDetailScreen({ navigation, route }) {
               tripName={trip.name}
               isOwner={isOwner}
               onSend={canInvite ? () => setTravellersOpen(true) : undefined}
+              reportFrom={{ tripId: trip.id }}
             />
           )}
 

@@ -104,7 +104,7 @@ setupNotificationHandler(openTripId, openJournalId);
  */
 let pendingOpen = null;
 function openTripFromNotification(data) {
-  if (!data?.tripId && !data?.journalId && data?.type !== 'report') return;
+  if (!data?.tripId && !data?.journalId && data?.type !== 'report' && data?.type !== 'agency_new') return;
   const root = navigationRef.isReady() ? navigationRef.getRootState() : null;
   const signedIn = root?.routes?.some((r) => r.name === 'Main');
   if (!signedIn) {
@@ -115,6 +115,11 @@ function openTripFromNotification(data) {
   // Moderators: a new report opens Reports.
   if (data.type === 'report') {
     navigationRef.navigate('Main', { screen: 'Explore', params: { screen: 'Reports', initial: false } });
+    return;
+  }
+  // Moderators: a new agency opens Agencies to verify.
+  if (data.type === 'agency_new') {
+    navigationRef.navigate('Main', { screen: 'Explore', params: { screen: 'VerifyAgencies', initial: false } });
     return;
   }
   if (data.journalId) {
