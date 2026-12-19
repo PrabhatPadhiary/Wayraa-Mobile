@@ -2,7 +2,8 @@ import React, { useState, useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { getTripDrafts, clearTripDraft } from '../services/tripDraft';
 import { formatDateRange } from '../utils/tripDates';
 import { showAlert } from './AppDialog';
@@ -27,6 +28,8 @@ import { showAlert } from './AppDialog';
  *   screens that lay it over content
  */
 export default function UnfinishedTripCard({ navigation, upcoming, style, onHeight }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [drafts, setDrafts] = useState([]);
   const [width, setWidth] = useState(0); // one page = the full width
   const [page, setPage] = useState(0);
@@ -103,7 +106,7 @@ export default function UnfinishedTripCard({ navigation, upcoming, style, onHeig
         accessibilityLabel={`Continue planning ${draft.tripName || 'your trip'}`}
       >
         <View style={styles.icon}>
-          <Feather name="edit-3" size={15} color={COLORS.accentDeep} />
+          <Feather name="edit-3" size={15} color={COLORS.accentText} />
         </View>
         <View style={styles.body}>
           <Text style={styles.title} numberOfLines={1}>
@@ -158,7 +161,7 @@ export default function UnfinishedTripCard({ navigation, upcoming, style, onHeig
 }
 
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -169,7 +172,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     overflow: 'hidden',
   },
   dots: {
@@ -182,7 +185,7 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#D5DCE2',
+    backgroundColor: isDark ? '#364757' : '#D5DCE2',
   },
   dotOn: {
     width: 16,
@@ -195,7 +198,7 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   // The text gives way (cut with "…"); Continue and ✕ always keep their room.
   body: {
@@ -227,7 +230,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   close: {
@@ -237,4 +240,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-});
+}));

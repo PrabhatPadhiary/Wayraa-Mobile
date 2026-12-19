@@ -10,7 +10,8 @@ import {
 import SheetModal from './SheetModal';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { formatDay } from '../utils/tripDates';
 import DateRangeCalendar, { nightsBetween } from './DateRangeCalendar';
 
@@ -26,6 +27,7 @@ function dayLabel(iso) {
  */
 /** "9 days · 8 nights" (or "Day trip · 1 day") for a range; nothing until both dates are set. */
 export function TripLengthPill({ startDate, endDate, style }) {
+  const styles = useStyles();
   const nights = nightsBetween(startDate, endDate);
   if (nights == null) return null;
   return (
@@ -40,6 +42,8 @@ export function TripLengthPill({ startDate, endDate, style }) {
 }
 
 export function DateRangeSummary({ startDate, endDate, startLabel = 'Arrive', endLabel = 'Leave', showLength = true }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   return (
     <View style={styles.summaryWrap}>
     {/* Arrive → Leave on one line; the length on its own line under it. */}
@@ -68,6 +72,8 @@ export function DateRangeSummary({ startDate, endDate, startLabel = 'Arrive', en
  * trip's length sits under the field, outside the box.
  */
 export function DateRangeField({ startDate, endDate, onPress, startLabel, endLabel }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   return (
     <View>
     <TouchableOpacity
@@ -107,6 +113,8 @@ export default function DateRangeSheet({
   onClose,
   onApply,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const [range, setRange] = useState({ startDate: startDate || null, endDate: endDate || null });
 
@@ -177,7 +185,7 @@ export default function DateRangeSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // Summary
   summaryWrap: {
     alignSelf: 'stretch',
@@ -217,12 +225,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_sm,
     paddingVertical: 3,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   nightsText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
 
@@ -236,7 +244,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   fieldBody: {
     flex: 1,
@@ -249,7 +257,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
   sheet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -288,7 +296,7 @@ const styles = StyleSheet.create({
     marginBottom: SIZES.spacing_sm,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   footer: {
@@ -328,4 +336,4 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-});
+}));

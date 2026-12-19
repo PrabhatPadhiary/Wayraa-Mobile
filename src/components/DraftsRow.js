@@ -4,7 +4,8 @@ import Image from './PlaceImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { fallbackGradientFor } from './PlaceTile';
 import { Feather } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import {
   listStoryDrafts, subscribeStoryDrafts, deleteStoryDraft, restoreStoryDraft, draftSummary,
 } from '../services/storyDraft';
@@ -24,6 +25,8 @@ import { showAppToast } from './AppToast';
  * @param {boolean} [inset]      pad the row to the screen edges (in a padded form)
  */
 export default function DraftsRow({ onOpen, excludeId, title = 'Continue a draft', style, inset = true }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [drafts, setDrafts] = useState([]);
   const load = useCallback(() => {
     listStoryDrafts().then(setDrafts).catch(() => {});
@@ -128,7 +131,7 @@ export default function DraftsRow({ onOpen, excludeId, title = 'Continue a draft
 
 const CARD_W = 132;
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // Written out (RN 0.88: spreading absoluteFillObject does nothing).
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   center: { justifyContent: 'center', alignItems: 'center' },
@@ -168,7 +171,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: SIZES.radius_full,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: isDark ? 'rgba(23, 33, 42, 0.9)' : 'rgba(255,255,255,0.92)',
   },
   tagText: {
     fontSize: 10,
@@ -220,9 +223,9 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: 'rgba(255,255,255,0.3)',
+    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255,255,255,0.3)',
   },
   progressBitOn: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
-});
+}));

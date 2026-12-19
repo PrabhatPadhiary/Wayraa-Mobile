@@ -1,12 +1,14 @@
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, StatusBar, RefreshControl, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { EmptyState } from '../components';
 import { useStoryPlaces, TravelStyle, WhereBeen, StoryGrid, placesOf } from '../components/TravellerSections';
+import { useMorphMenu } from '../components/MorphMenu';
 import RankBadge from '../components/RankBadge';
 import { ProfileSceneBack, ProfileSceneFront, SCENE_W, SCENE_H } from '../components/ProfileScene';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
@@ -59,6 +61,8 @@ function listPlaces(names) {
  * Someone you blocked shows a note with Unblock instead of their stories.
  */
 export default function UserProfileScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const onBarScroll = useHideTabBarOnScroll();
   const { userId, name: initialName, photoUrl: initialPhoto } = route?.params || {};
   // Shown at once: the last copy, or their stories from the Community feed.
@@ -68,6 +72,9 @@ export default function UserProfileScreen({ navigation, route }) {
   const [error, setError] = useState('');
   const [missing, setMissing] = useState(false);
   const insets = useSafeAreaInsets();
+  // The ⋯ on the cover grows into Report / Block.
+  const moreMenu = useMorphMenu();
+  const moreRef = useRef(null);
   const [myUserId, setMyUserId] = useState(null);
   const [activePlace, setActivePlace] = useState(null);
 
@@ -125,13 +132,17 @@ export default function UserProfileScreen({ navigation, route }) {
     }
   };
 
-  const openMenu = () => showAlert(name, undefined, [
-    { text: `Report ${name}`, icon: 'flag-outline', onPress: () => reportProfile({ id: userId, name }) },
-    isBlocked
-      ? { text: `Unblock ${name}`, icon: 'person-add-outline', onPress: unblock }
-      : { text: `Block ${name}`, style: 'destructive', icon: 'ban-outline', onPress: block },
-    { text: 'Cancel', style: 'cancel' },
-  ]);
+  const openMenu = () => moreMenu.open(moreRef, {
+    key: 'profile',
+    look: { bg: 'rgba(0,0,0,0.35)', icon: 'ellipsis-horizontal', iconColor: COLORS.white },
+    title: (name || 'Traveller').toUpperCase(),
+    items: [
+      { key: 'report', label: `Report ${name}`, sub: 'Tell us what\'s wrong', icon: 'flag-outline', onPress: () => reportProfile({ id: userId, name }) },
+      isBlocked
+        ? { key: 'unblock', label: `Unblock ${name}`, sub: 'See their stories again', icon: 'person-add-outline', onPress: unblock }
+        : { key: 'block', label: `Block ${name}`, sub: 'Hide their stories and comments', icon: 'ban-outline', tone: 'destructive', onPress: block },
+    ],
+  });
 
   const dropStory = (id) => setProfile((p) => (p ? { ...p, storyCount: Math.max(0, (p.storyCount || 1) - 1), stories: p.stories.filter((x) => x.id !== id) } : p));
   const storyMenu = (item) => openStoryMenu({
@@ -362,7 +373,8 @@ export default function UserProfileScreen({ navigation, route }) {
       </TouchableOpacity>
       {signedIn && !isMe && !!profile && (
         <TouchableOpacity
-          style={[styles.roundButton, { top: insets.top + SIZES.spacing_sm, right: SIZES.spacing_base }]}
+          ref={moreRef}
+          style={[styles.roundButton, { top: insets.top + SIZES.spacing_sm, right: SIZES.spacing_base }, moreMenu.isHidden('profile') && { opacity: 0 }]}
           onPress={openMenu}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityRole="button"
@@ -371,11 +383,13 @@ export default function UserProfileScreen({ navigation, route }) {
           <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.white} />
         </TouchableOpacity>
       )}
+      {/* Report / Block, grown out of the ⋯. */}
+      {moreMenu.element}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm,
@@ -402,7 +416,7 @@ const styles = StyleSheet.create({
   cover: {
     width: '100%',
     overflow: 'hidden',
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   coverShade: {
     position: 'absolute',
@@ -530,7 +544,7 @@ const styles = StyleSheet.create({
   showAll: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   gridWrap: {
@@ -594,4 +608,4 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-});
+}));

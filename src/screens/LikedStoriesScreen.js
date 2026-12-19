@@ -2,7 +2,8 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, StatusBar, RefreshControl } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { ScreenHeader, JournalCard, EmptyState } from '../components';
 import { getLikedJournals, getStoredUser, toggleLike, setLiked, primeJournal, prefetchJournal } from '../services';
 import { openStoryMenu, isMyStory } from '../utils/storyActions';
@@ -25,6 +26,8 @@ function failureText(e, fallback) {
  * the next refresh, so a slip of the thumb can be undone.
  */
 export default function LikedStoriesScreen({ navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   const onBarScroll = useHideTabBarOnScroll();
   const [stories, setStories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -80,7 +83,7 @@ export default function LikedStoriesScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
       <FlatList
         onScroll={onBarScroll}
         {...onBarScroll.drag}
@@ -147,7 +150,7 @@ export default function LikedStoriesScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm,
@@ -195,4 +198,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

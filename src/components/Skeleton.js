@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Animated, Easing } from 'react-native';
 import { SIZES } from '../constants';
+import { useTheme } from '../context/ThemeContext';
 
 // One pulse shared by every skeleton on screen, so they all fade in sync and
 // only a single animation runs no matter how many placeholders are mounted.
@@ -50,6 +51,7 @@ function stopPulse() {
  * @param {object} [style]
  */
 export default function Skeleton({ width = '100%', height = 16, radius = SIZES.radius_sm, style }) {
+  const { isDark } = useTheme();
   useEffect(() => {
     startPulse();
     return stopPulse;
@@ -58,7 +60,7 @@ export default function Skeleton({ width = '100%', height = 16, radius = SIZES.r
   return (
     <Animated.View
       style={[
-        { width, height, borderRadius: radius, backgroundColor: '#E4E8EB', opacity: pulse },
+        { width, height, borderRadius: radius, backgroundColor: isDark ? '#223040' : '#E4E8EB', opacity: pulse },
         style,
       ]}
     />

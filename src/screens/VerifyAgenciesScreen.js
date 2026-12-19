@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, FlatList, StatusBar, ActivityIndicator, Refresh
 import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { ScreenHeader } from '../components';
 import { showAlert } from '../components/AppDialog';
 import { initialsOf, VerifiedTick } from '../components/AgencyPreview';
@@ -15,6 +16,8 @@ import { getAllAgencies, setAgencyVerified } from '../services';
  * trips show the tick. Unverified ones first.
  */
 export default function VerifyAgenciesScreen({ navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   const [headerHeight, setHeaderHeight] = useState(0);
   const [list, setList] = useState(null);
   const [error, setError] = useState('');
@@ -93,7 +96,7 @@ export default function VerifyAgenciesScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
       {list === null ? (
         <ActivityIndicator color={COLORS.accent} style={[styles.loading, { marginTop: headerHeight + 40 }]} />
       ) : (
@@ -128,15 +131,15 @@ export default function VerifyAgenciesScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.backgroundWarm },
   content: { paddingHorizontal: SIZES.spacing_base, paddingBottom: 140, gap: SIZES.spacing_md },
   loading: { alignSelf: 'center' },
   backButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { fontSize: SIZES.lg + 2, lineHeight: 26 },
-  card: { padding: SIZES.spacing_base, borderRadius: SIZES.radius_lg, backgroundColor: COLORS.white },
+  card: { padding: SIZES.spacing_base, borderRadius: SIZES.radius_lg, backgroundColor: COLORS.surface },
   row: { flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_md },
-  logo: { width: 48, height: 48, borderRadius: 14, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.primary },
+  logo: { width: 48, height: 48, borderRadius: 14, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.primaryFill },
   logoImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   initials: { fontSize: SIZES.base, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
   text: { flex: 1, minWidth: 0 },
@@ -152,4 +155,4 @@ const styles = StyleSheet.create({
   switchLabelOn: { color: COLORS.success },
   error: { marginBottom: SIZES.spacing_md, textAlign: 'center', fontSize: SIZES.sm, fontFamily: 'Poppins_500Medium', color: COLORS.error },
   empty: { marginTop: 40, textAlign: 'center', fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted },
-});
+}));

@@ -16,7 +16,8 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeInDown, FadeInLeft, FadeInRight } from 'react-native-reanimated';
-import { COLORS, SIZES, PALETTE } from '../constants';
+import { SIZES, PALETTE } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { ScreenHeader } from '../components';
 import { showAlert } from '../components/AppDialog';
 import AgencyPreview from '../components/AgencyPreview';
@@ -62,6 +63,8 @@ const contactsOf = (f) => ({
 
 /** One row of a form card: icon, label, input. */
 function Field({ icon, label, optional, required, focused, onFocusChange, inputRef, prefix, last, children, ...input }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   return (
     <Pressable onPress={() => inputRef?.current?.focus()} style={[styles.field, !last && styles.fieldDivider]}>
       <View style={[styles.fieldIcon, focused && styles.fieldIconOn]}>
@@ -99,6 +102,8 @@ function Field({ icon, label, optional, required, focused, onFocusChange, inputR
  * Profile, a trip's share sheet, or a wayraa.com/agency link.
  */
 export default function AgencyProfileScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   const fromTrip = route?.params?.from === 'trip';
   const [headerHeight, setHeaderHeight] = useState(0);
   const [agency, setAgency] = useState(() => peekMyAgency()); // undefined = loading
@@ -235,15 +240,17 @@ export default function AgencyProfileScreen({ navigation, route }) {
     ], { sheet: true });
   };
 
-  const askSwitchBack = () => showAlert(
-    'Switch back to a personal account?',
+  // Delete the agency for good. (Just using the app for yourself for a while
+  // is Switch account on Profile: nothing is deleted.)
+  const askDelete = () => showAlert(
+    'Delete your agency?',
     'Removed: your agency name, logo, phone, WhatsApp, email, website and the Verified badge. Customers stop seeing your agency card on your trips.\n\n'
       + 'Kept: all your trips and plans. Links you sent keep working, and customers who joined keep getting updates.\n\n'
-      + 'You can register again anytime, but Verified has to be checked again.',
+      + 'Only taking a break? Use Switch account on Profile instead. You can register again anytime, but Verified has to be checked again.',
     [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Switch back',
+        text: 'Delete agency',
         style: 'destructive',
         onPress: async () => {
           setSaving(true);
@@ -251,7 +258,7 @@ export default function AgencyProfileScreen({ navigation, route }) {
             await deleteMyAgency();
             navigation.goBack();
           } catch (e) {
-            setError(e?.message || 'Couldn\'t switch back.');
+            setError(e?.message || 'Couldn\'t delete the agency.');
             setSaving(false);
           }
         },
@@ -437,7 +444,7 @@ export default function AgencyProfileScreen({ navigation, route }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <ScrollView
           ref={scrollRef}
@@ -517,8 +524,8 @@ export default function AgencyProfileScreen({ navigation, route }) {
               </Animated.View>
 
               {!registering && (
-                <TouchableOpacity style={styles.switchBack} onPress={askSwitchBack} disabled={saving} accessibilityRole="button">
-                  <Text style={styles.switchBackText}>Switch back to a personal account</Text>
+                <TouchableOpacity style={styles.switchBack} onPress={askDelete} disabled={saving} accessibilityRole="button">
+                  <Text style={styles.switchBackText}>Delete agency</Text>
                 </TouchableOpacity>
               )}
             </>
@@ -559,7 +566,7 @@ export default function AgencyProfileScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.backgroundWarm },
   flex: { flex: 1 },
   content: { paddingHorizontal: SIZES.spacing_base, paddingBottom: 140 },
@@ -644,7 +651,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     includeFontPadding: false,
   },
-  group: { borderRadius: SIZES.radius_lg, backgroundColor: COLORS.white, overflow: 'hidden' },
+  group: { borderRadius: SIZES.radius_lg, backgroundColor: COLORS.surface, overflow: 'hidden' },
   groupGap: { marginTop: SIZES.spacing_md },
   field: {
     flexDirection: 'row',
@@ -664,14 +671,14 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.backgroundWarm,
   },
   fieldIconOn: { backgroundColor: PALETTE.orangeTint },
-  fieldPressed: { backgroundColor: '#FBFCFD' },
+  fieldPressed: { backgroundColor: isDark ? '#1F2B36' : '#FBFCFD' },
   pickValue: { paddingVertical: 6, fontSize: SIZES.md, fontFamily: 'Poppins_500Medium', color: COLORS.textPrimary, includeFontPadding: false },
   pickPlaceholder: { color: COLORS.textLight },
   pickChevron: { alignSelf: 'center' },
   waIcon: { marginTop: 0, backgroundColor: '#1FA855' },
   fieldBody: { flex: 1, minWidth: 0 },
   label: { fontSize: SIZES.xs, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMuted, includeFontPadding: false },
-  labelOn: { color: COLORS.accentDeep },
+  labelOn: { color: COLORS.accentText },
   labelHint: { fontFamily: 'Poppins_400Regular', color: COLORS.textLight },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   prefix: { fontSize: SIZES.md, fontFamily: 'Poppins_500Medium', color: COLORS.textSecondary, includeFontPadding: false },
@@ -706,7 +713,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderStyle: 'dashed',
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     overflow: 'hidden',
   },
   logoDropFilled: { borderWidth: 0 },
@@ -722,7 +729,7 @@ const styles = StyleSheet.create({
   logoDropText: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   logoDropHint: { fontSize: SIZES.xs, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, includeFontPadding: false },
   logoActions: { flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_sm, marginTop: SIZES.spacing_md },
-  linkText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep, includeFontPadding: false },
+  linkText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentText, includeFontPadding: false },
   linkTextMuted: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMuted, includeFontPadding: false },
   dot: { color: COLORS.textLight },
   error: {
@@ -746,4 +753,4 @@ const styles = StyleSheet.create({
   saveText: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
   switchBack: { alignSelf: 'center', marginTop: SIZES.spacing_xl, padding: SIZES.spacing_sm },
   switchBackText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.error, includeFontPadding: false },
-});
+}));

@@ -4,7 +4,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { fallbackGradientFor } from './PlaceTile';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { timeAgo } from './JournalCard';
@@ -31,6 +32,8 @@ const CARD_WIDTH = 220;
  *                             place and its city filled in
  */
 export default function PlaceStories({ placeId, placeName, navigation, prefill }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { isAuthenticated } = useAuth();
   const [stories, setStories] = useState(null); // null = loading
   const [failed, setFailed] = useState(false);
@@ -68,7 +71,7 @@ export default function PlaceStories({ placeId, placeName, navigation, prefill }
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <View style={styles.titleIcon}>
-            <Feather name="book-open" size={15} color={COLORS.accentDeep} />
+            <Feather name="book-open" size={15} color={COLORS.accentText} />
           </View>
           <Text style={styles.title} numberOfLines={1}>Stories from Wayraa</Text>
         </View>
@@ -80,7 +83,7 @@ export default function PlaceStories({ placeId, placeName, navigation, prefill }
             accessibilityLabel={`Share your story about ${placeName || 'this place'}`}
             hitSlop={8}
           >
-            <Feather name="plus" size={14} color={COLORS.accentDeep} />
+            <Feather name="plus" size={14} color={COLORS.accentText} />
             <Text style={styles.shareLinkText}>Share yours</Text>
           </TouchableOpacity>
         )}
@@ -95,7 +98,7 @@ export default function PlaceStories({ placeId, placeName, navigation, prefill }
           accessibilityLabel={`Share a story about ${placeName || 'this place'}`}
         >
           <View style={styles.emptyIcon}>
-            <Feather name="edit-3" size={18} color={COLORS.accentDeep} />
+            <Feather name="edit-3" size={18} color={COLORS.accentText} />
           </View>
           <View style={styles.emptyText}>
             <Text style={styles.emptyTitle}>Been here? Share the first story</Text>
@@ -165,14 +168,14 @@ export default function PlaceStories({ placeId, placeName, navigation, prefill }
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // Matches the place page's cards (same as the trip page).
   card: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_xl,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
@@ -185,7 +188,7 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   header: {
     flexDirection: 'row',
@@ -213,12 +216,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: 6,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   shareLinkText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   row: {
@@ -230,9 +233,9 @@ const styles = StyleSheet.create({
     width: CARD_WIDTH,
     borderRadius: SIZES.radius_md,
     overflow: 'hidden',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
   },
   cover: {
     height: 130,
@@ -248,7 +251,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: SIZES.radius_full,
-    backgroundColor: 'rgba(255,255,255,0.94)',
+    backgroundColor: isDark ? 'rgba(23, 33, 42, 0.9)' : 'rgba(255,255,255,0.94)',
   },
   likesText: {
     fontSize: SIZES.xs,
@@ -306,9 +309,9 @@ const styles = StyleSheet.create({
     marginBottom: SIZES.spacing_base,
     padding: SIZES.spacing_md,
     borderRadius: SIZES.radius_md,
-    backgroundColor: '#FEF6F4',
+    backgroundColor: isDark ? '#3A2119' : '#FEF6F4',
     borderWidth: 1,
-    borderColor: '#F9D6CC',
+    borderColor: isDark ? '#6A3424' : '#F9D6CC',
   },
   emptyIcon: {
     width: 40,
@@ -316,7 +319,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FBE4DD',
+    backgroundColor: isDark ? '#4A2A1F' : '#FBE4DD',
   },
   emptyText: {
     flex: 1,
@@ -334,4 +337,4 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     includeFontPadding: false,
   },
-});
+}));

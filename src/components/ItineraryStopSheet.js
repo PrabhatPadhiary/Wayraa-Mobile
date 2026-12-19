@@ -18,7 +18,8 @@ import Image from './PlaceImage';
 import BookTicketsChip from './BookTicketsChip';
 import { SaveLabel, useSaveConfirm } from './Motion';
 import { SLOT_START } from './ItineraryAddSheet';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import {
   ITINERARY_CATEGORIES,
   ITINERARY_CATEGORY,
@@ -71,6 +72,8 @@ export default function ItineraryStopSheet({
   onRemove,
   onClose,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const visible = !!item;
@@ -390,7 +393,7 @@ export default function ItineraryStopSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -402,7 +405,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     flexShrink: 1, // the keyboard up: shorter, never past the top
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingTop: SIZES.spacing_sm,
@@ -556,10 +559,10 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_full,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   chipOn: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   chipText: {
@@ -580,7 +583,7 @@ const styles = StyleSheet.create({
     minHeight: 40,
     paddingHorizontal: SIZES.spacing_lg,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   pickerDoneText: {
     fontSize: SIZES.md,
@@ -623,7 +626,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   dayChipNo: {
     fontSize: SIZES.md,
@@ -646,7 +649,7 @@ const styles = StyleSheet.create({
     minHeight: 50,
     marginTop: SIZES.spacing_xl,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDF1F0',
+    backgroundColor: isDark ? '#3A2119' : '#FDF1F0',
   },
   removeText: {
     fontSize: SIZES.base,
@@ -654,4 +657,4 @@ const styles = StyleSheet.create({
     color: COLORS.error,
     includeFontPadding: false,
   },
-});
+}));

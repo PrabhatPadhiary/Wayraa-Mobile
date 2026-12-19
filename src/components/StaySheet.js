@@ -17,7 +17,8 @@ import SheetModal from './SheetModal';
 import { SaveLabel, useSaveConfirm, useShake } from './Motion';
 import Reanimated from 'react-native-reanimated';
 import GoogleMapsLogo from './GoogleMapsLogo';
-import { COLORS, SIZES, PALETTE } from '../constants';
+import { SIZES, PALETTE } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { addCustomStay, updateStay, removeTripPlace, AuthRequiredError } from '../services';
 import { searchAnyPlace } from '../services/placesService';
 import { tripDays, stopForDay, isoToDay, dayToIso, dayLabel } from '../utils/itinerary';
@@ -52,6 +53,7 @@ function errorText(e) {
  * @param {() => void} onClose
  */
 export default function StaySheet({ visible, trip, sortedDests, stay = null, draft = null, canEdit, onSaved, onClose }) {
+  const styles = useStyles();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   return (
@@ -92,6 +94,8 @@ export default function StaySheet({ visible, trip, sortedDests, stay = null, dra
  * (the rest as StaySheet)
  */
 export function StayForm({ active, trip, sortedDests, stay = null, draft = null, canEdit, onSaved, onClose, onBack, onExpandedChange, embedded = false }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const visible = active;
   const days = useMemo(() => tripDays(trip, sortedDests), [trip, sortedDests]);
@@ -368,7 +372,7 @@ export function StayForm({ active, trip, sortedDests, stay = null, draft = null,
               accessibilityRole="button"
               accessibilityState={{ expanded: nightsOpen }}
             >
-              <Ionicons name="moon" size={18} color={COLORS.accentDeep} />
+              <Ionicons name="moon" size={18} color={COLORS.accentText} />
               <View style={styles.flex}>
                 {hasNights && checkIn != null && checkOut != null ? (
                   <>
@@ -503,7 +507,7 @@ export function StayForm({ active, trip, sortedDests, stay = null, draft = null,
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -515,7 +519,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     flexShrink: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingTop: SIZES.spacing_sm,
@@ -703,7 +707,7 @@ const styles = StyleSheet.create({
   link: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   nightsLine: {
@@ -774,7 +778,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   dayChipOn: {
     backgroundColor: COLORS.accent,
@@ -806,10 +810,10 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_full,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   chipOn: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   chipText: {
@@ -917,7 +921,7 @@ const styles = StyleSheet.create({
     color: COLORS.error,
     includeFontPadding: false,
   },
-});
+}));
 
 /**
  * "Where are you staying tonight?": the trip's saved stays without nights
@@ -931,6 +935,8 @@ const styles = StyleSheet.create({
  * @param {() => void} onClose
  */
 export function StayChooser({ visible, title, stays, onPick, onNew, onClose }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   return (
     <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop}>

@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { useIsFocused } from '@react-navigation/native';
 import Reanimated, { FadeIn, useSharedValue, useAnimatedStyle, withTiming, Easing, interpolate, runOnJS } from 'react-native-reanimated';
 import { Image as PlainImage } from 'expo-image';
@@ -62,6 +63,8 @@ const SHEET_BG = '#F4F1EC';
 const defaultTripName = (destName) => (destName ? `Trip to ${destName}` : '');
 
 export default function CreateTripScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   const insets = useSafeAreaInsets();
   // Scrolled past the photo: dark status bar on a white strip.
   const bottomPad = insets.bottom + SIZES.spacing_sm;
@@ -591,7 +594,7 @@ export default function CreateTripScreen({ navigation, route }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" animated />
+      <StatusBar barStyle={statusBar} animated />
 
       {/* Header: close (or back to "Where to?" after picking there) and the title. */}
       <View style={[styles.header, { paddingTop: insets.top + SIZES.spacing_sm }]}>
@@ -632,7 +635,7 @@ export default function CreateTripScreen({ navigation, route }) {
           {findingCity && !placeId ? (
             <View style={styles.destRow} accessibilityLiveRegion="polite">
               <View style={styles.destIcon}>
-                <ActivityIndicator size="small" color={COLORS.accentDeep} />
+                <ActivityIndicator size="small" color={COLORS.accentText} />
               </View>
               <Text style={[styles.destSecondary, styles.destText]}>Finding the city…</Text>
             </View>
@@ -775,6 +778,7 @@ export default function CreateTripScreen({ navigation, route }) {
  * already loaded) and goes.
  */
 function PhotoFlight({ from, to, onDone, fromRadius = 24, toRadius = 18 }) {
+  const styles = useStyles();
   const p = useSharedValue(0);
   useEffect(() => {
     p.value = withTiming(1, { duration: 480, easing: Easing.bezier(0.32, 0.72, 0, 1) }, (finished) => {
@@ -795,7 +799,7 @@ function PhotoFlight({ from, to, onDone, fromRadius = 24, toRadius = 18 }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   flight: {
     position: 'absolute',
     overflow: 'hidden',
@@ -868,7 +872,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   // Form
   fieldLabel: {
@@ -888,13 +892,13 @@ const styles = StyleSheet.create({
     fontSize: SIZES.base,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     includeFontPadding: false,
   },
   inputError: {
     borderColor: COLORS.error,
     borderWidth: 1.5,
-    backgroundColor: '#FDF8F8',
+    backgroundColor: isDark ? '#2A1C1B' : '#FDF8F8',
   },
   fieldError: {
     flexDirection: 'row',
@@ -917,7 +921,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: SIZES.radius_md,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   destIcon: {
     width: 34,
@@ -925,7 +929,7 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   destText: {
     flex: 1,
@@ -946,7 +950,7 @@ const styles = StyleSheet.create({
   changeText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   keepDest: {
@@ -957,7 +961,7 @@ const styles = StyleSheet.create({
   keepDestText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   addPlaceNote: {
@@ -996,4 +1000,4 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.white,
   },
-});
+}));

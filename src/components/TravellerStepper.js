@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 export const MAX_TRAVELLERS = 50;
 
@@ -14,6 +15,8 @@ export const MAX_TRAVELLERS = 50;
  * @param {(n: number) => void} onChange
  */
 export default function TravellerStepper({ value, onChange }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [text, setText] = useState(String(value));
   const [focused, setFocused] = useState(false);
 
@@ -78,7 +81,7 @@ export default function TravellerStepper({ value, onChange }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -92,7 +95,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   stepDisabled: {
     opacity: 0.4,
@@ -104,7 +107,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     textAlign: 'center',
     fontSize: SIZES.xl,
     fontFamily: 'Poppins_600SemiBold',
@@ -116,4 +119,4 @@ const styles = StyleSheet.create({
     borderColor: COLORS.accent,
     borderWidth: 1.5,
   },
-});
+}));

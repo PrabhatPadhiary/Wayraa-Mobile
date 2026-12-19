@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useFonts } from 'expo-font';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import {
@@ -15,7 +15,7 @@ import { PlayfairDisplay_400Regular, PlayfairDisplay_400Regular_Italic } from '@
 import { View, Text, StyleSheet, LogBox } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { NavigationContainer, createNavigationContainerRef, CommonActions } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef, CommonActions, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { tripOpenParams } from './src/utils/notificationTarget';
 import * as Linking from 'expo-linking';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -41,6 +41,28 @@ import { HOME_STATIC_IMAGES } from './src/screens/ExploreScreen';
 import { WelcomeScreen, LoginScreen, SignUpScreen, WriteJournalScreen, CreateTripScreen } from './src/screens';
 import { MainTabs } from './src/navigation';
 import { BottomBarProvider } from './src/context/BottomBarContext';
+import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+
+/** The navigator's own colours (screen backgrounds between transitions) follow the theme. */
+function ThemedNavigationContainer({ children, ...props }) {
+  const { isDark, colors } = useTheme();
+  const theme = useMemo(() => {
+    const base = isDark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: colors.accent,
+        background: colors.backgroundWarm,
+        card: colors.surface,
+        text: colors.textPrimary,
+        border: colors.border,
+        notification: colors.accent,
+      },
+    };
+  }, [isDark, colors]);
+  return <NavigationContainer theme={theme} {...props}>{children}</NavigationContainer>;
+}
 import { COLORS, SIZES } from './src/constants';
 
 /**
@@ -49,9 +71,11 @@ import { COLORS, SIZES } from './src/constants';
  * "wayraa." in its default font for a moment (the logo shows meanwhile).
  */
 function LoadingScreen({ fontsReady }) {
+  // Follows the theme from the first frame (night slate in dark mode).
+  const { colors } = useTheme();
   return (
     <SafeAreaProvider>
-      <View style={styles.loading}>
+      <View style={[styles.loading, { backgroundColor: colors.backgroundWarm }]}>
         <View style={styles.loadingContent}>
           {/* The logo, animated: rings ripple, the sun bobs, the waves sway. */}
           <WayraaLoader size={220} />
@@ -59,7 +83,7 @@ function LoadingScreen({ fontsReady }) {
           <View style={[styles.loadingWords, !fontsReady && styles.loadingWordsHidden]}>
             {fontsReady && (
               <>
-                <Text style={styles.loadingBrand}>
+                <Text style={[styles.loadingBrand, { color: colors.textPrimary }]}>
                   wayraa<Text style={styles.loadingBrandDot}>.</Text>
                 </Text>
                 <Text style={styles.loadingTagline}>Plan trips together</Text>
@@ -299,7 +323,9 @@ export default function App() {
   if (!fontsLoaded || !isAuthReady || !preloadDone) {
     return (
       <SafeAreaProvider>
-        <LoadingScreen fontsReady={fontsLoaded} />
+        <ThemeProvider>
+          <LoadingScreen fontsReady={fontsLoaded} />
+        </ThemeProvider>
       </SafeAreaProvider>
     );
   }
@@ -307,9 +333,10 @@ export default function App() {
   return (
     // Gesture handler root: native-thread gestures (e.g. swipeable trip cards).
     <GestureHandlerRootView style={styles.root}>
+    <ThemeProvider>
     <SafeAreaProvider>
       <BottomBarProvider>
-        <NavigationContainer
+        <ThemedNavigationContainer
           ref={navigationRef}
           linking={linking}
           onReady={() => { if (pendingOpen) openTripFromNotification(pendingOpen); }}
@@ -345,7 +372,7 @@ export default function App() {
               options={{ animation: 'slide_from_bottom', gestureEnabled: false }}
             />
           </Stack.Navigator>
-        </NavigationContainer>
+        </ThemedNavigationContainer>
         {/* "You're offline" pill, above the screens (touches pass through). */}
         <OfflineBanner />
         {/* One-time tips (useTip): a spotlight on a button, above the screens. */}
@@ -366,6 +393,7 @@ export default function App() {
         <AppDialogHost />
       </BottomBarProvider>
     </SafeAreaProvider>
+    </ThemeProvider>
     </GestureHandlerRootView>
   );
 }

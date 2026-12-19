@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { GoogleMapsText } from './GoogleMapsLogo';
 import { searchAnyPlace, isRegionResult, journalCategoryFor } from '../services';
 
@@ -39,6 +40,8 @@ export default function PlaceSearchField({
   autoFocus = false,
   onFocus,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -124,7 +127,7 @@ export default function PlaceSearchField({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   field: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -147,7 +150,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     overflow: 'hidden',
   },
   result: {
@@ -168,7 +171,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#ECF1F5',
+    backgroundColor: isDark ? '#1F2B36' : '#ECF1F5',
   },
   resultText: {
     flex: 1,
@@ -186,4 +189,4 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     includeFontPadding: false,
   },
-});
+}));

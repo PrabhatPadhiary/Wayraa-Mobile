@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import Avatar from './PersonAvatar';
 
 const firstName = (name) => (name || '').trim().split(/\s+/)[0] || 'Traveller';
@@ -22,6 +23,8 @@ const firstName = (name) => (name || '').trim().split(/\s+/)[0] || 'Traveller';
  * @param {boolean} [fill]  fill the height it's given (the list takes the rest)
  */
 export default function ChecklistWhoPanel({ value, people, myUserId, items, itemTitle, onDone, onBack, fill = false }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [mode, setMode] = useState(value.mode);
   const [ids, setIds] = useState(value.mode === 'people' ? value.ids : []);
 
@@ -129,7 +132,7 @@ export default function ChecklistWhoPanel({ value, people, myUserId, items, item
   );
 }
 
-export const panelStyles = StyleSheet.create({
+const panelStyleDefs = (COLORS) => ({
   head: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -175,9 +178,10 @@ export const panelStyles = StyleSheet.create({
     textAlignVertical: 'center',
   },
 });
+export const usePanelStyles = themedStyles((COLORS) => StyleSheet.create(panelStyleDefs(COLORS)));
 
-const styles = StyleSheet.create({
-  ...panelStyles,
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
+  ...panelStyleDefs(COLORS),
   modes: {
     flexDirection: 'row',
     gap: SIZES.spacing_md,
@@ -188,11 +192,11 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_lg,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   modeCardActive: {
     borderColor: COLORS.accentDeep,
-    backgroundColor: COLORS.accentTint || '#FDEFEA',
+    backgroundColor: COLORS.accentTint || isDark ? '#3A2119' : '#FDEFEA',
   },
   modeTop: {
     flexDirection: 'row',
@@ -276,4 +280,4 @@ const styles = StyleSheet.create({
     borderColor: COLORS.accentDeep,
     backgroundColor: COLORS.accentDeep,
   },
-});
+}));

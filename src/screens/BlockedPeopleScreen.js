@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity, StatusBar, Activity
 import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { ScreenHeader } from '../components';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { getBlockedUsers, unblockUser } from '../services';
@@ -17,6 +18,8 @@ import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
  * Their stories and comments come back once unblocked.
  */
 export default function BlockedPeopleScreen({ navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
   const [people, setPeople] = useState([]);
@@ -103,7 +106,7 @@ export default function BlockedPeopleScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
       <FlatList
         onScroll={onBarScroll}
         {...onBarScroll.drag}
@@ -135,7 +138,7 @@ export default function BlockedPeopleScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm,
@@ -157,7 +160,7 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_md,
     padding: SIZES.spacing_md,
     borderRadius: 18,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
@@ -192,7 +195,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#F0F3F5',
+    backgroundColor: isDark ? '#1F2B36' : '#F0F3F5',
   },
   unblockText: {
     fontSize: SIZES.md,
@@ -223,4 +226,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     includeFontPadding: false,
   },
-});
+}));

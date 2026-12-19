@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { ScreenHeader, GridSkeleton, BookableActivities, useActivityOffers } from '../components';
 import GoogleMapsLogo from '../components/GoogleMapsLogo';
 import PlaceGridCard from '../components/PlaceGridCard';
@@ -76,6 +77,8 @@ function loadedList(here) {
  *  - places (Home's "Near you" list, shown at once)
  */
 export default function NearbyPlacesScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
   const { coords: startCoords = null, label = null, places: startPlaces = [] } = route?.params || {};
@@ -176,7 +179,7 @@ export default function NearbyPlacesScreen({ navigation, route }) {
       return (
         <TouchableOpacity style={styles.showMore} onPress={() => setShowAll(true)} activeOpacity={0.85} accessibilityRole="button">
           <Text style={styles.showMoreText}>Show more places</Text>
-          <Ionicons name="chevron-down" size={18} color={COLORS.accentDeep} />
+          <Ionicons name="chevron-down" size={18} color={COLORS.accentText} />
         </TouchableOpacity>
       );
     }
@@ -195,8 +198,8 @@ export default function NearbyPlacesScreen({ navigation, route }) {
           <Text style={styles.citySub}>Looking for more? See things to do, food and stays.</Text>
         </View>
         {openingCity
-          ? <ActivityIndicator color={COLORS.accentDeep} />
-          : <Ionicons name="arrow-forward" size={20} color={COLORS.accentDeep} />}
+          ? <ActivityIndicator color={COLORS.accentText} />
+          : <Ionicons name="arrow-forward" size={20} color={COLORS.accentText} />}
       </TouchableOpacity>
     );
   };
@@ -245,7 +248,7 @@ export default function NearbyPlacesScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
 
       {/* Only the rows on screen are drawn, so only their photos load (each is
           a paid Google request). A row here is two cards. */}
@@ -298,7 +301,7 @@ export default function NearbyPlacesScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm,
@@ -324,13 +327,13 @@ const styles = StyleSheet.create({
     marginTop: SIZES.spacing_sm,
     borderRadius: SIZES.radius_xl,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
-    backgroundColor: COLORS.white,
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
+    backgroundColor: COLORS.surface,
   },
   showMoreText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   cityCard: {
@@ -341,8 +344,8 @@ const styles = StyleSheet.create({
     padding: SIZES.spacing_base,
     borderRadius: SIZES.radius_xl,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
-    backgroundColor: COLORS.white,
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
+    backgroundColor: COLORS.surface,
   },
   cityText: {
     flex: 1,
@@ -405,4 +408,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     includeFontPadding: false,
   },
-});
+}));

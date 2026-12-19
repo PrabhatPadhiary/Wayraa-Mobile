@@ -13,7 +13,8 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import PlaceGridCard, { CardCornerButton } from '../components/PlaceGridCard';
 import { FilterChips, GridSkeleton } from '../components';
 import BookableActivities from '../components/BookableActivities';
@@ -83,6 +84,8 @@ const FILTER_ICONS = {
 const NO_STOPS = [];
 
 export default function DestinationDetailScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // The bottom bar slides away while scrolling down, back on scroll up.
   const { placeId, name, secondary, pickForTrip } = route.params || {};
   const insets = useSafeAreaInsets();
@@ -401,13 +404,13 @@ export default function DestinationDetailScreen({ navigation, route }) {
   // the usual "Discard?" first).
   const pickStops = pickForTrip?.stops || NO_STOPS;
   const stopSwitchRef = useRef(null);
-  const [stopMenu, setStopMenu] = useState(null); // null | { top }
+  const [stopMenu, setStopMenu] = useState(null); // null | the switch's { x, y, w, h }
   const openStopMenu = useCallback(() => {
-    stopSwitchRef.current?.measureInWindow((x, y, w, h) => setStopMenu({ top: y + h + 8 }));
+    stopSwitchRef.current?.measureInWindow((x, y, w, h) => setStopMenu({ x, y, w, h }));
   }, []);
   const closeStopMenu = useCallback(() => setStopMenu(null), []);
+  // The menu closes itself after a pick (StopMenu), then clears stopMenu.
   const pickStop = useCallback((st) => {
-    setStopMenu(null);
     if (st.id === pickForTrip?.destinationId) return;
     navigation.replace('DestinationDetail', {
       placeId: st.googlePlaceId,
@@ -588,7 +591,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
     // (heroTop), and the list is offset by the header's measured height.
     // Padding the top here too pushed the cards down a second time.
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
 
       {/* BACK LAYER: results scroll the full height of the screen. Top padding
           leaves room for the framed hero + pill overlays; as you scroll, cards
@@ -621,7 +624,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
               <Text style={styles.seeAllText} numberOfLines={1}>
                 See all {(activeChip === 'All' ? categoryMeta.label : activeChip).toLowerCase()} in {destinationName}
               </Text>
-              <Ionicons name="chevron-forward" size={16} color={COLORS.accentDeep} />
+              <Ionicons name="chevron-forward" size={16} color={COLORS.accentText} />
             </TouchableOpacity>
             <GoogleMapsLogo style={styles.logo} />
           </>
@@ -727,8 +730,9 @@ export default function DestinationDetailScreen({ navigation, route }) {
                   // Multi-stop trip: which stop the picks go to, and a switch.
                   <TouchableOpacity
                     ref={stopSwitchRef}
-                    style={styles.stopSwitch}
-                    onPress={stopMenu ? closeStopMenu : openStopMenu}
+                    // Hidden while it's grown into its stop list (StopMenu).
+                    style={[styles.stopSwitch, !!stopMenu && { opacity: 0 }]}
+                    onPress={stopMenu ? undefined : openStopMenu}
                     activeOpacity={0.7}
                     hitSlop={8}
                     accessibilityRole="button"
@@ -737,7 +741,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
                     <Text style={[styles.headerSubtitle, styles.stopSwitchText]} numberOfLines={1}>
                       Adding to {(name || '').split(',')[0]}
                     </Text>
-                    <Ionicons name={stopMenu ? 'chevron-up' : 'chevron-down'} size={16} color={COLORS.accentDeep} />
+                    <Ionicons name="chevron-down" size={16} color={COLORS.accentText} />
                   </TouchableOpacity>
                 ) : (
                   <Text style={styles.headerSubtitle} numberOfLines={1}>
@@ -800,7 +804,10 @@ export default function DestinationDetailScreen({ navigation, route }) {
 
       {/* Which stop to add to: a dropdown under "Adding to …". */}
       <StopMenu
-        top={stopMenu?.top ?? null}
+        anchor={stopMenu}
+        label={`Adding to ${(name || '').split(',')[0]}`}
+        labelStyle={[styles.headerSubtitle, styles.stopSwitchText]}
+        chevronSize={16}
         title="ADD PLACES TO"
         stops={pickStops.map((st) => ({
           ...st,
@@ -815,7 +822,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   photoArea: {
     flex: 1,
   },
@@ -833,7 +840,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 10,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderBottomLeftRadius: SIZES.radius_xl,
     borderBottomRightRadius: SIZES.radius_xl,
     shadowColor: '#000',
@@ -934,7 +941,7 @@ const styles = StyleSheet.create({
     marginTop: 0,
     flexShrink: 1,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
   },
   headerSubtitle: {
     fontSize: SIZES.md,
@@ -1002,14 +1009,14 @@ const styles = StyleSheet.create({
     marginTop: SIZES.spacing_xs,
     borderRadius: SIZES.radius_full,
     borderWidth: 1.5,
-    borderColor: '#F9D3C8',
-    backgroundColor: '#FEF6F4',
+    borderColor: isDark ? '#4A2A1F' : '#F9D3C8',
+    backgroundColor: isDark ? '#3A2119' : '#FEF6F4',
   },
   seeAllText: {
     flexShrink: 1,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   column: {
@@ -1063,11 +1070,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   filtersButtonOn: {
     borderColor: COLORS.accent,
-    backgroundColor: '#FEF6F4',
+    backgroundColor: isDark ? '#3A2119' : '#FEF6F4',
   },
   filtersDot: {
     position: 'absolute',
@@ -1084,4 +1091,4 @@ const styles = StyleSheet.create({
   filterRowAfterSearch: {
     marginTop: SIZES.spacing_md,
   },
-});
+}));

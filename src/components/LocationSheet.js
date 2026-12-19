@@ -12,7 +12,8 @@ import {
 import SheetModal from './SheetModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import PlaceSearchField from './PlaceSearchField';
 import { getPlaceDetails, placeCoords } from '../services';
 import { getRecentCities } from '../services/exploreCity';
@@ -34,6 +35,8 @@ import { getRecentCities } from '../services/exploreCity';
  * @param {() => void} onClose
  */
 export default function LocationSheet({ visible, currentLabel, exploring, onUseCurrent, onPickCity, onClose }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const [recent, setRecent] = useState([]);
   const [resolving, setResolving] = useState(false);
@@ -147,7 +150,7 @@ export default function LocationSheet({ visible, currentLabel, exploring, onUseC
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -159,7 +162,7 @@ const styles = StyleSheet.create({
     paddingTop: SIZES.spacing_lg,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   header: {
     flexDirection: 'row',
@@ -254,4 +257,4 @@ const styles = StyleSheet.create({
     color: COLORS.error,
     includeFontPadding: false,
   },
-});
+}));

@@ -2,13 +2,16 @@ import React, { useRef, useEffect } from 'react';
 import { View, StyleSheet, TouchableOpacity, Animated, ActivityIndicator } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /**
  * Add / added toggle shown on a card while picking places for a trip.
  * Added state is a green gradient badge with a white ring and tick that pops in.
  */
 export default function PickToggle({ picked, pending, onPress, label }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const scale = useRef(new Animated.Value(1)).current;
   const prevPicked = useRef(picked);
 
@@ -59,7 +62,7 @@ export default function PickToggle({ picked, pending, onPress, label }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   pickToggle: {
     position: 'absolute',
     top: SIZES.spacing_sm,
@@ -86,6 +89,6 @@ const styles = StyleSheet.create({
     shadowRadius: 5,
   },
   pickBadgeIdle: {
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    backgroundColor: isDark ? 'rgba(23, 33, 42, 0.9)' : 'rgba(255, 255, 255, 0.92)',
   },
-});
+}));

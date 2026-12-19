@@ -2,7 +2,8 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import RankBadge from './RankBadge';
 import { RANK_LOOKS } from '../utils/ranks';
 
@@ -16,6 +17,8 @@ import { RANK_LOOKS } from '../utils/ranks';
  * @param {() => void} onOpenHow  "How ranks work"
  */
 export default function JourneyCard({ rank, onOpenRank, onOpenHow }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { level, look, points, next, nextLook, checks, percent, ladder } = rank;
   const total = Math.min(ladder.length, RANK_LOOKS.length);
 
@@ -100,16 +103,16 @@ export default function JourneyCard({ rank, onOpenRank, onOpenHow }) {
 
       <TouchableOpacity onPress={onOpenHow} style={styles.how} accessibilityRole="button" hitSlop={8}>
         <Text style={styles.howText}>How ranks work</Text>
-        <Feather name="chevron-right" size={14} color={COLORS.accentDeep} />
+        <Feather name="chevron-right" size={14} color={COLORS.accentText} />
       </TouchableOpacity>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
     borderRadius: SIZES.radius_xl,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     padding: SIZES.spacing_base,
     gap: SIZES.spacing_base,
   },
@@ -168,7 +171,7 @@ const styles = StyleSheet.create({
   bar: {
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#DCE3E8',
+    backgroundColor: isDark ? '#283541' : '#DCE3E8',
     overflow: 'hidden',
   },
   barFill: { height: '100%', borderRadius: 5 },
@@ -179,7 +182,7 @@ const styles = StyleSheet.create({
     height: 16,
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: '#B9C6D1',
+    borderColor: isDark ? '#3A4A58' : '#B9C6D1',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -209,7 +212,7 @@ const styles = StyleSheet.create({
     right: 24,
     top: 21,
     height: 2,
-    backgroundColor: '#DCE3E8',
+    backgroundColor: isDark ? '#283541' : '#DCE3E8',
   },
   step: { width: 50, alignItems: 'center', gap: 4 },
   stepBadge: {
@@ -238,7 +241,7 @@ const styles = StyleSheet.create({
   howText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
-});
+}));

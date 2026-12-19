@@ -97,18 +97,20 @@ export function makeBook(tint) {
   // The shadow, in the book's shape, behind it: a faint soft one further
   // down, and a crisp one just down and to the right of the book's edge.
   const art = shadowArt();
-  const layer = (s, opacity, dx, dy, z) => {
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(s.width, s.height),
-      new THREE.MeshBasicMaterial({ map: s.tex, color: 0x1c2833, transparent: true, opacity, depthWrite: false }),
-    );
+  const layer = (s, opacity, dx, dy, z, colour = 0x1c2833) => {
+    const mat = new THREE.MeshBasicMaterial({ map: s.tex, color: colour, transparent: true, opacity, depthWrite: false });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(s.width, s.height), mat);
     m.position.set(dx, dy, z);
     group.add(m);
+    return mat;
   };
-  layer(art.soft, 0.16, 0.07, -0.14, -T - 0.07);
-  layer(art.crisp, 0.34, 0.05, -0.07, -T - 0.05);
+  // Dark mode only: a faint cool glow around the book, behind its shadow,
+  // so the dark shadow has something lighter to fall on (see setBookNight).
+  const glow = layer(art.soft, 0, -0.02, 0.03, -T - 0.09, 0x9db2c5);
+  const soft = layer(art.soft, 0.16, 0.07, -0.14, -T - 0.07);
+  const crisp = layer(art.crisp, 0.34, 0.05, -0.07, -T - 0.05);
 
-  group.userData = { tint, coverMat, dressed: false };
+  group.userData = { tint, coverMat, dressed: false, shade: { glow, soft, crisp } };
   return { group, hit: [book] };
 }
 
@@ -147,6 +149,21 @@ export function undressBook(group) {
 }
 
 /** Light for the book's edges (the cover shows its art as drawn). */
+/**
+ * Light or dark page: on the dark page the slate shadow vanished, so the
+ * books looked flat. At night the shadow is black and stronger, over a
+ * faint glow, and the books lift off the page again.
+ */
+export function setBookNight(group, dark) {
+  const sh = group.userData.shade;
+  if (!sh) return;
+  sh.soft.color.set(dark ? 0x000000 : 0x1c2833);
+  sh.soft.opacity = dark ? 0.6 : 0.16;
+  sh.crisp.color.set(dark ? 0x000000 : 0x1c2833);
+  sh.crisp.opacity = dark ? 0.8 : 0.34;
+  sh.glow.opacity = dark ? 0.14 : 0;
+}
+
 export function addLights(scene) {
   scene.add(new THREE.HemisphereLight(0xffffff, 0xb8c2cc, 1.4));
   const key = new THREE.DirectionalLight(0xffffff, 1.2);

@@ -4,7 +4,8 @@ import { WebView } from 'react-native-webview';
 import * as WebBrowser from 'expo-web-browser';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /**
  * One of Wayraa's own web pages (privacy, terms, guidelines, About) as a page
@@ -39,6 +40,8 @@ function withAppFlag(url) {
 }
 
 export function WebPageHost() {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   const insets = useSafeAreaInsets();
   const [page, setPage] = useState(null);
   const [visible, setVisible] = useState(false);
@@ -97,7 +100,7 @@ export function WebPageHost() {
       statusBarTranslucent
     >
       <View style={[styles.screen, { paddingTop: insets.top }]}>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle={statusBar} />
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.back}
@@ -149,17 +152,17 @@ export function WebPageHost() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     height: 52,
     paddingHorizontal: SIZES.spacing_sm,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: COLORS.border,
   },
@@ -219,7 +222,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_xl,
     paddingVertical: SIZES.spacing_md,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   retryText: {
     fontSize: SIZES.md,
@@ -227,4 +230,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

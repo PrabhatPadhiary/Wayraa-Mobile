@@ -1,6 +1,7 @@
 import React, { forwardRef, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, Animated, Platform } from 'react-native';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { formatAmountInput } from '../utils/money';
 
 /**
@@ -23,6 +24,7 @@ const amountFontSize = (text) => {
   return n <= AMOUNT_FULL_CHARS ? AMOUNT_SIZE : Math.max(AMOUNT_MIN_SIZE, Math.floor((AMOUNT_SIZE * AMOUNT_FULL_CHARS) / n));
 };
 const AmountField = forwardRef(function AmountField({ value, currency, onChange, inputAccessoryViewID, onSubmitEditing, style, decimals = true, autoFocus = false, accessibilityLabel = 'Amount' }, ref) {
+  const styles = useStyles();
   const [focused, setFocused] = useState(false);
   const blink = useRef(new Animated.Value(1)).current;
   useEffect(() => {
@@ -79,7 +81,7 @@ const AmountField = forwardRef(function AmountField({ value, currency, onChange,
 
 export default AmountField;
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   amountRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -112,7 +114,7 @@ const styles = StyleSheet.create({
     height: 40,
     marginLeft: 2,
     borderRadius: 1,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   // Covers the whole row so a tap anywhere on the amount opens the keypad;
   // its own text is invisible (the label above shows the amount).
@@ -126,4 +128,4 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     fontSize: 1,
   },
-});
+}));

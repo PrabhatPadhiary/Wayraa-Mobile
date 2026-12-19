@@ -2,7 +2,8 @@ import React, { useRef, useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Linking, Platform } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { distanceKm, ITINERARY_CATEGORY, travelBetween, formatDuration } from '../utils/itinerary';
 
 /*
@@ -28,13 +29,26 @@ const MUTED_STYLE = [
   { featureType: 'road', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
   { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#D6E1EB' }] },
 ];
-const mapLook = Platform.OS === 'ios'
-  ? { mapType: 'mutedStandard' }
-  : { customMapStyle: MUTED_STYLE };
+// Dark mode: the same muted map at night.
+export const MUTED_STYLE_DARK = [
+  { elementType: 'geometry', stylers: [{ color: '#18222B' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#8594A1' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#0E151B' }] },
+  { featureType: 'poi', stylers: [{ visibility: 'off' }] },
+  { featureType: 'transit', stylers: [{ visibility: 'off' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#26333F' }] },
+  { featureType: 'road', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0B1A26' }] },
+];
+const mapLookFor = (isDark) => (Platform.OS === 'ios'
+  ? { mapType: 'mutedStandard', userInterfaceStyle: isDark ? 'dark' : 'light' }
+  : { customMapStyle: isDark ? MUTED_STYLE_DARK : MUTED_STYLE });
 
 // The route: thin dark dots (round caps on near-zero dashes draw dots).
 const ROUTE = 'rgba(29,43,54,0.85)';
 const ROUTE_FADED = 'rgba(29,43,54,0.3)';
+const ROUTE_DARK = 'rgba(201,214,226,0.85)';
+const ROUTE_FADED_DARK = 'rgba(201,214,226,0.3)';
 const ROUTE_DOTS = Platform.OS === 'ios' ? [0.1, 6] : [2, 6];
 
 const coord = (p) => ({ latitude: p.latitude, longitude: p.longitude });
@@ -168,6 +182,8 @@ function LiveMarker({ look, children, ...props }) {
 }
 
 function Pins({ stops, extras, found, onPressStop, onPressExtra, onPressFound, selectedId, region, size }) {
+  const styles = useStyles();
+  const { colors: COLORS, isDark } = useTheme();
   const groups = groupStops(stops).map((g) => ({
     ...g,
     key: g.stops[0].id,
@@ -202,7 +218,7 @@ function Pins({ stops, extras, found, onPressStop, onPressExtra, onPressFound, s
           <Polyline
             key={`leg-${stops[i].id}-${s.id}`}
             coordinates={pts}
-            strokeColor={selectedIdx < 0 || near ? ROUTE : ROUTE_FADED}
+            strokeColor={selectedIdx < 0 || near ? (isDark ? ROUTE_DARK : ROUTE) : (isDark ? ROUTE_FADED_DARK : ROUTE_FADED)}
             strokeWidth={near ? 3.5 : 3}
             lineCap="round"
             lineDashPattern={ROUTE_DOTS}
@@ -257,7 +273,7 @@ function Pins({ stops, extras, found, onPressStop, onPressExtra, onPressFound, s
               </View>
             ) : (
               <View style={styles.foundPin}>
-                <Ionicons name={r.icon} size={12} color={COLORS.accentDeep} />
+                <Ionicons name={r.icon} size={12} color={COLORS.accentText} />
               </View>
             )}
           </LiveMarker>
@@ -315,6 +331,8 @@ export function DayMapBackground({
   stops, extras = [], found = [], spot = null, area, topInset, bottomInset, selectedId,
   onPressStop, onPressExtra, onPressFound, onRegionChange, onLongPress, onPressMap,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS, isDark } = useTheme();
   const mapRef = useRef(null);
   const [ready, setReady] = useState(false);
   const [region, setRegion] = useState(null);
@@ -383,7 +401,7 @@ export function DayMapBackground({
       showsPointsOfInterest={false}
       showsCompass={false}
       toolbarEnabled={false}
-      {...mapLook}
+      {...mapLookFor(isDark)}
     >
       <Pins
         stops={stops}
@@ -398,7 +416,7 @@ export function DayMapBackground({
       />
       {spot && (
         <Marker coordinate={spot} anchor={{ x: 0.5, y: 1 }} centerOffset={{ x: 0, y: -14 }} tracksViewChanges={false} tappable={false} zIndex={0}>
-          <Ionicons name="location" size={30} color={COLORS.accentDeep} />
+          <Ionicons name="location" size={30} color={COLORS.accentText} />
         </Marker>
       )}
     </MapView>
@@ -413,9 +431,9 @@ const pinShadow = {
   elevation: 4,
 };
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   mapPlaceholder: {
-    backgroundColor: '#EDF0F2',
+    backgroundColor: isDark ? '#1F2B36' : '#EDF0F2',
   },
   pill: {
     height: PILL_H,
@@ -424,7 +442,7 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 11,
     borderRadius: PILL_H / 2,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     ...pinShadow,
   },
   pillOn: {
@@ -455,7 +473,7 @@ const styles = StyleSheet.create({
     borderRadius: DOT / 2,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     ...pinShadow,
   },
   foundPin: {
@@ -464,7 +482,7 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1.5,
     borderColor: COLORS.accent,
     ...pinShadow,
@@ -491,8 +509,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: isDark ? 'rgba(31, 43, 54, 0.95)' : 'rgba(255,255,255,0.92)',
     borderWidth: 1.5,
-    borderColor: '#B9C4CF',
+    borderColor: isDark ? '#3A4A58' : '#B9C4CF',
   },
-});
+}));

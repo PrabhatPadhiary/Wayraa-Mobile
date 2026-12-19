@@ -19,7 +19,8 @@ import Animated, { FadeIn, FadeInUp, FadeOut } from 'react-native-reanimated';
 import { ArrivalGlow, useLiveArrivals, SaveLabel, useSaveConfirm, useShake } from './Motion';
 import { useCountUp, BudgetBar, CategoryBar, INTRO_MS } from './BudgetMotion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { formatMoney, groupDigits, formatAmountInput } from '../utils/money';
 import {
   getExpenses,
@@ -72,6 +73,8 @@ function dayHeading(iso) {
  * Small sheet for the trip's total budget + currency (owners and editors).
  */
 function BudgetSheet({ visible, totalBudget, currency, onClose, onSave }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const [amount, setAmount] = useState('');
   const [cur, setCur] = useState('₹');
@@ -168,6 +171,8 @@ function BudgetSheet({ visible, totalBudget, currency, onClose, onSave }) {
  * be edited.
  */
 function ExpenseDetailsSheet({ expense, currency, payer, shares, note, onClose }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const e = expense;
   const c = e ? CATEGORY_BY_KEY[e.category] || CATEGORY_BY_KEY.other : null;
@@ -236,6 +241,8 @@ function ExpenseDetailsSheet({ expense, currency, payer, shares, note, onClose }
 
 /** Every payment on the trip, in a sheet (opened from a folded Balances card). */
 function TransfersSheet({ visible, transfers, renderTransfer, onClose }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   return (
     <SheetModal visible={visible} onRequestClose={onClose} style={styles.backdrop}>
@@ -293,6 +300,8 @@ export default function BudgetTab({
   openExpenseSheet, onExpenseSheetOpened, onRevealY, liveKey = 0,
   playIntro = false, onIntroPlayed, focusExpense = null, onRevealWindowY,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS, isDark } = useTheme();
   // Opening the tab for the first time on this visit to the trip (the trip
   // page keeps track): the total counts up and the bars fill. Fixed for this
   // mount, so it doesn't stop halfway when the page is told it has played.
@@ -951,7 +960,7 @@ export default function BudgetTab({
                   accessibilityRole="button"
                   accessibilityLabel="Add your UPI ID so friends can pay you back with UPI"
                 >
-                  <Ionicons name="phone-portrait-outline" size={16} color={COLORS.accentDeep} />
+                  <Ionicons name="phone-portrait-outline" size={16} color={COLORS.accentText} />
                   <Text style={styles.upiNudgeText}>Add your UPI ID so friends can pay you with UPI</Text>
                   <Ionicons name="chevron-forward" size={16} color={COLORS.textSecondary} />
                 </TouchableOpacity>
@@ -1127,7 +1136,7 @@ export default function BudgetTab({
                         activeOpacity={0.8}
                         accessibilityLabel={`${from} paid ${to} ${formatMoney(e.amount, currency)}`}
                       >
-                        <View style={[styles.expenseIcon, { backgroundColor: '#E8F5EE' }]}>
+                        <View style={[styles.expenseIcon, { backgroundColor: isDark ? '#17302A' : '#E8F5EE' }]}>
                           <Ionicons name="swap-horizontal" size={16} color="#327956" />
                         </View>
                         <View style={styles.expenseText}>
@@ -1260,15 +1269,15 @@ export default function BudgetTab({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // Matches the trip screen's section cards.
   card: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_xl,
     padding: SIZES.spacing_base,
     marginBottom: SIZES.spacing_md,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
@@ -1316,7 +1325,7 @@ const styles = StyleSheet.create({
   retryLink: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
 
@@ -1425,7 +1434,7 @@ const styles = StyleSheet.create({
   filterChipOn: {
     borderWidth: 1,
     borderColor: COLORS.primary,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   filterChipTextOn: {
     color: COLORS.white,
@@ -1693,7 +1702,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: 6,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#E9EEF2',
+    backgroundColor: isDark ? '#1F2B36' : '#E9EEF2',
   },
   settleButtonText: {
     fontSize: SIZES.sm,
@@ -1774,7 +1783,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
   sheet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -1816,7 +1825,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   currencyChipActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   currencyText: {
@@ -1871,4 +1880,4 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-});
+}));

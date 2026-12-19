@@ -21,3 +21,17 @@ export function ticketColours(placeName = '') {
   const i = Math.abs(h) % PALETTE.length;
   return { front: PALETTE[i], back: PALETTE[(i + 2) % PALETTE.length] };
 }
+
+function mix(a, b, t) {
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [p(a), p(b)];
+  return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * The same ticket at night (dark mode): a deep card in the place's own hue,
+ * printed in its pastel. Peach becomes deep brown with peach ink, and so on.
+ */
+export function nightTicket({ bg, ink }) {
+  return { bg: mix(ink, '#0E151B', 0.5), ink: bg };
+}

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { View, StyleSheet, Animated, Easing } from 'react-native';
-import { COLORS } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 const DOT = 6;          // a full-size dot
 const GAP = 5;
@@ -21,6 +21,7 @@ const EASE = Easing.out(Easing.cubic);
  * @param {object} [style]
  */
 export default function PagerDots({ count, index, style }) {
+  const styles = useStyles();
   // First dot in the window. Kept across renders so the window only moves
   // when the current dot would reach an edge (as Instagram does).
   const start = useRef(0);
@@ -63,6 +64,7 @@ export default function PagerDots({ count, index, style }) {
 }
 
 function Dot({ scale, active }) {
+  const styles = useStyles();
   const s = useRef(new Animated.Value(scale)).current;
   useEffect(() => {
     Animated.timing(s, { toValue: scale, duration: DURATION, easing: EASE, useNativeDriver: true }).start();
@@ -74,7 +76,7 @@ function Dot({ scale, active }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   window: {
     overflow: 'hidden',
     height: DOT + 2,
@@ -96,6 +98,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.5)',
   },
   dotOn: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
-});
+}));

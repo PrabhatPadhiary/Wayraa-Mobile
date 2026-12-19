@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, TouchableOpacity, Animated, ActivityIndicator, 
 import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { DragSource } from './ItineraryDrag';
 
 const GAP = 8;
@@ -34,6 +35,8 @@ export default function SortablePhotoGrid({
   items, onReorder, onRemove, onMakeCover, onAdd, adding, columns = 4, activeKey, onPressItem,
   row = false, tileSize = 64,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const COLS = row ? Math.max(1, items.length + (onAdd ? 1 : 0)) : columns;
   const [width, setWidth] = useState(0);
   const size = row ? tileSize : (width ? (width - GAP * (COLS - 1)) / COLS : 0);
@@ -228,8 +231,8 @@ export default function SortablePhotoGrid({
           accessibilityLabel={adding ? 'Adding photos' : 'Add more photos'}
         >
           {adding
-            ? <ActivityIndicator color={COLORS.accentDeep} />
-            : <Feather name="plus" size={24} color={COLORS.accentDeep} />}
+            ? <ActivityIndicator color={COLORS.accentText} />
+            : <Feather name="plus" size={24} color={COLORS.accentText} />}
         </TouchableOpacity>
       )}
     </View>
@@ -252,7 +255,7 @@ export default function SortablePhotoGrid({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // Written out (RN 0.88: spreading absoluteFillObject does nothing).
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   center: { justifyContent: 'center', alignItems: 'center' },
@@ -275,10 +278,10 @@ const styles = StyleSheet.create({
   add: {
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FEF6F4',
+    backgroundColor: isDark ? '#3A2119' : '#FEF6F4',
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: '#F6C1B1',
+    borderColor: isDark ? '#6A3424' : '#F6C1B1',
   },
   coverBadge: {
     position: 'absolute',
@@ -321,4 +324,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: 'rgba(0,0,0,0.6)',
   },
-});
+}));

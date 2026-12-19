@@ -4,7 +4,8 @@ import SheetModal from './SheetModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
 
@@ -20,6 +21,8 @@ import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
  * @param {() => void} onClose
  */
 export default function PollVotesSheet({ poll, visible, myId, winnerId, onClose }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
 
@@ -55,7 +58,7 @@ export default function PollVotesSheet({ poll, visible, myId, winnerId, onClose 
               return (
                 <View key={o.id} style={styles.section}>
                   <View style={styles.sectionHead}>
-                    {o.id === winnerId && <Ionicons name="trophy" size={14} color={COLORS.accentDeep} />}
+                    {o.id === winnerId && <Ionicons name="trophy" size={14} color={COLORS.accentText} />}
                     <Text style={styles.optionText} numberOfLines={2}>{o.text}</Text>
                     <Text style={styles.count}>{o.votes} {o.votes === 1 ? 'vote' : 'votes'}</Text>
                   </View>
@@ -89,7 +92,7 @@ export default function PollVotesSheet({ poll, visible, myId, winnerId, onClose 
 
 const AVATAR = 36;
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -103,7 +106,7 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   sheet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: SIZES.spacing_lg,
@@ -221,4 +224,4 @@ const styles = StyleSheet.create({
   nameMe: {
     color: COLORS.primary,
   },
-});
+}));

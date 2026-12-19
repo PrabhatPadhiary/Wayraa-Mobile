@@ -9,7 +9,8 @@ import {
 } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import useFloatingBarBottom from '../hooks/useFloatingBarBottom';
-import { COLORS, SIZES, MAIN_TABS } from '../constants';
+import { SIZES, MAIN_TABS } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import GlassSurface from './GlassSurface';
 import { useBlurTarget } from '../context/BlurTargetContext';
 import { useBottomBar } from '../context/BottomBarContext';
@@ -61,6 +62,8 @@ const APP_TAB_ITEMS = MAIN_TABS.map((t) => ({ key: t.key, label: t.label, icon: 
  */
 // 20 + the ring (4) = 24: the same height as the other icons, so labels line up.
 function TabAvatar({ active, size = 20 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { user, isAuthenticated } = useAuth();
   const photo = useMyPhoto(user?.photoURL);
   const color = active ? COLORS.accent : COLORS.textPrimary;
@@ -100,6 +103,8 @@ const BAR_SIDE = SIZES.spacing_base;
 const SWITCH_AFTER_MS = 240;
 
 function SectionTabs({ tabs, width }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   // Every option gets exactly the same slot (and so the same capsule), worked
   // out from the row width rather than measured: measured slots came out a
   // little different per label ("Favourites" vs "Home").
@@ -327,6 +332,8 @@ function SectionTabs({ tabs, width }) {
 }
 
 export default function AppTabBar({ state, navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { collapsed: claimed, cta, tabs, hidden, ctaOnly, onScrollActivity, setHidden } = useBottomBar();
   // Safety net: a new main tab always starts with the bar showing.
   useEffect(() => { setHidden(false); }, [state.index, setHidden]);
@@ -511,7 +518,7 @@ export default function AppTabBar({ state, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // The circle shrunk away (ctaOnly): no shadow or border left behind.
   morphGone: {
     opacity: 0,
@@ -551,9 +558,9 @@ const styles = StyleSheet.create({
     top: CAPSULE_INSET,
     bottom: CAPSULE_INSET,
     borderRadius: 32 - CAPSULE_INSET,
-    backgroundColor: 'rgba(217, 72, 28, 0.12)',
+    backgroundColor: isDark ? 'rgba(232, 88, 43, 0.2)' : 'rgba(217, 72, 28, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(217, 72, 28, 0.25)',
+    borderColor: isDark ? 'rgba(240, 130, 87, 0.4)' : 'rgba(217, 72, 28, 0.25)',
   },
   capsuleGlass: {
     borderRadius: 32 - CAPSULE_INSET,
@@ -588,7 +595,7 @@ const styles = StyleSheet.create({
   avatarFallback: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   avatarInitials: {
     fontFamily: 'Poppins_600SemiBold',
@@ -605,7 +612,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   labelActive: {
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     fontFamily: 'Poppins_600SemiBold',
     includeFontPadding: false,
   },
@@ -633,8 +640,8 @@ const styles = StyleSheet.create({
   ctaText: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-});
+}));

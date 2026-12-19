@@ -2,7 +2,8 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { DAY_SLOTS, ITINERARY_CATEGORY, slotOf, compareInSlot, isoToDay, timeLabel, dayLabel } from '../utils/itinerary';
 import DaySky, { skyForDay, skyColors, useSkyClock } from './DaySky';
 
@@ -35,6 +36,8 @@ const TEXT_SHADOW = {
  * @param {() => void} onOpenChecklist
  */
 export default function BeforeYouGoCard({ trip, until, days, planItems, weather, onOpenDay, onOpenChecklist }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const first = days[0];
   // On the day itself the sky follows the clock (dusk, then night). A hook,
   // so before the early return.
@@ -143,7 +146,7 @@ export default function BeforeYouGoCard({ trip, until, days, planItems, weather,
       {bars.map((b) => (
         <TouchableOpacity key={b.key} style={styles.bar} onPress={onOpenChecklist} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`${b.label}: ${b.done} of ${b.total} ${b.unit}`}>
           <View style={[styles.tileIcon, styles.barIcon]}>
-            <Ionicons name={b.icon} size={16} color={COLORS.accentDeep} />
+            <Ionicons name={b.icon} size={16} color={COLORS.accentText} />
           </View>
           <View style={styles.flex}>
             <View style={styles.barHead}>
@@ -167,16 +170,16 @@ export default function BeforeYouGoCard({ trip, until, days, planItems, weather,
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   card: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_xl,
     padding: SIZES.spacing_base,
     marginBottom: SIZES.spacing_md,
     gap: SIZES.spacing_md,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
@@ -274,7 +277,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   tileTodo: {
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
   },
 
   bar: {
@@ -284,7 +287,7 @@ const styles = StyleSheet.create({
   },
   barIcon: {
     marginBottom: 0,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   barHead: {
     flexDirection: 'row',
@@ -326,4 +329,4 @@ const styles = StyleSheet.create({
     color: COLORS.success,
     includeFontPadding: false,
   },
-});
+}));

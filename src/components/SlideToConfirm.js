@@ -12,7 +12,8 @@ import Reanimated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 const HEIGHT = 58;
 const PAD = 5;
@@ -29,6 +30,8 @@ const THRESHOLD = 0.82;
  * Props: label (string or node), onConfirm, busy, disabled.
  */
 export default function SlideToConfirm({ label, accessibilityLabel, onConfirm, busy = false, disabled = false }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [width, setWidth] = useState(0);
   const max = Math.max(0, width - KNOB - PAD * 2);
   const x = useSharedValue(0);
@@ -119,11 +122,11 @@ export default function SlideToConfirm({ label, accessibilityLabel, onConfirm, b
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   track: {
     height: HEIGHT,
     borderRadius: HEIGHT / 2,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     justifyContent: 'center',
     overflow: 'hidden',
   },
@@ -166,6 +169,6 @@ const styles = StyleSheet.create({
     borderRadius: KNOB / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
-});
+}));

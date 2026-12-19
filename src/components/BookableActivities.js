@@ -5,7 +5,8 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useNavigation } from '@react-navigation/native';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import ActivityOfferCard, { ACTIVITY_CARD_WIDTH, ACTIVITY_CARD_COMPACT_WIDTH, COMPACT_PHOTO_HEIGHT } from './ActivityOfferCard';
 import Skeleton from './Skeleton';
 import {
@@ -41,6 +42,7 @@ export function useActivityOffers(source) {
 
 /** The partner and the commission note, shown under every list of offers. */
 export function OffersDisclosure({ style }) {
+  const styles = useStyles();
   return (
     <Text style={[styles.disclosure, style]}>
       Booked on Viator. Wayraa may earn a commission.
@@ -66,6 +68,8 @@ export function OffersDisclosure({ style }) {
  *   (e.g. from Create trip, which sits above the tabs): here, Viator's own page
  */
 export default function BookableActivities({ source, title, variant = 'card', inset = 0, titleStyle, style, onPressOffer, compact = false, pending = false }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const navigation = useNavigation();
   const { result, loading: fetching } = useActivityOffers(source);
   const loading = fetching || (pending && result === undefined);
@@ -164,7 +168,7 @@ export default function BookableActivities({ source, title, variant = 'card', in
     <View style={[styles.card, style]}>
       <View style={styles.head}>
         <View style={styles.headIcon}>
-          <Feather name="tag" size={15} color={COLORS.accentDeep} />
+          <Feather name="tag" size={15} color={COLORS.accentText} />
         </View>
         <Text style={styles.headTitle} numberOfLines={1}>{loading ? 'Tours & tickets' : heading}</Text>
       </View>
@@ -174,13 +178,13 @@ export default function BookableActivities({ source, title, variant = 'card', in
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_xl,
     padding: SIZES.spacing_base,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
@@ -199,7 +203,7 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   headTitle: {
     flexShrink: 1,
@@ -226,9 +230,9 @@ const styles = StyleSheet.create({
     width: ACTIVITY_CARD_WIDTH,
     borderRadius: SIZES.radius_lg,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
     overflow: 'hidden',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   skeletonBody: {
     padding: SIZES.spacing_md,
@@ -239,7 +243,7 @@ const styles = StyleSheet.create({
     width: 150,
     borderRadius: SIZES.radius_lg,
     overflow: 'hidden',
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   seeAllMosaic: {
     position: 'absolute',
@@ -260,12 +264,12 @@ const styles = StyleSheet.create({
     width: 136,
   },
   seeAllPlain: {
-    backgroundColor: '#FDF1EC',
+    backgroundColor: isDark ? '#3A2119' : '#FDF1EC',
     borderWidth: 1,
-    borderColor: '#F7DDD2',
+    borderColor: isDark ? '#6A3424' : '#F7DDD2',
   },
   seeAllIconPlain: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   seeAllShade: {
     position: 'absolute',
@@ -286,7 +290,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     marginBottom: SIZES.spacing_sm,
   },
   seeAllText: {
@@ -311,4 +315,4 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     includeFontPadding: false,
   },
-});
+}));

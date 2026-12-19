@@ -30,7 +30,8 @@ import Reanimated, {
   runOnJS,
   cubicBezier,
 } from 'react-native-reanimated';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { CURATED_DESTINATIONS } from '../constants/curatedDestinations';
 import { searchAnyPlace, getPlaceDetails, placeCoords } from '../services';
 import { getDestinationActivities } from '../services/offersService';
@@ -132,6 +133,8 @@ export default function DestinationPicker({
   onPick, onResume, onClose,
   initialIndex = 0, returningPlaceId, onReturnTarget,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const cardWidth = Math.round(screenWidth * 0.7);
@@ -287,7 +290,7 @@ export default function DestinationPicker({
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" animated />
+      <StatusBar barStyle={statusBar} animated />
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -412,7 +415,7 @@ export default function DestinationPicker({
                   <Text style={styles.draftsLabel} numberOfLines={1}>
                     Continue <Text style={styles.draftName}>{draftTitle(drafts[0])}</Text>
                   </Text>
-                  <Ionicons name="arrow-forward" size={14} color={COLORS.accentDeep} />
+                  <Ionicons name="arrow-forward" size={14} color={COLORS.accentText} />
                 </TouchableOpacity>
                 {drafts.length > 1 && (
                   <TouchableOpacity
@@ -503,7 +506,7 @@ export default function DestinationPicker({
               <View style={styles.draftThumb}>
                 {d.dest?.photoUrl
                   ? <PlaceImage source={{ uri: d.dest.photoUrl }} style={styles.fill} contentFit="cover" />
-                  : <Ionicons name="map-outline" size={18} color={COLORS.accentDeep} />}
+                  : <Ionicons name="map-outline" size={18} color={COLORS.accentText} />}
               </View>
               <View style={styles.resultText}>
                 <Text style={styles.resultName} numberOfLines={1}>{draftTitle(d)}</Text>
@@ -520,6 +523,7 @@ export default function DestinationPicker({
 
 /** A result's name with the typed letters in bold. */
 function HighlightedName({ name, query }) {
+  const styles = useStyles();
   const at = query ? name.toLowerCase().indexOf(query.toLowerCase()) : -1;
   if (at < 0) return <Text style={styles.resultName} numberOfLines={1}>{name}</Text>;
   return (
@@ -545,6 +549,7 @@ const CardGap = () => <View style={{ width: CARD_GAP }} />;
  * middle (on the UI thread, following the finger).
  */
 function CarouselCard({ d, index, scrollX, interval, width, height, focused, cardRef, onPress, hidden, enterFrom, onReady }) {
+  const styles = useStyles();
   const sizeStyle = useAnimatedStyle(() => {
     const away = Math.abs(index - scrollX.value / interval); // 0 in focus, 1 one card away
     return { transform: [{ scale: interpolate(away, [0, 1], [1, 0.86], 'clamp') }] };
@@ -600,7 +605,7 @@ function CarouselCard({ d, index, scrollX, interval, width, height, focused, car
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm,
@@ -621,9 +626,9 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#E3E8ED',
+    borderColor: isDark ? '#283541' : '#E3E8ED',
   },
 
   head: {
@@ -644,9 +649,9 @@ const styles = StyleSheet.create({
     marginTop: SIZES.spacing_base,
     paddingHorizontal: SIZES.spacing_base,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#E3E8ED',
+    borderColor: isDark ? '#283541' : '#E3E8ED',
     shadowColor: '#0E1620',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
@@ -706,14 +711,14 @@ const styles = StyleSheet.create({
     width: 5,
     height: 5,
     borderRadius: 3,
-    backgroundColor: '#D5DCE3',
+    backgroundColor: isDark ? '#364757' : '#D5DCE3',
     transitionProperty: ['width', 'backgroundColor'],
     transitionDuration: '240ms',
     transitionTimingFunction: cubicBezier(0.32, 0.72, 0, 1),
   },
   dotOn: {
     width: 16,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   // A plain button (the slide is on the form, the last step). A set width:
   // sized to the name, it grew and shrank with every card swiped past.
@@ -726,7 +731,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: SIZES.spacing_xl,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   ctaText: {
     textAlign: 'center',
@@ -749,7 +754,7 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 24,
     overflow: 'hidden',
-    backgroundColor: '#C9D3DC',
+    backgroundColor: isDark ? '#1F2B36' : '#C9D3DC',
   },
   cardPressed: {
     transform: [{ scale: 0.98 }],
@@ -799,7 +804,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_base,
     paddingVertical: SIZES.spacing_xs,
     borderRadius: SIZES.radius_xl,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   result: {
     flexDirection: 'row',
@@ -817,7 +822,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#EEF2F5',
+    backgroundColor: isDark ? '#1F2B36' : '#EEF2F5',
   },
   resultText: {
     flex: 1,
@@ -871,7 +876,7 @@ const styles = StyleSheet.create({
   },
   draftName: {
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
   },
   draftsMore: {
     marginLeft: 4,
@@ -887,7 +892,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
   sheet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -898,7 +903,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#D5DCE3',
+    backgroundColor: isDark ? '#364757' : '#D5DCE3',
     marginBottom: SIZES.spacing_base,
   },
   sheetTitle: {
@@ -921,6 +926,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F7DDD2',
+    backgroundColor: isDark ? '#6A3424' : '#F7DDD2',
   },
-});
+}));

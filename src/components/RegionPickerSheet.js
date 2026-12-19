@@ -4,7 +4,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import SheetModal from './SheetModal';
 import useKeyboardHeight from '../hooks/useKeyboardHeight';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { ALL_INDIA, INDIA_STATES, INDIA_UTS } from '../utils/indiaRegions';
 
 /**
@@ -12,6 +13,8 @@ import { ALL_INDIA, INDIA_STATES, INDIA_UTS } from '../utils/indiaRegions';
  * with a search box. Picks and closes.
  */
 export default function RegionPickerSheet({ visible, value, onPick, onClose }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const [query, setQuery] = useState('');
@@ -64,7 +67,7 @@ export default function RegionPickerSheet({ visible, value, onPick, onClose }) {
               accessibilityRole="button"
               accessibilityState={{ selected: value === item.label }}
             >
-              {item.all && <Ionicons name="flag-outline" size={17} color={COLORS.accentDeep} />}
+              {item.all && <Ionicons name="flag-outline" size={17} color={COLORS.accentText} />}
               <Text style={[styles.rowText, item.all && styles.rowTextAll]}>{item.label}</Text>
               {value === item.label && <Ionicons name="checkmark" size={20} color={COLORS.accent} />}
             </TouchableOpacity>
@@ -76,12 +79,12 @@ export default function RegionPickerSheet({ visible, value, onPick, onClose }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   dismiss: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   sheet: {
     maxHeight: '80%',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingTop: SIZES.spacing_sm,
@@ -127,6 +130,6 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.borderLight,
   },
   rowText: { flex: 1, fontSize: SIZES.md, fontFamily: 'Poppins_500Medium', color: COLORS.textPrimary, includeFontPadding: false },
-  rowTextAll: { fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep },
+  rowTextAll: { fontFamily: 'Poppins_600SemiBold', color: COLORS.accentText },
   empty: { paddingVertical: SIZES.spacing_lg, textAlign: 'center', fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted },
-});
+}));

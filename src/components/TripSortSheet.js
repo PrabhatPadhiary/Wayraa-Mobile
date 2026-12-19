@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { SwapIcon } from './Motion';
 import * as Haptics from 'expo-haptics';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 export const GROUP_OPTIONS = [
   { key: 'year', label: 'Year', icon: 'calendar-outline' },
@@ -25,6 +26,8 @@ export const SORT_OPTIONS = [
  * them. Each tap applies straight away (the list updates behind the sheet).
  */
 export default function TripSortSheet({ visible, group, sort, onChangeGroup, onChangeSort, onClose }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const pick = (fn, key) => {
     Haptics.selectionAsync().catch(() => {});
@@ -95,7 +98,7 @@ export default function TripSortSheet({ visible, group, sort, onChangeGroup, onC
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -109,7 +112,7 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   sheet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: SIZES.spacing_lg,
@@ -170,7 +173,7 @@ const styles = StyleSheet.create({
   },
   groupOptionOn: {
     borderColor: COLORS.accent,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   groupLabel: {
     fontSize: SIZES.md,
@@ -178,7 +181,7 @@ const styles = StyleSheet.create({
     color: COLORS.primaryLight,
     includeFontPadding: false,
   },
-  groupLabelOn: { color: COLORS.accentDeep },
+  groupLabelOn: { color: COLORS.accentText },
   sortRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -208,4 +211,4 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     includeFontPadding: false,
   },
-});
+}));

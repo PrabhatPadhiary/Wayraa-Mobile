@@ -11,12 +11,14 @@ import {
   RefreshControl,
   TextInput,
   Keyboard,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { EmptyState, FilterChips, ScreenHeader, TripListSkeleton, EditTripSheet } from '../components';
 import TripBoardingPass, { PASS_TIP_SHAPE, placeName, placeCode, tripPhase } from '../components/TripBoardingPass';
@@ -42,11 +44,14 @@ import SignInSheet from '../components/SignInSheet';
 import { useOnReconnect, useRetryHint } from '../hooks/useNetwork';
 import useRollingHints from '../hooks/useRollingHints';
 import * as Haptics from 'expo-haptics';
+import { useMorphMenu } from '../components/MorphMenu';
 import { registerTripPasses } from '../components/TicketHomeOverlay';
 
 // The featured cards' outline, for the wallet stack's shade.
 const featuredShape = (w, h) => ticketPath(w, h, FEATURED_TIP_SHAPE);
 
+// Fewer trips than this: no All / Mine / Joined row (nothing to filter).
+const FILTER_MIN = 4;
 const SEARCH_LABEL = 'Search trips, places or people';
 
 // Group-by and sort choices are remembered between visits.
@@ -59,8 +64,8 @@ const ARRANGE_KEY = 'myTrips.arrange.v1';
  */
 const SECTIONS = [
   { key: 'now', title: 'Happening now', icon: 'radio-button-on', color: '#3E8E63' },
-  { key: 'upcoming', title: 'Upcoming', icon: 'airplane', color: COLORS.accent, subgroups: true },
-  { key: 'draft', title: 'Drafts', note: 'Add dates to start planning', icon: 'create', color: COLORS.primaryLight },
+  { key: 'upcoming', title: 'Upcoming', icon: 'airplane', colorKey: 'accent', subgroups: true },
+  { key: 'draft', title: 'Drafts', note: 'Add dates to start planning', icon: 'create', colorKey: 'primaryLight' },
   { key: 'past', title: 'Memories', note: "Where you've been", icon: 'images', color: '#8A6F4E', subgroups: true },
 ];
 
@@ -154,6 +159,8 @@ function matches(trip, q) {
  * place code) in split-flap tiles, then the name and how many trips.
  */
 function DepartureHeader({ group }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const count = group.items.length;
   const isPlace = group.code && group.code !== group.label;
   return (
@@ -216,6 +223,9 @@ function RemovingRow({ height, children }) {
 
 /** A section's title row: icon, title, count, and a short note. */
 function SectionHeader({ section, first }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
+  const color = section.colorKey ? COLORS[section.colorKey] : section.color;
   return (
     <View
       style={[styles.section, !first && styles.sectionSpaced]}
@@ -223,8 +233,8 @@ function SectionHeader({ section, first }) {
       accessibilityRole="header"
       accessibilityLabel={`${section.title}, ${section.count} ${section.count === 1 ? 'trip' : 'trips'}`}
     >
-      <View style={[styles.sectionIcon, { backgroundColor: `${section.color}1F` }]}>
-        <Ionicons name={section.icon} size={15} color={section.color} />
+      <View style={[styles.sectionIcon, { backgroundColor: `${color}1F` }]}>
+        <Ionicons name={section.icon} size={15} color={color} />
       </View>
       <View style={styles.sectionText}>
         <Text style={styles.sectionTitle}>{section.title}</Text>
@@ -258,6 +268,7 @@ function memoryStats(items) {
 
 /** A strip of totals under the Memories heading. */
 function MemoryStats({ items }) {
+  const styles = useStyles();
   const stats = memoryStats(items);
   return (
     <View
@@ -284,6 +295,7 @@ function MemoryStats({ items }) {
  * totals in italic under it.
  */
 function MemoriesHeader({ items, first }) {
+  const styles = useStyles();
   const stats = memoryStats(items);
   const line = stats.filter((st) => st.value > 0).map((st) => `${st.value} ${st.label}`).join('  ·  ');
   return (
@@ -310,6 +322,8 @@ function MemoriesHeader({ items, first }) {
  * clear Join and New trip buttons in the header.
  */
 export default function MyTripsScreen({ navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // The tab bar hides while you scroll down and comes back when you scroll up (like Home).
   const onBarScroll = useHideTabBarOnScroll();
   const retryHint = useRetryHint();
@@ -368,6 +382,23 @@ export default function MyTripsScreen({ navigation }) {
   const [group, setGroup] = useState('year'); // year | place
   const [sort, setSort] = useState('upcoming');
   const [arrangeOpen, setArrangeOpen] = useState(false);
+  // Header: search hides behind an icon and opens over the title row; the +
+  // opens a small menu (New trip / Join with a code).
+  const [searchOpen, setSearchOpen] = useState(false);
+  // The + grows into its menu (components/MorphMenu).
+  const addMenu = useMorphMenu();
+  const addRef = useRef(null);
+  const { width: winW } = useWindowDimensions();
+  // All / Mine / Joined and sorting only once there's something to sort.
+  const showFilters = trips.length >= FILTER_MIN;
+  useEffect(() => {
+    if (!showFilters && segment !== 'all') setSegment('all');
+  }, [showFilters]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closeSearch = () => {
+    setQuery('');
+    setSearchOpen(false);
+    Keyboard.dismiss();
+  };
   useEffect(() => {
     AsyncStorage.getItem(ARRANGE_KEY)
       .then((raw) => {
@@ -386,9 +417,9 @@ export default function MyTripsScreen({ navigation }) {
   const [draftHeight, setDraftHeight] = useState(0);
   const topInset = headerHeight + (draftHeight ? draftHeight + SIZES.spacing_md : 0);
 
-  // Header collapses on scroll down: the title row (Join, title, New) and the
-  // "Finish planning" card fold away, leaving search, sort and the
-  // All / Mine / Joined chips pinned. It opens again near the top.
+  // Header collapses on scroll down: the title row (search, title, +) and the
+  // "Finish planning" card fold away, leaving the All / Mine / Joined row
+  // and sort pinned. It opens again near the top.
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const collapseAnim = useRef(new Animated.Value(0)).current; // 0 open, 1 collapsed
   useEffect(() => {
@@ -412,7 +443,7 @@ export default function MyTripsScreen({ navigation }) {
     // planning" card) has scrolled away, so no gap shows under the header.
     // Open again a little before it comes back.
     const room = collapseDistance + (draftHeight ? draftHeight + SIZES.spacing_md : 0);
-    if (y > room + 40 && !headerCollapsed) setHeaderCollapsed(true);
+    if (y > room + 40 && !headerCollapsed && showFilters && !searchOpen) setHeaderCollapsed(true);
     else if (y < room + 20 && headerCollapsed) setHeaderCollapsed(false);
   };
   // What folds away: fades fast, lifts a touch.
@@ -792,7 +823,7 @@ export default function MyTripsScreen({ navigation }) {
   if (needsAuth) {
     return (
       <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle={statusBar} />
         <View style={styles.guest}>
           <View style={styles.guestScene}>
             <TravelScene style={styles.guestSceneFill} />
@@ -839,7 +870,7 @@ export default function MyTripsScreen({ navigation }) {
     // No top safe-area padding here: the floating header already clears the
     // status bar / notch itself, and content is offset by its measured height.
     <SafeAreaView style={styles.screen} edges={['left', 'right']}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
 
       {/* A trip you started creating but didn't finish. */}
       {headerHeight > 0 && (
@@ -954,46 +985,15 @@ export default function MyTripsScreen({ navigation }) {
       {/* iPhone: the refresh spinner, below the header and the unfinished-trip card. */}
       <RefreshSpinner refreshing={refreshing} top={topInset} />
       <ScreenHeader
-        title="My trips"
+        title={searchOpen ? '' : 'My trips'}
         collapsed={headerCollapsed}
         onCollapseDistance={setCollapseDistance}
-        // Join and New fold away with the title.
-        left={loading ? null : (
-          <Animated.View style={foldAway} pointerEvents={headerCollapsed ? 'none' : 'auto'}>
-            <TouchableOpacity
-              style={styles.joinButton}
-              activeOpacity={0.8}
-              onPress={goJoin}
-              accessibilityRole="button"
-              accessibilityLabel="Join a trip with an invite link or code"
-              hitSlop={4}
-            >
-              <Text style={styles.joinText}>Join</Text>
-            </TouchableOpacity>
-          </Animated.View>
-        )}
-        right={loading ? null : (
-          <Animated.View style={foldAway} pointerEvents={headerCollapsed ? 'none' : 'auto'}>
-            <TouchableOpacity
-              style={styles.newButton}
-              activeOpacity={0.85}
-              onPress={goCreate}
-              accessibilityRole="button"
-              accessibilityLabel="Plan a new trip"
-              hitSlop={4}
-            >
-              <Ionicons name="add" size={19} color={COLORS.white} />
-              <Text style={styles.newText}>New</Text>
-            </TouchableOpacity>
-          </Animated.View>
-        )}
-        onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
-      >
-        {!loading && trips.length > 0 && (
-          <View style={styles.controls}>
-            <View style={styles.searchRow}>
+        // Left: search (an icon; opens over the title row). Right: + (menu).
+        // Both fold away with the title.
+        left={loading || trips.length === 0 ? null : searchOpen ? (
+          <View style={[styles.searchOpenRow, { width: winW - SIZES.spacing_lg * 2 }]}>
               <Animated.View style={[styles.searchWrap, { transform: [{ scale: searchPress }] }]}>
-                <View style={styles.search}>
+                <View style={[styles.search, styles.searchTop]}>
                   <Animated.View style={iconStyle}>
                     <Ionicons name="search" size={19} color={COLORS.primaryLight} />
                   </Animated.View>
@@ -1027,11 +1027,12 @@ export default function MyTripsScreen({ navigation }) {
                       clearButtonMode="never"
                       accessibilityRole="search"
                       accessibilityLabel="Search your trips"
+                      autoFocus
                     />
                   </View>
                   {!!query && (
                     <TouchableOpacity
-                      onPress={() => { setQuery(''); Keyboard.dismiss(); }}
+                      onPress={() => setQuery('')}
                       hitSlop={10}
                       accessibilityRole="button"
                       accessibilityLabel="Clear search"
@@ -1041,6 +1042,64 @@ export default function MyTripsScreen({ navigation }) {
                   )}
                 </View>
               </Animated.View>
+            <TouchableOpacity onPress={closeSearch} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close search">
+              <Text style={styles.cancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <Animated.View style={foldAway} pointerEvents={headerCollapsed ? 'none' : 'auto'}>
+            <TouchableOpacity
+              style={styles.roundButton}
+              activeOpacity={0.8}
+              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); setSearchOpen(true); }}
+              accessibilityRole="button"
+              accessibilityLabel="Search your trips"
+              hitSlop={4}
+            >
+              <Ionicons name="search" size={19} color={COLORS.primary} />
+            </TouchableOpacity>
+          </Animated.View>
+        )}
+        right={loading || searchOpen ? null : (
+          <Animated.View style={foldAway} pointerEvents={headerCollapsed ? 'none' : 'auto'}>
+            <TouchableOpacity
+              // Hidden while its menu is open: the menu grew out of it (AddMorph).
+              ref={addRef}
+              style={[styles.roundButton, styles.addButton, addMenu.isHidden('add') && { opacity: 0 }]}
+              activeOpacity={0.85}
+              onPress={() => addMenu.open(addRef, {
+                key: 'add',
+                look: { bg: COLORS.accent, border: COLORS.accent, icon: 'add', iconColor: COLORS.white },
+                title: 'ADD A TRIP',
+                items: [
+                  { key: 'new', label: 'Plan a new trip', sub: 'Start from a destination', icon: 'airplane', tone: 'accent', onPress: goCreate },
+                  { key: 'join', label: 'Join a trip', sub: 'With an invite link or code', icon: 'people', onPress: goJoin },
+                ],
+              })}
+              accessibilityRole="button"
+              accessibilityLabel="New trip or join a trip"
+              hitSlop={4}
+            >
+              <Ionicons name="add" size={24} color={COLORS.white} />
+            </TouchableOpacity>
+          </Animated.View>
+        )}
+        onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
+      >
+        {!loading && showFilters && (
+          <View style={styles.controls}>
+            {/* All / Mine / Joined, and group & sort at the end. */}
+            <View style={styles.filterRow}>
+              <View style={styles.filterPills}>
+                <FilterChips
+                  filters={segments}
+                  activeKey={segment}
+                  onChange={changeSegment}
+                  variant="pills"
+                  fullWidth
+                  tinted={false}
+                />
+              </View>
               <TouchableOpacity
                 style={styles.arrangeButton}
                 activeOpacity={0.8}
@@ -1048,18 +1107,9 @@ export default function MyTripsScreen({ navigation }) {
                 accessibilityRole="button"
                 accessibilityLabel={`Group and sort. Grouped by ${group}, ${sortLabel}`}
               >
-                <Ionicons name="options-outline" size={20} color={COLORS.primary} />
+                <Ionicons name="swap-vertical" size={19} color={COLORS.primary} />
               </TouchableOpacity>
             </View>
-            {/* All / Mine / Joined: stays pinned with search. */}
-            <FilterChips
-              filters={segments}
-              activeKey={segment}
-              onChange={changeSegment}
-              variant="pills"
-              fullWidth
-              tinted={false}
-            />
           </View>
         )}
       </ScreenHeader>
@@ -1107,11 +1157,14 @@ export default function MyTripsScreen({ navigation }) {
         onClose={() => setEditingTrip(null)}
         onSaved={() => { setEditingTrip(null); loadTrips(); }}
       />
+
+      {/* The + menu, grown out of the + itself. */}
+      {addMenu.element}
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm,
@@ -1181,7 +1234,7 @@ const styles = StyleSheet.create({
   },
   guestSignInBold: {
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
   },
   unfinishedWrap: {
     position: 'absolute',
@@ -1215,45 +1268,48 @@ const styles = StyleSheet.create({
   },
 
   // Header buttons: Join (quiet) on the left, New (orange) on the right.
-  joinButton: {
-    flexDirection: 'row',
+  // Header buttons: search (quiet) on the left, + (orange) on the right.
+  roundButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
-    height: 38,
-    paddingHorizontal: 16,
-    borderRadius: 19,
-    backgroundColor: COLORS.sand,
+    justifyContent: 'center',
+    backgroundColor: COLORS.field,
+    borderWidth: 1,
+    borderColor: COLORS.fieldBorder,
   },
-  joinText: {
-    fontSize: SIZES.md,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.primary,
-    includeFontPadding: false,
-  },
-  newButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    height: 38,
-    paddingLeft: 10,
-    paddingRight: 14,
-    borderRadius: 19,
+  addButton: {
     backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
   },
-  newText: {
+  // Search open: the pill and Cancel take the whole title row.
+  searchOpenRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+  },
+  searchTop: {
+    height: 44,
+  },
+  cancelText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.white,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
-
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_sm,
+  },
+  filterPills: {
+    flex: 1,
+  },
   // Search, arrange and Mine / Joined under the title.
   controls: {
     paddingHorizontal: SIZES.spacing_lg,
     gap: SIZES.spacing_md,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    gap: SIZES.spacing_sm,
   },
   searchWrap: {
     flex: 1,
@@ -1266,10 +1322,10 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: SIZES.spacing_base,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.field,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    shadowColor: COLORS.primary,
+    borderColor: COLORS.fieldBorder,
+    shadowColor: COLORS.shadow,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.07,
     shadowRadius: 8,
@@ -1312,11 +1368,14 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
+  // Matches the search pill beside it: same fill and outline.
   arrangeButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: COLORS.backgroundWarm,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.field,
+    borderWidth: 1,
+    borderColor: COLORS.fieldBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1360,7 +1419,7 @@ const styles = StyleSheet.create({
     height: 22,
     paddingHorizontal: 8,
     borderRadius: 11,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1419,7 +1478,7 @@ const styles = StyleSheet.create({
     marginBottom: SIZES.spacing_md,
     paddingVertical: SIZES.spacing_md,
     borderRadius: 18,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   stat: {
     flex: 1,
@@ -1461,7 +1520,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 30,
     borderRadius: 5,
-    backgroundColor: COLORS.textPrimary,
+    backgroundColor: COLORS.inkFill,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -1536,4 +1595,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

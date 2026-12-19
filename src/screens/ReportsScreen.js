@@ -2,7 +2,8 @@ import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, StatusBar, ActivityIndicator, RefreshControl } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { ScreenHeader } from '../components';
 import { getOpenReports, removeReported, dismissReports, suspendUser, REPORT_REASONS, AGENCY_REPORT_REASONS } from '../services';
 import { showAlert } from '../components/AppDialog';
@@ -19,6 +20,8 @@ const KIND_LABEL = { story: 'Story', comment: 'Comment', profile: 'Profile', age
  * every reported story, comment, profile and agency, with Remove (or Clear bio) or Dismiss.
  */
 export default function ReportsScreen({ navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
   const [items, setItems] = useState([]);
@@ -177,7 +180,7 @@ export default function ReportsScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
       <FlatList
         onScroll={onBarScroll}
         {...onBarScroll.drag}
@@ -218,7 +221,7 @@ export default function ReportsScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.backgroundWarm },
   list: { paddingHorizontal: SIZES.spacing_base, paddingBottom: 120, flexGrow: 1 },
   backButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
@@ -226,17 +229,17 @@ const styles = StyleSheet.create({
   card: {
     padding: SIZES.spacing_base,
     borderRadius: 18,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     gap: SIZES.spacing_sm,
   },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_sm },
   kind: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: SIZES.radius_full },
-  kindStory: { backgroundColor: '#FDEBDD' },
-  kindComment: { backgroundColor: '#E6EEF5' },
-  kindProfile: { backgroundColor: '#EDE6F5' },
-  kindAgency: { backgroundColor: '#E3EEF7' },
+  kindStory: { backgroundColor: isDark ? '#3A2119' : '#FDEBDD' },
+  kindComment: { backgroundColor: isDark ? '#1F2B36' : '#E6EEF5' },
+  kindProfile: { backgroundColor: isDark ? '#28244A' : '#EDE6F5' },
+  kindAgency: { backgroundColor: isDark ? '#1F2B36' : '#E3EEF7' },
   kindText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   meta: { flex: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   reasons: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.error, includeFontPadding: false },
@@ -248,11 +251,11 @@ const styles = StyleSheet.create({
   detail: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: SIZES.spacing_sm, marginTop: 4, minHeight: 38 },
   button: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: SIZES.radius_full, justifyContent: 'center' },
-  dismiss: { backgroundColor: '#F0F3F5' },
+  dismiss: { backgroundColor: isDark ? '#1F2B36' : '#F0F3F5' },
   dismissText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   remove: { backgroundColor: COLORS.error },
   removeText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
   state: { alignItems: 'center', paddingTop: SIZES.spacing_xxl, paddingHorizontal: SIZES.spacing_xl, gap: SIZES.spacing_sm },
   stateTitle: { fontSize: SIZES.lg, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, textAlign: 'center', includeFontPadding: false },
   stateText: { fontSize: SIZES.md, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, textAlign: 'center', includeFontPadding: false },
-});
+}));

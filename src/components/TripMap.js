@@ -1,8 +1,10 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Platform } from 'react-native';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import { ratingText } from './RatingRow';
-import { COLORS, SIZES } from '../constants';
+import { MUTED_STYLE_DARK } from './DayMap';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /** Pin colors by place kind, matching the website's trip map. */
 const KIND_META = {
@@ -22,6 +24,8 @@ const EDGE_PADDING = { top: 60, right: 60, bottom: 60, left: 60 };
  * @param {(place) => void} [onPressPlace] called when a pin's callout is tapped
  */
 export default function TripMap({ places, onPressPlace }) {
+  const styles = useStyles();
+  const { isDark } = useTheme();
   const mapRef = useRef(null);
   const [ready, setReady] = useState(false);
   // MapView gets explicit pixel dimensions (like PlaceDetailScreen's map);
@@ -79,6 +83,8 @@ export default function TripMap({ places, onPressPlace }) {
           pitchEnabled={false}
           toolbarEnabled={false}
           showsPointsOfInterest={false}
+          userInterfaceStyle={isDark ? 'dark' : 'light'}
+          customMapStyle={Platform.OS === 'android' && isDark ? MUTED_STYLE_DARK : undefined}
         >
           {located.map((p) => (
             <Marker
@@ -108,7 +114,7 @@ export default function TripMap({ places, onPressPlace }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   mapWrap: {
     height: MAP_HEIGHT,
     overflow: 'hidden',
@@ -139,4 +145,4 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     includeFontPadding: false,
   },
-});
+}));

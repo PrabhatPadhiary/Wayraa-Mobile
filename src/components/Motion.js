@@ -3,7 +3,7 @@ import { StyleSheet, Pressable, View, Text, ActivityIndicator } from 'react-nati
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { COLORS } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -156,7 +156,10 @@ export function useLiveArrivals(items, liveKey, getId = (i) => i.id) {
  * one". Put it as the first child of the row (it fills it, under the
  * content). Shown when `active` turns on.
  */
-export function ArrivalGlow({ active, color = '#FDE3D7', radius = 0, style }) {
+export function ArrivalGlow({ active, color: colorProp, radius = 0, style }) {
+  const styles = useStyles();
+  const { isDark } = useTheme();
+  const color = colorProp ?? (isDark ? 'rgba(232, 88, 43, 0.2)' : '#FDE3D7');
   const reduceMotion = useReducedMotion();
   const opacity = useSharedValue(0);
   useEffect(() => {
@@ -179,7 +182,10 @@ export function ArrivalGlow({ active, color = '#FDE3D7', radius = 0, style }) {
  * Pulses its child once when `done` turns on (a checklist group finished):
  * a green wash behind it that blooms and fades, with a small lift.
  */
-export function DonePulse({ done, children, style, color = '#DDF1E5' }) {
+export function DonePulse({ done, children, style, color: colorProp }) {
+  const styles = useStyles();
+  const { isDark } = useTheme();
+  const color = colorProp ?? (isDark ? 'rgba(93, 181, 133, 0.22)' : '#DDF1E5');
   const reduceMotion = useReducedMotion();
   const glow = useSharedValue(0);
   const lift = useSharedValue(1);
@@ -204,7 +210,7 @@ export function DonePulse({ done, children, style, color = '#DDF1E5' }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   glow: {
     position: 'absolute',
     top: 0,
@@ -220,7 +226,7 @@ const styles = StyleSheet.create({
     right: -8,
     borderRadius: 12,
   },
-});
+}));
 
 /**
  * Press feedback for anything tappable: the content dips to `scale` the
@@ -399,7 +405,8 @@ export function useSaveConfirm(holdMs = 650) {
  * @param {object} [textStyle]   the button's own label style
  * @param {number} [radius]      the button's corner radius (for the wash)
  */
-export function SaveLabel({ saving, saved, label, savedLabel = 'Saved', textStyle, radius = 999, color = COLORS.white }) {
+export function SaveLabel({ saving, saved, label, savedLabel = 'Saved', textStyle, radius = 999, color = '#ffffff' }) {
+  const { colors: COLORS } = useTheme();
   const reduceMotion = useReducedMotion();
   const pulse = useSharedValue(1);
   const was = useRef(saved);
@@ -454,7 +461,7 @@ const saveStyles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', gap: 6 },
   wash: {
-    backgroundColor: COLORS.success,
+    backgroundColor: '#3E8E63',
     transitionProperty: 'opacity',
     transitionDuration: '180ms',
   },

@@ -24,7 +24,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ProfileSceneBack, ProfileSceneFront, SCENE_W, SCENE_H } from '../components/ProfileScene';
 import { Feather } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { SignInPrompt } from '../components';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import useAuth from '../hooks/useAuth';
@@ -84,6 +85,8 @@ const SCENE_SHOWN = 262;
  * log out, delete account) is in Settings, behind the gear button.
  */
 export default function ProfileScreen({ navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, isDark, statusBar } = useTheme();
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
   const insets = useSafeAreaInsets();
@@ -390,7 +393,7 @@ export default function ProfileScreen({ navigation }) {
   if (needsAuth) {
     return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle={statusBar} />
         <SignInPrompt
           icon="person-circle-outline"
           title="Your traveller profile"
@@ -424,7 +427,7 @@ export default function ProfileScreen({ navigation }) {
     <View style={styles.container}>
       {/* Light over a photo (with its dark top fade), dark over the drawing
           and once the white bar is in. */}
-      <StatusBar barStyle={bannerPhoto && !barOn ? 'light-content' : 'dark-content'} />
+      <StatusBar barStyle={bannerPhoto && !barOn ? 'light-content' : statusBar} />
       <Animated.ScrollView
         ref={scrollRef}
         onScroll={onScroll}
@@ -804,7 +807,7 @@ export default function ProfileScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm, // alpine frost (60%)
@@ -812,7 +815,7 @@ const styles = StyleSheet.create({
 
   header: {
     overflow: 'hidden',
-    backgroundColor: '#D9F0FA',
+    backgroundColor: isDark ? '#22385A' : '#D9F0FA',
   },
   settingsButton: {
     left: undefined,
@@ -848,7 +851,7 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.75)',
+    backgroundColor: isDark ? 'rgba(23, 33, 42, 0.75)' : 'rgba(255,255,255,0.75)',
   },
   // Compact bar once scrolled (same as the trip and place pages).
   stickyHeader: {
@@ -862,7 +865,7 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_sm,
     paddingHorizontal: SIZES.spacing_base,
     paddingBottom: SIZES.spacing_sm,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: COLORS.border,
   },
@@ -890,7 +893,7 @@ const styles = StyleSheet.create({
   avatarRing: {
     padding: 4,
     borderRadius: AVATAR_SIZE,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
@@ -918,7 +921,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1.5,
     borderColor: COLORS.primary,
   },
@@ -970,7 +973,7 @@ const styles = StyleSheet.create({
     paddingRight: 10,
     paddingVertical: 3,
     borderRadius: 999,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   rankChipText: {
     fontSize: SIZES.sm,
@@ -1010,7 +1013,7 @@ const styles = StyleSheet.create({
   bioAdd: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   bioInput: {
@@ -1029,7 +1032,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingVertical: SIZES.spacing_base,
     borderRadius: SIZES.radius_xl,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.1,
@@ -1089,7 +1092,7 @@ const styles = StyleSheet.create({
     marginRight: SIZES.spacing_xs,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   sectionTitle: {
@@ -1108,9 +1111,9 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_md,
     padding: SIZES.spacing_md,
     borderRadius: SIZES.radius_lg,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
   },
   nextCover: {
     width: 64,
@@ -1144,12 +1147,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_sm,
     paddingVertical: 2,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   nextPillText: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
@@ -1170,7 +1173,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FBEEEC',
+    backgroundColor: isDark ? '#3A1E1C' : '#FBEEEC',
     marginBottom: SIZES.spacing_md,
   },
   deletePoint: {
@@ -1235,7 +1238,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
   sheet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -1301,4 +1304,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

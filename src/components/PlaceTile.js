@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Image from './PlaceImage';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import RatingRow from './RatingRow';
 
 // Brand-toned gradients (navy, blue, orange, teal, sand) used when a place has
@@ -38,6 +39,7 @@ export const PLACE_TILE_WIDTH = 150;
  * @param {() => void} onPress
  */
 export default function PlaceTile({ title, subtitle, imageUri, rating, reviews, onPress }) {
+  const styles = useStyles();
   const [failed, setFailed] = useState(false);
 
   // A new image (e.g. a fresher photo arriving) gets another chance to load.
@@ -92,7 +94,7 @@ export default function PlaceTile({ title, subtitle, imageUri, rating, reviews, 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   tile: {
     width: PLACE_TILE_WIDTH,
     height: 190,
@@ -117,7 +119,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: SIZES.spacing_sm,
     left: SIZES.spacing_sm,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.15,
@@ -152,4 +154,4 @@ const styles = StyleSheet.create({
     marginTop: 1,
     includeFontPadding: false,
   },
-});
+}));

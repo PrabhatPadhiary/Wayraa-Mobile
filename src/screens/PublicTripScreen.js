@@ -13,7 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import PlaceImage from '../components/PlaceImage';
 import AgencyTripCard from '../components/AgencyTripCard';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import useAuth from '../hooks/useAuth';
 import { showSignIn } from '../components/SignInHost';
 import { showAlert } from '../components/AppDialog';
@@ -21,11 +22,11 @@ import { getPublicTrip, getMyTripFromLink, joinFromPublicLink } from '../service
 
 const DAY = 86400000;
 const CATEGORY = {
-  stay: { label: 'Stay', color: COLORS.primary },
-  food: { label: 'Food', color: '#C8352B' },
-  activity: { label: 'Activity', color: '#3E8E63' },
-  transport: { label: 'Travel', color: '#5E7A93' },
-  custom: { label: 'Plan', color: COLORS.textMuted },
+  stay: { label: 'Stay', color: '#2B3F51', colorDark: '#C9D6E2' },
+  food: { label: 'Food', color: '#C8352B', colorDark: '#E8695F' },
+  activity: { label: 'Activity', color: '#3E8E63', colorDark: '#5DB585' },
+  transport: { label: 'Travel', color: '#5E7A93', colorDark: '#9DB2C5' },
+  custom: { label: 'Plan', color: '#7F8D99', colorDark: '#8594A1' },
 };
 const SLOT_RANK = { morning: 0, afternoon: 1, evening: 2, anytime: 3 };
 
@@ -89,6 +90,8 @@ function buildDays(trip) {
  * trips "Get live updates": sign in and join as a viewer.
  */
 export default function PublicTripScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar, isDark } = useTheme();
   const shareId = route?.params?.shareId || '';
   const insets = useSafeAreaInsets();
   const { isAuthenticated, isAuthReady } = useAuth();
@@ -156,7 +159,7 @@ export default function PublicTripScreen({ navigation, route }) {
   if (state !== 'ready') {
     return (
       <View style={[styles.container, styles.center]}>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle={statusBar} />
         {state === 'loading' ? (
           <ActivityIndicator color={COLORS.accent} />
         ) : (
@@ -263,11 +266,11 @@ export default function PublicTripScreen({ navigation, route }) {
                   <View key={item.id} style={styles.item}>
                     <Text style={styles.itemTime}>{timeLabel(item)}{item.startTime && item.endTime ? `\nto ${clock(item.endTime)}` : ''}</Text>
                     <View style={styles.itemRail}>
-                      <View style={[styles.itemDot, { borderColor: cat.color }]} />
+                      <View style={[styles.itemDot, { borderColor: isDark ? cat.colorDark : cat.color }]} />
                       {idx < d.items.length - 1 && <View style={styles.itemLine} />}
                     </View>
                     <View style={styles.flex}>
-                      <Text style={[styles.itemCat, { color: cat.color }]}>{cat.label.toUpperCase()}</Text>
+                      <Text style={[styles.itemCat, { color: isDark ? cat.colorDark : cat.color }]}>{cat.label.toUpperCase()}</Text>
                       <Text style={styles.itemTitle}>{item.title}</Text>
                       {!!item.notes && <Text style={styles.itemNotes}>{item.notes}</Text>}
                     </View>
@@ -283,7 +286,7 @@ export default function PublicTripScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.backgroundWarm },
   center: { alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1, minWidth: 0 },
@@ -295,28 +298,28 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: isDark ? 'rgba(23, 33, 42, 0.9)' : 'rgba(255,255,255,0.92)',
   },
   message: { alignItems: 'center', paddingHorizontal: SIZES.spacing_xl, gap: SIZES.spacing_sm },
   messageTitle: { fontSize: SIZES.lg, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, textAlign: 'center', includeFontPadding: false },
   messageText: { fontSize: SIZES.sm, lineHeight: 20, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, textAlign: 'center', includeFontPadding: false },
-  hero: { justifyContent: 'flex-end', backgroundColor: COLORS.primary, overflow: 'hidden' },
+  hero: { justifyContent: 'flex-end', backgroundColor: COLORS.primaryFill, overflow: 'hidden' },
   heroText: { padding: SIZES.spacing_base, paddingBottom: SIZES.spacing_lg },
-  heroAgency: { alignSelf: 'flex-start', marginBottom: SIZES.spacing_sm, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.92)', fontSize: SIZES.xs, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  heroAgency: { alignSelf: 'flex-start', marginBottom: SIZES.spacing_sm, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, overflow: 'hidden', backgroundColor: isDark ? 'rgba(23, 33, 42, 0.9)' : 'rgba(255,255,255,0.92)', fontSize: SIZES.xs, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   heroTitle: { fontSize: 28, lineHeight: 33, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
   heroFacts: { marginTop: 6, fontSize: SIZES.sm, fontFamily: 'Poppins_500Medium', color: 'rgba(255,255,255,0.92)', includeFontPadding: false },
   body: { paddingHorizontal: SIZES.spacing_base, paddingTop: SIZES.spacing_base },
   route: { flexDirection: 'row', flexWrap: 'wrap', gap: SIZES.spacing_sm },
-  routeChip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, paddingLeft: 5, paddingRight: 12, borderRadius: 999, backgroundColor: COLORS.white, maxWidth: '100%' },
+  routeChip: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, paddingLeft: 5, paddingRight: 12, borderRadius: 999, backgroundColor: COLORS.surface, maxWidth: '100%' },
   routeN: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.accent },
   routeNText: { fontSize: 11, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
   routeName: { flexShrink: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_500Medium', color: COLORS.textPrimary, includeFontPadding: false },
   description: { marginTop: SIZES.spacing_base, fontSize: SIZES.sm, lineHeight: 21, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary },
-  card: { marginTop: SIZES.spacing_md, padding: SIZES.spacing_base, borderRadius: SIZES.radius_lg, backgroundColor: COLORS.white },
+  card: { marginTop: SIZES.spacing_md, padding: SIZES.spacing_base, borderRadius: SIZES.radius_lg, backgroundColor: COLORS.surface },
   // The logo fills its rounded square.
   kicker: { fontSize: 10, letterSpacing: 0.6, fontFamily: 'Poppins_700Bold', color: COLORS.textMuted, includeFontPadding: false },
   agencyCard: { marginTop: SIZES.spacing_md, marginBottom: 0 },
-  updates: { backgroundColor: '#FDEFEA' },
+  updates: { backgroundColor: isDark ? '#3A2119' : '#FDEFEA' },
   updatesTitle: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   updatesText: { marginTop: 4, fontSize: SIZES.sm, lineHeight: 20, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   button: { height: 46, marginTop: SIZES.spacing_md, paddingHorizontal: SIZES.spacing_lg, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.accent },
@@ -325,15 +328,15 @@ const styles = StyleSheet.create({
   section: { marginTop: SIZES.spacing_xl, fontSize: SIZES.lg, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   stayName: { marginTop: 2, fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   stayDates: { marginTop: 2, fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
-  dayN: { fontSize: 11, letterSpacing: 0.8, fontFamily: 'Poppins_700Bold', color: COLORS.accentDeep, includeFontPadding: false },
+  dayN: { fontSize: 11, letterSpacing: 0.8, fontFamily: 'Poppins_700Bold', color: COLORS.accentText, includeFontPadding: false },
   dayTitle: { marginTop: 2, marginBottom: SIZES.spacing_md, fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   item: { flexDirection: 'row', gap: SIZES.spacing_sm, minHeight: 52 },
   itemTime: { width: 66, textAlign: 'right', fontSize: 12, lineHeight: 17, fontFamily: 'Poppins_600SemiBold', color: COLORS.textSecondary, includeFontPadding: false },
   itemRail: { width: 14, alignItems: 'center' },
-  itemDot: { width: 14, height: 14, marginTop: 2, borderRadius: 7, borderWidth: 3, backgroundColor: COLORS.white },
-  itemLine: { flex: 1, width: 2, marginVertical: 2, backgroundColor: '#E3E9ED' },
+  itemDot: { width: 14, height: 14, marginTop: 2, borderRadius: 7, borderWidth: 3, backgroundColor: COLORS.surface },
+  itemLine: { flex: 1, width: 2, marginVertical: 2, backgroundColor: isDark ? '#364757' : '#E3E9ED' },
   itemCat: { fontSize: 10, letterSpacing: 0.5, fontFamily: 'Poppins_700Bold', includeFontPadding: false },
   itemTitle: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   itemNotes: { marginTop: 2, marginBottom: SIZES.spacing_md, fontSize: SIZES.sm, lineHeight: 19, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary },
   free: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, includeFontPadding: false },
-});
+}));

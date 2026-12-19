@@ -14,7 +14,8 @@ import WhyDisabled from './WhyDisabled';
 import { SaveLabel, useSaveConfirm } from './Motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import DateRangeCalendar from './DateRangeCalendar';
 import { dayCount, formatDateRange } from '../utils/tripDates';
 import { duplicateTrip } from '../services';
@@ -34,6 +35,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * @param {(created: { id, name }) => void} onDone
  */
 export default function DuplicateTripSheet({ visible, trip, onClose, onDone }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
   const [start, setStart] = useState(null);
@@ -140,7 +143,7 @@ export default function DuplicateTripSheet({ visible, trip, onClose, onDone }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -154,7 +157,7 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   sheet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: SIZES.spacing_lg,
@@ -260,4 +263,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

@@ -15,7 +15,8 @@ import Svg, { Path } from 'react-native-svg';
 import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { COLORS, SIZES } from '../constants/theme';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { auth } from '../config';
 import { getSeen, markSeenOnAccount } from '../services/seenService';
 
@@ -229,6 +230,8 @@ const RING_PAD = 2;
 
 /** Mount once, next to the NavigationContainer, above the screens. */
 export function TipsHost() {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [tip, setTip] = useState(null);
   const win = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -384,7 +387,7 @@ export function TipsHost() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   layer: {
     zIndex: 1000,
     elevation: 1000,
@@ -396,7 +399,7 @@ const styles = StyleSheet.create({
   },
   bubble: {
     position: 'absolute',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_lg,
     paddingHorizontal: SIZES.spacing_base + 2,
     paddingTop: SIZES.spacing_base,
@@ -411,7 +414,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 14,
     height: 14,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     transform: [{ rotate: '45deg' }],
     borderRadius: 2,
   },
@@ -442,8 +445,8 @@ const styles = StyleSheet.create({
   buttonText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-});
+}));

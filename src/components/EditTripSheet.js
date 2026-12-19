@@ -15,7 +15,8 @@ import SheetModal from './SheetModal';
 import { SaveLabel, useSaveConfirm } from './Motion';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import useKeyboardHeight from '../hooks/useKeyboardHeight';
 import { updateTrip, updateDestinationDates, AuthRequiredError } from '../services';
 import DateRangeCalendar from './DateRangeCalendar';
@@ -40,6 +41,8 @@ const MAX_SHEET_HEIGHT = WINDOW_HEIGHT * 0.9;
  * @param {() => void} onSaved
  */
 export default function EditTripSheet({ visible, trip, onClose, onSaved }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   // On both platforms: Android is drawn edge to edge, so its window isn't
   // resized for the keyboard and the sheet has to make room itself.
@@ -256,14 +259,14 @@ export default function EditTripSheet({ visible, trip, onClose, onSaved }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
   sheet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -309,7 +312,7 @@ const styles = StyleSheet.create({
     marginBottom: SIZES.spacing_sm,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   label: {
@@ -363,7 +366,7 @@ const styles = StyleSheet.create({
     marginTop: SIZES.spacing_md,
     padding: SIZES.spacing_md,
     borderRadius: SIZES.radius_md,
-    backgroundColor: '#ECF1F5',
+    backgroundColor: isDark ? '#1F2B36' : '#ECF1F5',
   },
   readOnlyNoteTitle: {
     fontSize: SIZES.md,
@@ -432,4 +435,4 @@ const styles = StyleSheet.create({
   buttonDisabled: {
     opacity: 0.6,
   },
-});
+}));

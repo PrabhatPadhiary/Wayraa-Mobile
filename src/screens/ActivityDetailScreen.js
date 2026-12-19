@@ -16,7 +16,8 @@ import { RevealImage } from '../components/Motion';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import RatingRow from '../components/RatingRow';
 import Skeleton from '../components/Skeleton';
 import { OffersDisclosure } from '../components/BookableActivities';
@@ -41,6 +42,8 @@ const ABOUT_LINES = 6;
  * tour's own page (tracked link) in the in-app browser.
  */
 export default function ActivityDetailScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { offer = {}, areaName } = route.params || {};
   const insets = useSafeAreaInsets();
   const [detail, setDetail] = useState(() => peekActivityDetail(offer.id));
@@ -333,6 +336,8 @@ export default function ActivityDetailScreen({ navigation, route }) {
 }
 
 function SectionTitle({ icon, title }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   return (
     <View style={styles.sectionHead}>
       <View style={styles.sectionIcon}>
@@ -343,14 +348,14 @@ function SectionTitle({ icon, title }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm,
   },
   hero: {
     height: HERO_HEIGHT,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   heroImage: {
     width: SCREEN_WIDTH,
@@ -409,7 +414,7 @@ const styles = StyleSheet.create({
   kicker: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
     includeFontPadding: false,
@@ -434,7 +439,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: 5,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   metaPillText: {
     fontSize: SIZES.sm,
@@ -478,11 +483,11 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   card: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_xl,
     padding: SIZES.spacing_base,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
@@ -530,7 +535,7 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#ECF1F5',
+    backgroundColor: isDark ? '#1F2B36' : '#ECF1F5',
   },
   sectionTitle: {
     flexShrink: 1,
@@ -550,7 +555,7 @@ const styles = StyleSheet.create({
     marginTop: SIZES.spacing_sm,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   listRow: {
@@ -584,7 +589,7 @@ const styles = StyleSheet.create({
   day: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_700Bold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: SIZES.spacing_sm,
@@ -604,7 +609,7 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   stopDotText: {
     fontSize: 12,
@@ -691,4 +696,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     includeFontPadding: false,
   },
-});
+}));

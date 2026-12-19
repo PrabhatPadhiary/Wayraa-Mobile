@@ -12,7 +12,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { GlassView } from 'expo-glass-effect';
 import { GestureDetector } from 'react-native-gesture-handler';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { useGlassMode } from '../utils/glass';
 import usePillDrag, { tick } from '../hooks/usePillDrag';
 
@@ -47,6 +48,8 @@ export default function FilterChips({
   fullWidth = false,
   tinted = true,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS, isDark } = useTheme();
   // Measured layout (x + width) of each item, keyed by filter key.
   const [layouts, setLayouts] = useState({});
   const capsuleX = useRef(new Animated.Value(0)).current;
@@ -303,14 +306,14 @@ export default function FilterChips({
 
   return (
     <View style={styles.wrapper} pointerEvents="box-none">
-      <BlurView intensity={40} tint="light" style={styles.bar}>
+      <BlurView intensity={40} tint={isDark ? 'dark' : 'light'} style={styles.bar}>
         {items}
       </BlurView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // Container that positions the floating glass bar (mirrors GlassTabBar).
   wrapper: {
     alignItems: 'center',
@@ -337,9 +340,13 @@ const styles = StyleSheet.create({
     // Android has no real blur behind this bar (expo-blur only tints there),
     // so it gets a dense white frost instead; iOS keeps the light tint over
     // its real blur.
-    backgroundColor: Platform.OS === 'android' ? 'rgba(255, 255, 255, 0.94)' : 'rgba(255, 255, 255, 0.15)',
+    backgroundColor: isDark
+      ? (Platform.OS === 'android' ? 'rgba(34, 48, 64, 0.96)' : 'rgba(34, 48, 64, 0.6)')
+      : (Platform.OS === 'android' ? 'rgba(255, 255, 255, 0.94)' : 'rgba(255, 255, 255, 0.15)'),
     borderWidth: 1,
-    borderColor: Platform.OS === 'android' ? 'rgba(220, 226, 232, 0.9)' : 'rgba(255, 255, 255, 0.4)',
+    borderColor: isDark
+      ? 'rgba(74, 94, 112, 0.9)'
+      : (Platform.OS === 'android' ? 'rgba(220, 226, 232, 0.9)' : 'rgba(255, 255, 255, 0.4)'),
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.1,
@@ -395,11 +402,11 @@ const styles = StyleSheet.create({
   segment: {
     position: 'relative',
     flexDirection: 'row',
-    backgroundColor: COLORS.cardBackground,
+    backgroundColor: isDark ? COLORS.field : COLORS.cardBackground,
     borderRadius: SIZES.radius_full,
     padding: 4,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: isDark ? COLORS.fieldBorder : COLORS.borderLight,
   },
   // Sliding orange fill behind the active segment. Absolutely positioned
   // inside the track (top/bottom:4 clears the track's 4px padding) and driven
@@ -432,8 +439,8 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   segmentTinted: {
-    backgroundColor: '#FDEFEA',
-    borderColor: '#F9D3C8',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
+    borderColor: isDark ? '#4A2A1F' : '#F9D3C8',
   },
   segmentLabelFull: {
     fontSize: 14,
@@ -481,4 +488,4 @@ const styles = StyleSheet.create({
   capsuleGlass: {
     borderRadius: SIZES.radius_full,
   },
-});
+}));

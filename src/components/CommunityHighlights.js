@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'r
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import Skeleton from './Skeleton';
 import { fallbackGradientFor } from './PlaceTile';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
@@ -34,6 +35,7 @@ const coverOf = (j, width) => cloudinarySized(j?.photos?.[0]?.url || null, width
 
 /** Round author photo, or their initials on a colour from their name. */
 function Avatar({ author, size }) {
+  const styles = useStyles();
   const name = author?.name || 'Traveller';
   return (
     <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: avatarColorFor(name) }]}>
@@ -60,6 +62,8 @@ function Avatar({ author, size }) {
  * @param {object} navigation
  */
 export default function CommunityHighlights({ journals, loading, navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { width } = useWindowDimensions();
   const withLike = useLikes(); // hearts and counts stay in step with likes anywhere
 
@@ -83,7 +87,7 @@ export default function CommunityHighlights({ journals, loading, navigation }) {
         activeOpacity={0.8}
         accessibilityRole="button"
       >
-        <Ionicons name="book-outline" size={22} color={COLORS.accentDeep} />
+        <Ionicons name="book-outline" size={22} color={COLORS.accentText} />
         <Text style={styles.emptyText}>No stories yet. Be the first to share one.</Text>
       </TouchableOpacity>
     );
@@ -189,7 +193,7 @@ export default function CommunityHighlights({ journals, loading, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   wrap: {
     paddingHorizontal: SIZES.spacing_lg,
   },
@@ -197,7 +201,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     overflow: 'hidden',
     justifyContent: 'flex-end',
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   tag: {
     position: 'absolute',
@@ -209,7 +213,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: SIZES.radius_full,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: isDark ? 'rgba(23, 33, 42, 0.9)' : 'rgba(255,255,255,0.92)',
   },
   tagText: {
     fontSize: SIZES.sm,
@@ -275,7 +279,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     overflow: 'hidden',
     justifyContent: 'flex-end',
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   tileLikes: {
     position: 'absolute',
@@ -325,7 +329,7 @@ const styles = StyleSheet.create({
     marginHorizontal: SIZES.spacing_lg,
     paddingVertical: SIZES.spacing_base,
     borderRadius: 16,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   emptyText: {
     flex: 1,
@@ -334,4 +338,4 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
-});
+}));

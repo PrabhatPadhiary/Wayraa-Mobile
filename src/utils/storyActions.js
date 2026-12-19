@@ -65,50 +65,75 @@ export async function shareStory(journal) {
  * @param {() => void} [onRemoved]         hidden or reported: take it off screen
  * @param {(userId) => void} [onBlocked]   its author blocked: hide all of theirs
  */
-export function openStoryMenu({ journal, isMine, signedIn = true, navigation, onChanged, onDeleted, onRemoved, onBlocked }) {
-  if (!journal) return;
-  const share = { text: 'Share', icon: 'share-outline', onPress: () => shareStory(journal) };
-  const cancel = { text: 'Cancel', style: 'cancel' };
+export function openStoryMenu(opts) {
+  const built = storyMenuParts(opts);
+  if (!built) return;
+  showAlert(built.title, built.message, [
+    ...built.items.map((i) => ({ text: i.label, icon: i.icon, style: i.tone === 'destructive' ? 'destructive' : undefined, onPress: i.onPress })),
+    { text: 'Cancel', style: 'cancel' },
+  ]);
+}
+
+/**
+ * The same choices as openStoryMenu, for a menu that grows out of its ⋯
+ * (components/MorphMenu): [{ key, label, sub?, icon, tone?, onPress }].
+ */
+export function storyMenuItems(opts) {
+  return storyMenuParts(opts)?.items || [];
+}
+
+function storyMenuParts({ journal, isMine, signedIn = true, navigation, onChanged, onDeleted, onRemoved, onBlocked }) {
+  if (!journal) return null;
+  const share = { key: 'share', label: 'Share', icon: 'share-outline', onPress: () => shareStory(journal) };
 
   if (!isMine) {
     const needsSignIn = (fn) => () => (signedIn ? fn() : askToSignIn(navigation));
     const author = journal.author?.name || 'this traveller';
-    showAlert(journal.title, undefined, [
-      share,
-      { text: 'Not interested', icon: 'eye-off-outline', onPress: needsSignIn(() => notInterested(journal, onRemoved)) },
-      { text: 'Report story', icon: 'flag-outline', onPress: needsSignIn(() => pickReportReason(journal, onRemoved)) },
-      ...(journal.author?.id ? [{
-        text: `Block ${author}`,
-        style: 'destructive',
-        icon: 'ban-outline',
-        onPress: needsSignIn(() => confirmBlock({ id: journal.author.id, name: author }, onBlocked)),
-      }] : []),
-      cancel,
-    ]);
-    return;
+    return {
+      title: journal.title,
+      items: [
+        share,
+        { key: 'skip', label: 'Not interested', sub: 'See fewer like this', icon: 'eye-off-outline', onPress: needsSignIn(() => notInterested(journal, onRemoved)) },
+        { key: 'report', label: 'Report story', icon: 'flag-outline', onPress: needsSignIn(() => pickReportReason(journal, onRemoved)) },
+        ...(journal.author?.id ? [{
+          key: 'block',
+          label: `Block ${author}`,
+          tone: 'destructive',
+          icon: 'ban-outline',
+          onPress: needsSignIn(() => confirmBlock({ id: journal.author.id, name: author }, onBlocked)),
+        }] : []),
+      ],
+    };
   }
 
   const hidden = journal.visibility === 'private';
-  showAlert(journal.title, hidden ? 'Hidden from Community: only you can see it.' : undefined, [
-    {
-      text: 'Edit story',
-      icon: 'create-outline',
-      onPress: () => navigation.navigate('WriteJournal', { editJournalId: journal.id }),
-    },
-    {
-      text: hidden ? 'Show in Community' : 'Hide from Community',
-      icon: hidden ? 'eye-outline' : 'eye-off-outline',
-      onPress: () => setVisibility(journal, hidden ? 'public' : 'private', onChanged),
-    },
-    share,
-    {
-      text: 'Delete story',
-      style: 'destructive',
-      icon: 'trash-outline',
-      onPress: () => confirmDelete(journal, onDeleted),
-    },
-    cancel,
-  ]);
+  return {
+    title: journal.title,
+    message: hidden ? 'Hidden from Community: only you can see it.' : undefined,
+    items: [
+      {
+        key: 'edit',
+        label: 'Edit story',
+        icon: 'create-outline',
+        onPress: () => navigation.navigate('WriteJournal', { editJournalId: journal.id }),
+      },
+      {
+        key: 'visibility',
+        label: hidden ? 'Show in Community' : 'Hide from Community',
+        sub: hidden ? 'Only you can see it now' : 'Only you will see it',
+        icon: hidden ? 'eye-outline' : 'eye-off-outline',
+        onPress: () => setVisibility(journal, hidden ? 'public' : 'private', onChanged),
+      },
+      share,
+      {
+        key: 'delete',
+        label: 'Delete story',
+        tone: 'destructive',
+        icon: 'trash-outline',
+        onPress: () => confirmDelete(journal, onDeleted),
+      },
+    ],
+  };
 }
 
 async function setVisibility(journal, visibility, onChanged) {

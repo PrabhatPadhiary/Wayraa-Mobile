@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { COLORS, SIZES, TRIP_HERO_HEIGHT } from '../constants';
+import { SIZES, TRIP_HERO_HEIGHT } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import Skeleton from './Skeleton';
 import { PASS_HEIGHT } from './TripBoardingPass';
 
@@ -34,6 +35,7 @@ function Group({ label, style, children }) {
 
 /** Explore: the featured next-trip card (190px tall, same margins). */
 export function NextTripCardSkeleton() {
+  const styles = useStyles();
   return (
     <Group label="Loading your trip" style={styles.nextTrip}>
       <Skeleton width="100%" height={190} radius={SIZES.radius_lg} />
@@ -43,6 +45,7 @@ export function NextTripCardSkeleton() {
 
 /** A horizontal row of photo tiles (Recently Explored / favourites / Near You). */
 export function TileRowSkeleton({ count = 3, width = 150, height = 190, label = 'Loading places' }) {
+  const styles = useStyles();
   return (
     <Group label={label} style={styles.tileRow}>
       {Array.from({ length: count }, (_, i) => (
@@ -59,6 +62,7 @@ export function NearbyRowSkeleton() {
 
 /** Explore: community journal cards (200px wide, photo plus two text lines). */
 export function JournalRowSkeleton({ count = 2 }) {
+  const styles = useStyles();
   return (
     <Group label="Loading journals" style={styles.tileRow}>
       {Array.from({ length: count }, (_, i) => (
@@ -76,6 +80,7 @@ export function JournalRowSkeleton({ count = 2 }) {
 
 /** My Trips: boarding passes, the same size and spacing as the real ones. */
 export function TripListSkeleton({ count = 3 }) {
+  const styles = useStyles();
   return (
     <Group label="Loading your trips" style={styles.list}>
       {Array.from({ length: count }, (_, i) => (
@@ -87,6 +92,7 @@ export function TripListSkeleton({ count = 3 }) {
 
 /** Two-column place cards (Favorites, Category Results, Destination results). */
 export function GridSkeleton({ count = 6, gap = SIZES.spacing_base, label = 'Loading places' }) {
+  const styles = useStyles();
   const rows = Math.ceil(count / 2);
   return (
     <Group label={label} style={styles.list}>
@@ -110,6 +116,7 @@ export function GridSkeleton({ count = 6, gap = SIZES.spacing_base, label = 'Loa
 
 /** Trip Detail: hero photo plus the sheet (badge, title, meta, tiles, places). */
 export function TripDetailSkeleton() {
+  const styles = useStyles();
   return (
     <Group label="Loading trip" style={styles.fill}>
       <Skeleton width="100%" height={TRIP_HERO_HEIGHT} radius={0} />
@@ -142,7 +149,7 @@ export function TripDetailSkeleton() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   checklistHero: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -216,7 +223,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: COLORS.borderLight,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   gridBody: {
     padding: SIZES.spacing_md,
@@ -224,7 +231,7 @@ const styles = StyleSheet.create({
 
   sheet: {
     marginTop: -SIZES.spacing_lg,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -248,12 +255,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   card: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_xl,
     padding: SIZES.spacing_base,
     marginBottom: SIZES.spacing_md,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
   },
   headRow: {
     flexDirection: 'row',
@@ -284,17 +291,19 @@ const styles = StyleSheet.create({
   },
   slotCard: { paddingVertical: SIZES.spacing_md },
   journalBody: { padding: SIZES.spacing_lg },
-});
+}));
 
 // ── Trip tabs and lists ─────────────────────────────────────────────────────
 
 /** A white card like the trip tabs' (Budget, Checklist). */
 function Card({ children, style }) {
+  const styles = useStyles();
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
 /** Card heading: round icon + title (+ a button on the right). */
 function CardHead({ button = false, icon = true }) {
+  const styles = useStyles();
   return (
     <View style={styles.headRow}>
       {icon && <Skeleton width={32} height={32} radius={16} />}
@@ -306,6 +315,7 @@ function CardHead({ button = false, icon = true }) {
 
 /** A list row: thumbnail (square or round) and two lines of text. */
 function Row({ thumb = 48, round = false, trailing = false }) {
+  const styles = useStyles();
   return (
     <View style={styles.row}>
       <Skeleton width={thumb} height={thumb} radius={round ? thumb / 2 : SIZES.radius_sm} />
@@ -320,6 +330,7 @@ function Row({ thumb = 48, round = false, trailing = false }) {
 
 /** Budget tab: summary (amount, bar, three stats), where it's going, expenses. */
 export function BudgetSkeleton() {
+  const styles = useStyles();
   return (
     <Group label="Loading budget">
       <Card>
@@ -343,6 +354,7 @@ export function BudgetSkeleton() {
 
 /** Checklist tab: the add box, then a card of to-dos (tick circle + text). */
 export function ChecklistSkeleton({ count = 5 }) {
+  const styles = useStyles();
   // Ring + count, the tabs, category cards, then the list.
   return (
     <Group label="Loading checklist">
@@ -370,6 +382,7 @@ export function ChecklistSkeleton({ count = 5 }) {
 
 /** Itinerary sheet: day chips, then morning / afternoon / evening with stops. */
 export function ItinerarySkeleton() {
+  const styles = useStyles();
   return (
     <Group label="Loading your plan" style={styles.itinerary}>
       <View style={styles.chipsRow}>
@@ -387,6 +400,7 @@ export function ItinerarySkeleton() {
 
 /** Plain lists of rows (people, stories, trips to pick): thumbnail + two lines. */
 export function RowListSkeleton({ count = 5, thumb = 56, round = false, label = 'Loading' }) {
+  const styles = useStyles();
   return (
     <Group label={label} style={styles.list}>
       {Array.from({ length: count }, (_, i) => <Row key={i} thumb={thumb} round={round} />)}
@@ -397,6 +411,7 @@ export function RowListSkeleton({ count = 5, thumb = 56, round = false, label = 
 /** Opening a journal: cover photo, title, author line and paragraphs. */
 /** @param {React.ReactNode} [cover]  shown in place of the cover placeholder (the photo you tapped) */
 export function JournalDetailSkeleton({ cover } = {}) {
+  const styles = useStyles();
   return (
     <Group label="Opening the story">
       {cover || <Skeleton width="100%" height={TRIP_HERO_HEIGHT} radius={0} />}

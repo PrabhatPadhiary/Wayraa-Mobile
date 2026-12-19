@@ -10,7 +10,8 @@ import Animated, {
   Easing,
   useReducedMotion,
 } from 'react-native-reanimated';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { useBottomBar } from '../context/BottomBarContext';
 import useFloatingBarBottom from '../hooks/useFloatingBarBottom';
 
@@ -26,6 +27,8 @@ const BAR_HEIGHT = 64;
  * coordinates), so what it opens can grow out of it.
  */
 export default function FloatingAddButton({ onPress, accessibilityLabel = 'Add' }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { hidden } = useBottomBar();
   const barBottom = useFloatingBarBottom();
   const reduced = useReducedMotion();
@@ -78,7 +81,7 @@ export default function FloatingAddButton({ onPress, accessibilityLabel = 'Add' 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   wrap: {
     position: 'absolute',
     right: SIZES.spacing_lg,
@@ -98,4 +101,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-});
+}));

@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import { useNavigation } from '@react-navigation/native';
-import { COLORS } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 const MAP_HEIGHT = 140;
 const EDGE_PADDING = { top: 30, right: 30, bottom: 30, left: 30 };
@@ -33,6 +33,7 @@ const MUTED_STYLE = [
  * @param {(key) => void} [onPressPlace]
  */
 export default function TravellerMap({ places, activeKey, onPressPlace }) {
+  const styles = useStyles();
   const mapRef = useRef(null);
   const [ready, setReady] = useState(false);
   // Explicit pixel size: a percentage can leave the native map at 0x0 on iOS.
@@ -114,7 +115,7 @@ export default function TravellerMap({ places, activeKey, onPressPlace }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   wrap: {
     height: MAP_HEIGHT,
     borderRadius: 20,
@@ -134,6 +135,6 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
-});
+}));

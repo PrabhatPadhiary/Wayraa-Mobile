@@ -10,7 +10,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { BookFront, bookColor, shortRange } from './MemoryPage';
 import { LazyPhotoArea } from './LazyPhotos';
 import BookViewer from './BookViewer';
@@ -66,6 +67,7 @@ function shelfYears(entries) {
 
 /** A row of years under the shelf: tap one to slide to its first book. */
 function YearChips({ years, middle, dark, onPick }) {
+  const styles = useStyles();
   // The year of the book in the middle.
   let on = 0;
   years.forEach((r, i) => { if (middle >= r.first) on = i; });
@@ -106,6 +108,7 @@ function YearChips({ years, middle, dark, onPick }) {
 
 /** A closed book standing on the shelf: spine, cover, and page edges. */
 function ShelfBook({ entry, tint, photoUri, index, x, onOpen, onMenu }) {
+  const styles = useStyles();
   const { trip } = entry;
   const style = useAnimatedStyle(() => {
     // 0 in the middle, 1 one book to the right, -1 one to the left.
@@ -167,6 +170,7 @@ function ShelfBook({ entry, tint, photoUri, index, x, onOpen, onMenu }) {
  * @param {(entry) => void} onMenu
  */
 export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain, onMenu }) {
+  const styles = useStyles();
   const { width } = useWindowDimensions();
   const [stories, setStories] = useState(() => storiesCache || new Map());
   useEffect(() => {
@@ -364,7 +368,7 @@ export default function MemoryShelf({ entries, coverFor, onOpenTrip, onPlanAgain
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   shelf: {
     // Edge to edge, out of the list's side padding.
     marginHorizontal: -SIZES.spacing_base,
@@ -372,7 +376,7 @@ const styles = StyleSheet.create({
   },
   // The flat shelf (no 3D) keeps its dark band.
   shelfDark: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: isDark ? COLORS.sand : COLORS.primary,
     paddingBottom: 18,
   },
   slot: {
@@ -439,7 +443,7 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 50,
     marginTop: 6,
-    backgroundColor: 'rgba(0,0,0,0.28)',
+    backgroundColor: isDark ? 'rgba(0,0,0,0.7)' : 'rgba(0,0,0,0.28)',
     transform: [{ scaleY: 0.6 }],
   },
   ledge: {
@@ -485,7 +489,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   yearOn: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   yearOnDark: {
     backgroundColor: COLORS.white,
@@ -499,6 +503,6 @@ const styles = StyleSheet.create({
     color: COLORS.white,
   },
   yearTextOnDark: {
-    color: COLORS.primary,
+    color: isDark ? COLORS.backgroundWarm : COLORS.primary,
   },
-});
+}));

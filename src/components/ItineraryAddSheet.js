@@ -26,7 +26,8 @@ import PlaceSearchField from './PlaceSearchField';
 import { tripCategoryForPlace } from '../services';
 import { SaveLabel, useSaveConfirm } from './Motion';
 import useKeyboardHeight from '../hooks/useKeyboardHeight';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import { areaFromAddress } from '../utils/address';
 import {
@@ -134,6 +135,8 @@ export default function ItineraryAddSheet({
   startAtStay = false,
   onClose,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   // Android draws edge to edge: its window isn't resized for the keyboard.
@@ -374,7 +377,7 @@ export default function ItineraryAddSheet({
         </View>
         {isStayPlace ? (
           <View style={styles.nightsPill}>
-            <Ionicons name="moon" size={13} color={COLORS.accentDeep} />
+            <Ionicons name="moon" size={13} color={COLORS.accentText} />
             <Text style={styles.nightsPillText}>Nights</Text>
           </View>
         ) : (
@@ -463,7 +466,7 @@ export default function ItineraryAddSheet({
           {!!sub && <Text style={styles.placeSub} numberOfLines={1}>{sub}</Text>}
           {p.found && (
             <View style={styles.savesTo}>
-              <Ionicons name="bookmark-outline" size={12} color={COLORS.accentDeep} />
+              <Ionicons name="bookmark-outline" size={12} color={COLORS.accentText} />
               <Text style={styles.savesToText} numberOfLines={1}>Also saved to {p.destName}'s places</Text>
             </View>
           )}
@@ -654,7 +657,7 @@ export default function ItineraryAddSheet({
             accessibilityLabel={`Stay at ${st.placeName}: pick the nights`}
           >
             <View style={[styles.placePhoto, styles.iconTile, { backgroundColor: '#FDEFEA' }]}>
-              <Ionicons name="bed" size={22} color={COLORS.accentDeep} />
+              <Ionicons name="bed" size={22} color={COLORS.accentText} />
             </View>
             <View style={styles.placeInfo}>
               <Text style={styles.placeName} numberOfLines={1}>{st.placeName}</Text>
@@ -712,7 +715,7 @@ export default function ItineraryAddSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -724,7 +727,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     flexShrink: 1, // the keyboard up: shorter, never past the top
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingTop: SIZES.spacing_sm,
@@ -836,12 +839,12 @@ const styles = StyleSheet.create({
     minHeight: 34,
     paddingHorizontal: SIZES.spacing_md,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   nightsPillText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   noMatch: {
@@ -879,7 +882,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_full,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   chipText: {
     fontSize: SIZES.md,
@@ -913,7 +916,7 @@ const styles = StyleSheet.create({
     minHeight: 46,
     paddingHorizontal: SIZES.spacing_md,
     borderRadius: SIZES.radius_md,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     fontFamily: 'Poppins_600SemiBold',
   },
   noteInput: {
@@ -951,7 +954,7 @@ const styles = StyleSheet.create({
     textAlignVertical: 'center',
   },
   chipOn: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   chipTextOn: {
@@ -965,7 +968,7 @@ const styles = StyleSheet.create({
     minHeight: 40,
     paddingHorizontal: SIZES.spacing_lg,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   pickerDoneText: {
     fontSize: SIZES.md,
@@ -993,11 +996,11 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_lg,
     borderWidth: 1.5,
     borderColor: COLORS.primaryLight,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   actionRowStay: {
     borderColor: 'transparent',
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   actionIcon: {
     width: 42,
@@ -1037,7 +1040,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   tile: {
@@ -1046,7 +1049,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_lg,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   tileNight: {
     overflow: 'hidden',
@@ -1067,7 +1070,7 @@ const styles = StyleSheet.create({
   },
   star: {
     position: 'absolute',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   tileIconNight: {
     backgroundColor: 'rgba(255,255,255,0.12)',
@@ -1104,4 +1107,4 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_sm,
     paddingTop: SIZES.spacing_md,
   },
-});
+}));

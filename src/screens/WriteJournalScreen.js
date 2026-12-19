@@ -21,7 +21,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Feather } from '@expo/vector-icons';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import {
   getMyTrips,
   getTripById,
@@ -187,6 +188,8 @@ function cityFromAddress(address) {
 }
 
 export default function WriteJournalScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   const prefillPlace = route?.params?.prefillPlace || null;
   const editId = route?.params?.editJournalId || null;
   const isEdit = !!editId;
@@ -889,7 +892,7 @@ export default function WriteJournalScreen({ navigation, route }) {
 
   return (
     <View style={[styles.light, { paddingTop: insets.top }]}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
       <View style={styles.topBar}>
         <TouchableOpacity onPress={close} hitSlop={10} accessibilityLabel="Close">
           <Feather name="x" size={24} color={COLORS.textPrimary} />
@@ -1054,7 +1057,7 @@ export default function WriteJournalScreen({ navigation, route }) {
                   <Text style={styles.hint}>Went to more than one place? Add up to {MAX_DESTINATIONS} in all</Text>
                   <View style={styles.whereCard}>
                     <View style={styles.whereIcon}>
-                      <Feather name="map-pin" size={16} color={COLORS.accentDeep} />
+                      <Feather name="map-pin" size={16} color={COLORS.accentText} />
                     </View>
                     <View style={styles.whereText}>
                       <Text style={styles.whereName} numberOfLines={1}>{where.name}</Text>
@@ -1069,7 +1072,7 @@ export default function WriteJournalScreen({ navigation, route }) {
                     <View style={[styles.placeChips, styles.destChips]}>
                       {extraDests.map((e) => (
                         <View key={e.value} style={styles.placeChip}>
-                          <Feather name="map-pin" size={13} color={COLORS.accentDeep} />
+                          <Feather name="map-pin" size={13} color={COLORS.accentText} />
                           <Text style={styles.placeChipText} numberOfLines={1}>{e.name}</Text>
                           <TouchableOpacity onPress={() => removeDestination(e.value)} hitSlop={8} accessibilityLabel={`Remove ${e.name}`}>
                             <Feather name="x" size={14} color={COLORS.textSecondary} />
@@ -1099,7 +1102,7 @@ export default function WriteJournalScreen({ navigation, route }) {
                         accessibilityRole="button"
                         accessibilityLabel="Add another destination"
                       >
-                        <Feather name="plus" size={15} color={COLORS.accentDeep} />
+                        <Feather name="plus" size={15} color={COLORS.accentText} />
                         <Text style={styles.addDestText}>Add another destination</Text>
                       </TouchableOpacity>
                     )
@@ -1132,8 +1135,8 @@ export default function WriteJournalScreen({ navigation, route }) {
                 >
                   <View style={styles.addPhotosIcon}>
                     {addingPhotos
-                      ? <ActivityIndicator color={COLORS.accentDeep} />
-                      : <Feather name="camera" size={24} color={COLORS.accentDeep} />}
+                      ? <ActivityIndicator color={COLORS.accentText} />
+                      : <Feather name="camera" size={24} color={COLORS.accentText} />}
                   </View>
                   <Text style={styles.addPhotosTitle}>{addingPhotos ? 'Adding photos…' : 'Choose photos'}</Text>
                   <Text style={styles.addPhotosHint}>
@@ -1263,7 +1266,7 @@ export default function WriteJournalScreen({ navigation, route }) {
                     const key = p.googlePlaceId || p.placeName;
                     return (
                       <View key={key} style={styles.placeChip}>
-                        <Feather name={PLACE_ICONS[p.category] || 'map-pin'} size={13} color={COLORS.accentDeep} />
+                        <Feather name={PLACE_ICONS[p.category] || 'map-pin'} size={13} color={COLORS.accentText} />
                         <Text style={styles.placeChipText} numberOfLines={1}>{p.placeName}</Text>
                         <TouchableOpacity onPress={() => removePlace(key)} hitSlop={8} accessibilityLabel={`Remove ${p.placeName}`}>
                           <Feather name="x" size={14} color={COLORS.textSecondary} />
@@ -1407,9 +1410,9 @@ export default function WriteJournalScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   flex: { flex: 1 },
-  light: { flex: 1, backgroundColor: COLORS.white },
+  light: { flex: 1, backgroundColor: COLORS.surface },
 
   topBar: {
     flexDirection: 'row',
@@ -1420,7 +1423,7 @@ const styles = StyleSheet.create({
   },
   topTitle: { fontSize: SIZES.lg, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   topSpacer: { width: 52 },
-  previewText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep, includeFontPadding: false },
+  previewText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentText, includeFontPadding: false },
 
   form: { padding: SIZES.spacing_base, paddingBottom: SIZES.spacing_xl },
   // Written out (RN 0.88: spreading absoluteFillObject does nothing).
@@ -1433,7 +1436,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.border,
   },
   stepItem: { flex: 1 },
-  stepBar: { height: 4, borderRadius: 2, backgroundColor: '#ECEFF2' },
+  stepBar: { height: 4, borderRadius: 2, backgroundColor: isDark ? '#1F2B36' : '#ECEFF2' },
   stepBarOn: { backgroundColor: COLORS.accent },
   stepLabel: { marginTop: 6, fontSize: SIZES.xs, fontFamily: 'Poppins_500Medium', color: COLORS.textMuted, includeFontPadding: false },
   stepLabelOn: { color: COLORS.textPrimary, fontFamily: 'Poppins_600SemiBold', includeFontPadding: false },
@@ -1450,14 +1453,14 @@ const styles = StyleSheet.create({
   // Step 1: "My trips" / "Somewhere else"
   modeSwitch: {
     flexDirection: 'row', padding: 4, marginBottom: SIZES.spacing_base,
-    borderRadius: SIZES.radius_full, backgroundColor: '#EEF1F4',
+    borderRadius: SIZES.radius_full, backgroundColor: isDark ? '#1F2B36' : '#EEF1F4',
   },
   modeOption: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     height: 40, borderRadius: SIZES.radius_full,
   },
   modeOptionOn: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 3, elevation: 2,
   },
   modeText: { fontSize: SIZES.md, fontFamily: 'Poppins_500Medium', color: COLORS.textSecondary, includeFontPadding: false },
@@ -1470,10 +1473,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_md, padding: SIZES.spacing_sm,
     borderRadius: SIZES.radius_lg, borderWidth: 1.5, borderColor: COLORS.border,
   },
-  tripRowOn: { borderColor: COLORS.accent, backgroundColor: '#FEF9F7' },
+  tripRowOn: { borderColor: COLORS.accent, backgroundColor: isDark ? '#3A2119' : '#FEF9F7' },
   tripImg: {
     width: 52, height: 52, borderRadius: SIZES.radius_md, overflow: 'hidden',
-    justifyContent: 'center', alignItems: 'center', backgroundColor: '#ECF1F5',
+    justifyContent: 'center', alignItems: 'center', backgroundColor: isDark ? '#1F2B36' : '#ECF1F5',
   },
   tripName: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   tripMeta: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
@@ -1483,7 +1486,7 @@ const styles = StyleSheet.create({
   },
   radioOn: { borderColor: COLORS.accent, backgroundColor: COLORS.accent },
   showAll: { alignSelf: 'flex-start', paddingVertical: 6 },
-  showAllText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep, includeFontPadding: false },
+  showAllText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentText, includeFontPadding: false },
 
   // Step 2: photos
   // Width and height set to fit the screen (see carouselH).
@@ -1499,7 +1502,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, paddingHorizontal: 11,
     borderRadius: 15, backgroundColor: 'rgba(0,0,0,0.45)',
   },
-  carouselPillButton: { backgroundColor: 'rgba(255,255,255,0.94)' },
+  carouselPillButton: { backgroundColor: isDark ? 'rgba(23, 33, 42, 0.9)' : 'rgba(255,255,255,0.94)' },
   carouselPillText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
   carouselPillTextDark: { color: COLORS.textPrimary },
   carouselCount: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'], color: COLORS.white },
@@ -1508,14 +1511,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline',
     marginTop: SIZES.spacing_base, marginBottom: SIZES.spacing_sm,
   },
-  stripNotice: { fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep, includeFontPadding: false },
+  stripNotice: { fontFamily: 'Poppins_600SemiBold', color: COLORS.accentText, includeFontPadding: false },
   stripTitle: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
 
   // Step 3: more details
   moreRow: {
     flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_sm, marginTop: SIZES.spacing_lg,
     paddingVertical: SIZES.spacing_md, paddingHorizontal: SIZES.spacing_base,
-    borderRadius: SIZES.radius_md, backgroundColor: '#F5F7F9',
+    borderRadius: SIZES.radius_md, backgroundColor: isDark ? '#1F2B36' : '#F5F7F9',
   },
   moreTitle: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   moreSub: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
@@ -1524,7 +1527,7 @@ const styles = StyleSheet.create({
   footer: {
     flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_md,
     paddingHorizontal: SIZES.spacing_base, paddingTop: SIZES.spacing_md,
-    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.border, backgroundColor: COLORS.white,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.border, backgroundColor: COLORS.surface,
   },
   backButton: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 52, paddingHorizontal: SIZES.spacing_sm },
   backText: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
@@ -1556,11 +1559,11 @@ const styles = StyleSheet.create({
   },
   addPhotos: {
     alignItems: 'center', justifyContent: 'center', height: 260, borderRadius: SIZES.radius_xl,
-    borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#F6C1B1', backgroundColor: '#FEF6F4',
+    borderWidth: 1.5, borderStyle: 'dashed', borderColor: isDark ? '#6A3424' : '#F6C1B1', backgroundColor: isDark ? '#3A2119' : '#FEF6F4',
   },
   addPhotosIcon: {
     width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center',
-    backgroundColor: '#FBE4DD', marginBottom: SIZES.spacing_sm,
+    backgroundColor: isDark ? '#4A2A1F' : '#FBE4DD', marginBottom: SIZES.spacing_sm,
   },
   addPhotosTitle: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   addPhotosHint: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
@@ -1569,7 +1572,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6,
     marginTop: SIZES.spacing_sm, paddingVertical: 4,
   },
-  addDestText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep, includeFontPadding: false },
+  addDestText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentText, includeFontPadding: false },
   addDestField: { marginTop: SIZES.spacing_sm },
   stripHint: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   storyInput: { minHeight: 170, lineHeight: 21 },
@@ -1591,10 +1594,10 @@ const styles = StyleSheet.create({
   whereCard: {
     flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_md, minHeight: 56,
     paddingHorizontal: SIZES.spacing_md, borderRadius: SIZES.radius_md,
-    borderWidth: 1, borderColor: '#F9D3C8', backgroundColor: '#FEF9F7',
+    borderWidth: 1, borderColor: isDark ? '#4A2A1F' : '#F9D3C8', backgroundColor: isDark ? '#3A2119' : '#FEF9F7',
   },
   whereIcon: {
-    width: 34, height: 34, borderRadius: 17, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FBE4DD',
+    width: 34, height: 34, borderRadius: 17, justifyContent: 'center', alignItems: 'center', backgroundColor: isDark ? '#4A2A1F' : '#FBE4DD',
   },
   whereText: { flex: 1, minWidth: 0 },
   whereName: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
@@ -1603,7 +1606,7 @@ const styles = StyleSheet.create({
   placeChip: {
     flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%',
     paddingLeft: SIZES.spacing_md, paddingRight: SIZES.spacing_sm, paddingVertical: 7,
-    borderRadius: SIZES.radius_full, backgroundColor: '#FDEFEA',
+    borderRadius: SIZES.radius_full, backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   placeChipText: { flexShrink: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_500Medium', color: COLORS.textPrimary, includeFontPadding: false },
   inputRow: {
@@ -1624,8 +1627,8 @@ const styles = StyleSheet.create({
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SIZES.spacing_sm,
     height: 46, borderRadius: SIZES.radius_full, borderWidth: 1.5, borderColor: COLORS.border,
   },
-  audienceOptionOn: { borderColor: COLORS.accent, backgroundColor: '#FEF9F7' },
+  audienceOptionOn: { borderColor: COLORS.accent, backgroundColor: isDark ? '#3A2119' : '#FEF9F7' },
   audienceLabel: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
-  audienceLabelOn: { color: COLORS.accentDeep },
+  audienceLabelOn: { color: COLORS.accentText },
   error: { marginTop: SIZES.spacing_base, fontSize: SIZES.sm, fontFamily: 'Poppins_500Medium', color: '#D33F2F', includeFontPadding: false },
-});
+}));

@@ -10,7 +10,7 @@ import Animated, {
   useReducedMotion,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { COLORS } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /*
  * Motion for the Budget tab.
@@ -79,6 +79,8 @@ export function useCountUp(value, { fromZero = false, duration = 650, delay = 0,
  * @param {boolean} fromZero  grow from empty (the tab opening)
  */
 export function BudgetBar({ ratio, fromZero = false, style }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const r = useSharedValue(fromZero ? 0 : ratio);
   const last = useRef(fromZero ? null : ratio);
   useEffect(() => {
@@ -142,6 +144,7 @@ export function BudgetBar({ ratio, fromZero = false, style }) {
  * @param {number} delay      ms before it grows (rows one after another)
  */
 export function CategoryBar({ share, color, fromZero = false, delay = 0 }) {
+  const styles = useStyles();
   const w = useSharedValue(fromZero ? 0 : share);
   const opened = useRef(false);
   useEffect(() => {
@@ -167,7 +170,7 @@ export function CategoryBar({ share, color, fromZero = false, delay = 0 }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   track: {
     height: 10,
     borderRadius: 5,
@@ -188,7 +191,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     width: GAP,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   extra: {
     backgroundColor: OVER_RED,
@@ -208,4 +211,4 @@ const styles = StyleSheet.create({
     width: '100%',
     borderRadius: 3,
   },
-});
+}));

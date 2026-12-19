@@ -15,7 +15,8 @@ import WhyDisabled from './WhyDisabled';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import useKeyboardHeight from '../hooks/useKeyboardHeight';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { showAlert } from './AppDialog';
@@ -96,6 +97,7 @@ function codesIn(text) {
 }
 
 function SmartText({ text, style, numberOfLines }) {
+  const styles = useStyles();
   const parts = [];
   let last = 0;
   for (const m of text.matchAll(TOKEN)) {
@@ -127,6 +129,8 @@ function SmartText({ text, style, numberOfLines }) {
 
 /** "Copy AB12CD" → "Copied" for a moment. */
 function CopyChip({ code }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return undefined;
@@ -152,6 +156,8 @@ function CopyChip({ code }) {
 }
 
 function Byline({ item, isNew, onMenu }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const name = item.author?.name || 'Former traveller';
   return (
     <View style={styles.byline}>
@@ -184,6 +190,7 @@ function Byline({ item, isNew, onMenu }) {
 
 /** One announcement in full: the pinned note. */
 function Note({ item, isNew, arrived, onMenu }) {
+  const styles = useStyles();
   const codes = codesIn(item.text);
   const copyAll = () => {
     Clipboard.setStringAsync(item.text).catch(() => {});
@@ -204,6 +211,8 @@ function Note({ item, isNew, arrived, onMenu }) {
 }
 
 export default function AnnouncementsCard({ tripId, isOwner, liveKey, highlight = false, flash = false }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   // As last loaded, at once; the fresh copy loads behind it.
   const [items, setItems] = useState(() => peekAnnouncements(tripId) || []);
   const [loaded, setLoaded] = useState(() => !!peekAnnouncements(tripId));
@@ -291,7 +300,7 @@ export default function AnnouncementsCard({ tripId, isOwner, liveKey, highlight 
             accessibilityRole="button"
             accessibilityLabel="Post an announcement"
           >
-            <Ionicons name="add" size={18} color={COLORS.accentDeep} />
+            <Ionicons name="add" size={18} color={COLORS.accentText} />
             <Text style={styles.postButtonText}>Post</Text>
           </TouchableOpacity>
         )}
@@ -313,7 +322,7 @@ export default function AnnouncementsCard({ tripId, isOwner, liveKey, highlight 
                 accessibilityRole="button"
                 accessibilityLabel={`Post ${q.label.toLowerCase()}`}
               >
-                <Ionicons name={q.icon} size={14} color={COLORS.accentDeep} />
+                <Ionicons name={q.icon} size={14} color={COLORS.accentText} />
                 <Text style={styles.startText}>{q.label}</Text>
               </TouchableOpacity>
             ))}
@@ -324,7 +333,7 @@ export default function AnnouncementsCard({ tripId, isOwner, liveKey, highlight 
               accessibilityRole="button"
               accessibilityLabel="Write an announcement"
             >
-              <Ionicons name="create-outline" size={14} color={COLORS.accentDeep} />
+              <Ionicons name="create-outline" size={14} color={COLORS.accentText} />
               <Text style={styles.startText}>Write your own</Text>
             </TouchableOpacity>
           </View>
@@ -403,6 +412,8 @@ export default function AnnouncementsCard({ tripId, isOwner, liveKey, highlight 
 
 /** Bottom sheet to write or edit an announcement. `draft`: null (closed) or { id?, text }. */
 function Composer({ tripId, draft, onClose, onSaved }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const [text, setText] = useState('');
@@ -492,15 +503,15 @@ function Composer({ tripId, draft, onClose, onSaved }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_xl,
     padding: SIZES.spacing_base,
     marginBottom: SIZES.spacing_md,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
-    shadowColor: '#2B3F51',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
+    shadowColor: COLORS.shadow,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
     shadowRadius: 10,
@@ -509,7 +520,7 @@ const styles = StyleSheet.create({
   // Close to the trip: the card stands out from the rest of the page.
   cardHighlight: {
     borderWidth: 1.5,
-    borderColor: COLORS.accent,
+    borderColor: isDark ? 'rgba(232, 88, 43, 0.55)' : COLORS.accent,
   },
   headerRow: {
     flexDirection: 'row',
@@ -528,7 +539,7 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   title: {
     fontSize: SIZES.lg,
@@ -546,14 +557,15 @@ const styles = StyleSheet.create({
   postButtonText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
 
   // The newest: a pinned note (warm paper, an orange edge).
   note: {
     borderRadius: 14,
-    backgroundColor: '#FFF7F2',
+    // Dark: a quiet warm charcoal (a saturated brown looked muddy).
+    backgroundColor: isDark ? '#2A2522' : '#FFF7F2',
     borderLeftWidth: 4,
     borderLeftColor: COLORS.accent,
     paddingVertical: SIZES.spacing_md,
@@ -569,7 +581,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   link: {
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     fontFamily: 'Poppins_600SemiBold',
     textDecorationLine: 'underline',
   },
@@ -590,17 +602,17 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#F3C9B6',
-    backgroundColor: COLORS.white,
+    borderColor: isDark ? '#6A3424' : '#F3C9B6',
+    backgroundColor: COLORS.surface,
   },
   copyChipDone: {
-    borderColor: '#BFE3CE',
+    borderColor: isDark ? '#2C5A43' : '#BFE3CE',
   },
   copyText: {
     fontSize: SIZES.sm,
     fontFamily: 'DMMono_500Medium',
     letterSpacing: 0.5,
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   copyTextDone: {
@@ -689,7 +701,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     borderWidth: 1.5,
     borderColor: COLORS.primaryLight,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   railLine: {
     flex: 1,
@@ -763,14 +775,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: '#FFF7F2',
+    backgroundColor: isDark ? '#3A2119' : '#FFF7F2',
     borderWidth: 1,
-    borderColor: '#F6DCCF',
+    borderColor: isDark ? '#6A3424' : '#F6DCCF',
   },
   startText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   backdrop: {
@@ -779,7 +791,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
   sheet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -866,4 +878,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

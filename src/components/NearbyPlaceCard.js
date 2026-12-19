@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Image from './PlaceImage';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import RatingRow from './RatingRow';
 import { fallbackGradientFor } from './PlaceTile';
 
@@ -19,6 +20,7 @@ export const NEARBY_CARD_HEIGHT = 200;
  * @param {() => void} onPress
  */
 export default function NearbyPlaceCard({ place, onPress }) {
+  const styles = useStyles();
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -76,7 +78,7 @@ export default function NearbyPlaceCard({ place, onPress }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
     width: NEARBY_CARD_WIDTH,
     height: NEARBY_CARD_HEIGHT,
@@ -94,7 +96,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: SIZES.spacing_sm,
     left: SIZES.spacing_sm,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.15,
@@ -135,4 +137,4 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.85)',
     includeFontPadding: false,
   },
-});
+}));

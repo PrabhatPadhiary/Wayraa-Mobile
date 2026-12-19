@@ -21,7 +21,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Feather } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { showAlert } from './AppDialog';
 
@@ -56,6 +57,8 @@ function clamp(v, min, max) {
  * @param {() => void} onCancel
  */
 export default function PhotoCropper({ asset, kind = 'avatar', name, photo, onDone, onCancel }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: W, height: H } = useWindowDimensions();
   const cfg = KINDS[kind];
@@ -283,7 +286,7 @@ export default function PhotoCropper({ asset, kind = 'avatar', name, photo, onDo
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#000',
@@ -401,7 +404,7 @@ const styles = StyleSheet.create({
   cardAvatar: {
     padding: 4,
     borderRadius: 100,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   cardName: {
     marginTop: SIZES.spacing_sm,
@@ -418,7 +421,7 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     padding: SIZES.spacing_md,
     borderRadius: SIZES.radius_lg,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   cardRowText: {
     flex: 1,
@@ -436,4 +439,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

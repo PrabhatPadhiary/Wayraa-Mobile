@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Defs, LinearGradient, Stop, Rect, Circle, Path, G, Ellipse } from 'react-native-svg';
+import { useTheme } from '../context/ThemeContext';
 
 /*
  * A bright, flat travel illustration (sky, sun, mountains, green hills, a
@@ -14,7 +15,7 @@ import Svg, { Defs, LinearGradient, Stop, Rect, Circle, Path, G, Ellipse } from 
  * The front hills are deep green, so white text can sit on them.
  */
 
-const C = {
+const C_DAY = {
   skyTop: '#8FD3F4',
   skyBottom: '#E3F4FB',
   sun: '#FFC93C',
@@ -43,8 +44,42 @@ const C = {
   trail: '#FFFFFF',
 };
 
+/** The same scene at night (dark mode): moon, stars, lit windows. */
+const C_NIGHT = {
+  skyTop: '#0B1530',
+  skyBottom: '#1E3150',
+  sun: '#EEF2F7',
+  sunHalo: '#9FB3D1',
+  cloud: '#3A4C66',
+  farMountain: '#33465F',
+  farShade: '#2A3B52',
+  snow: '#A9B8CC',
+  hillBack: '#2F5A3E',
+  hillMid: '#264E35',
+  lake: '#1D3F63',
+  lakeLight: '#6E8FB5',
+  field: '#3F5B2E',
+  hillNear: '#1E4029',
+  hillFront: '#163420',
+  wall: '#6B6457',
+  wallShade: '#585246',
+  roof: '#8E3A2C',
+  roofDark: '#6E2C21',
+  door: '#3F2618',
+  window: '#FFD27A',
+  trunk: '#4A3324',
+  tree: '#1F4E2D',
+  treeLight: '#2B6239',
+  plane: '#FFFFFF',
+  trail: '#C9D3DE',
+  night: true,
+};
+const useC = () => (useTheme().isDark ? C_NIGHT : C_DAY);
+const STARS = [[30, 34, 1.1], [92, 18, 0.8], [150, 50, 1], [210, 24, 0.9], [356, 40, 1.1], [384, 96, 0.7], [60, 92, 0.6], [236, 76, 0.6]];
+
 /** A small house: walls, a red roof, a door and a window. */
 function House({ x, y, s = 1 }) {
+  const C = useC();
   return (
     <G transform={`translate(${x} ${y}) scale(${s})`}>
       <Rect x="-12" y="-14" width="24" height="16" fill={C.wall} />
@@ -59,6 +94,7 @@ function House({ x, y, s = 1 }) {
 
 /** A round tree. */
 function Tree({ x, y, s = 1 }) {
+  const C = useC();
   return (
     <G transform={`translate(${x} ${y}) scale(${s})`}>
       <Rect x="-1.5" y="-6" width="3" height="8" fill={C.trunk} />
@@ -69,6 +105,7 @@ function Tree({ x, y, s = 1 }) {
 }
 
 export default function TravelScene({ style }) {
+  const C = useC();
   // Measured box: the drawing needs exact sizes (percentages don't fill
   // reliably inside absolutely positioned layouts).
   const [size, setSize] = useState(null);
@@ -94,8 +131,11 @@ export default function TravelScene({ style }) {
       <Rect x="-200" y="-300" width="800" height="600" fill="url(#sky)" />
 
       {/* Sun */}
-      <Circle cx="290" cy="82" r="44" fill={C.sunHalo} opacity="0.55" />
+      <Circle cx="290" cy="82" r="44" fill={C.sunHalo} opacity={C.night ? 0.25 : 0.55} />
       <Circle cx="290" cy="82" r="28" fill={C.sun} />
+      {/* Night: a crescent and a few stars. */}
+      {C.night && <Circle cx={305} cy={72} r="28" fill={C.skyTop} />}
+      {C.night && STARS.map(([x, y, rr], i) => <Circle key={i} cx={x} cy={y} r={rr} fill="#FFFFFF" opacity={0.75} />)}
 
       {/* Clouds */}
       <G fill={C.cloud}>
@@ -111,7 +151,7 @@ export default function TravelScene({ style }) {
       <G transform="translate(174 104) rotate(-8) scale(1.2)">
         <Path d="M -9 0 L 10 0 L 13 -1.6 L 10 -3 L -9 -3 Z" fill={C.plane} />
         <Path d="M 0 -1.5 L -5 -9 L -1 -9 L 5 -1.5 Z" fill={C.plane} />
-        <Path d="M 0 -1.5 L -4 6 L -1 6 L 4 -1.5 Z" fill="#E6EEF5" />
+        <Path d="M 0 -1.5 L -4 6 L -1 6 L 4 -1.5 Z" fill={C.night ? '#C9D3DE' : '#E6EEF5'} />
         <Path d="M -9 -1.5 L -12 -6 L -10 -6 L -6 -1.5 Z" fill={C.plane} />
       </G>
 

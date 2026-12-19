@@ -5,7 +5,8 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import Svg, { Path, Defs, RadialGradient, Stop } from 'react-native-svg';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import RankBadge from './RankBadge';
 import { RANK_LOOKS, withArticle } from '../utils/ranks';
 
@@ -21,6 +22,8 @@ const CONFETTI = 56;
  * @param {() => void} [onSeeJourney]  "See your journey" (omit to just close)
  */
 export default function RankCelebration({ level, onClose, onSeeJourney }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const visible = level != null;
   const look = RANK_LOOKS[level ?? 0];
   const { width, height } = useWindowDimensions();
@@ -190,7 +193,7 @@ function Rays({ size, colour }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   fill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   rays: { position: 'absolute', left: '50%', top: '42%' },
   piece: { position: 'absolute', left: '50%', top: '40%' },
@@ -229,4 +232,4 @@ const styles = StyleSheet.create({
   },
   ctaText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
   later: { fontSize: SIZES.md, fontFamily: 'Poppins_500Medium', color: '#B6C3CF', includeFontPadding: false },
-});
+}));

@@ -23,7 +23,8 @@ import {
   retryStoryUpload,
   dismissStoryUpload,
 } from '../services/storyUpload';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { ScreenHeader, Skeleton, JournalCard, EmptyState } from '../components';
 import { getJournalFeed, peekJournalFeed, toggleLike, setLiked, getStoredUser, destinationsOf, primeJournal, prefetchJournal } from '../services';
@@ -49,6 +50,8 @@ const FALLBACK_TRIES = ['Goa', 'Ladakh', 'Kerala'];
  * the card; tapping a card opens the full story.
  */
 export default function CommunityScreen({ navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // Open with the feed Home already loaded (if any), then refresh quietly.
   const [journals, setJournals] = useState(() => peekJournalFeed() || []);
   const [loading, setLoading] = useState(() => !peekJournalFeed());
@@ -316,7 +319,7 @@ export default function CommunityScreen({ navigation }) {
   return (
     // Top padding comes from the floating header (it clears the notch itself).
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
 
       <FlatList
         ref={listRef}
@@ -467,7 +470,7 @@ export default function CommunityScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm, // alpine frost (60%)
@@ -513,10 +516,10 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: SIZES.spacing_base,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
-    shadowColor: COLORS.primary,
+    shadowColor: COLORS.shadow,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.07,
     shadowRadius: 8,
@@ -565,7 +568,7 @@ const styles = StyleSheet.create({
     aspectRatio: 4 / 5,
     borderRadius: SIZES.radius_xl,
     overflow: 'hidden',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
 
   state: {
@@ -601,4 +604,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

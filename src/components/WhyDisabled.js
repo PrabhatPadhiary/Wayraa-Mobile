@@ -7,7 +7,7 @@ import Animated, {
   Easing,
   useReducedMotion,
 } from 'react-native-reanimated';
-import { COLORS } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { useShake } from './Motion';
 
 const SHOW_MS = 2200;
@@ -30,6 +30,7 @@ const SHOW_MS = 2200;
  * (e.g. a list below a header button) needs a zIndex to keep it on top.
  */
 export default function WhyDisabled({ reason, label, placement = 'above', align = 'center', style, children }) {
+  const styles = useStyles();
   const reduceMotion = useReducedMotion();
   const [text, setText] = useState(null);
   const shown = useSharedValue(0);
@@ -108,7 +109,7 @@ export default function WhyDisabled({ reason, label, placement = 'above', align 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   fill: {
     flexGrow: 1,
   },
@@ -135,7 +136,7 @@ const styles = StyleSheet.create({
     maxWidth: 260,
   },
   bubble: {
-    backgroundColor: COLORS.textPrimary,
+    backgroundColor: COLORS.inkFill,
     borderRadius: 12,
     paddingVertical: 8,
     paddingHorizontal: 12,
@@ -167,4 +168,4 @@ const styles = StyleSheet.create({
     borderBottomWidth: 7,
     borderBottomColor: COLORS.textPrimary,
   },
-});
+}));

@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Animated, Easing } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, SIZES, HEADER_TINT } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /**
  * ScreenHeader - the shared floating header panel used across the main tabs
@@ -57,6 +58,8 @@ export default function ScreenHeader({
   titleInset = 0, // keep the centred title clear of buttons at the sides
   titleStyle, // e.g. a smaller title on a form screen
 }) {
+  const styles = useStyles();
+  const { headerTint } = useTheme();
   const insets = useSafeAreaInsets();
 
   // 0 = expanded (title shown), 1 = collapsed (title hidden).
@@ -100,7 +103,7 @@ export default function ScreenHeader({
         pointerEvents="none"
       >
         <LinearGradient
-          colors={HEADER_TINT}
+          colors={headerTint}
           locations={[0, 0.55, 1]}
           style={styles.tint}
         />
@@ -134,15 +137,15 @@ export default function ScreenHeader({
       </Animated.View>
 
       {left ? (
-        <View style={[styles.left, { top: insets.top + SIZES.spacing_base + 1 }]} pointerEvents="box-none">
+        <View style={[styles.left, { top: insets.top + SIZES.spacing_base }]} pointerEvents="box-none">
           {left}
         </View>
       ) : null}
 
       {right ? (
-        // Aligned with the title line (28px font, ~42px tall).
+        // Centred on the title line, whatever the button's height.
         // box-none: when collapsed, children slide up under this; let taps reach them.
-        <View style={[styles.right, { top: insets.top + SIZES.spacing_base + 1 }]} pointerEvents="box-none">
+        <View style={[styles.right, { top: insets.top + SIZES.spacing_base }]} pointerEvents="box-none">
           {right}
         </View>
       ) : null}
@@ -165,7 +168,7 @@ export default function ScreenHeader({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS) => StyleSheet.create({
   header: {
     paddingHorizontal: SIZES.spacing_lg,
     paddingBottom: SIZES.spacing_md,
@@ -173,7 +176,7 @@ const styles = StyleSheet.create({
   // The panel itself, behind the header's content.
   panel: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderBottomLeftRadius: SIZES.radius_xl,
     borderBottomRightRadius: SIZES.radius_xl,
     shadowColor: '#000',
@@ -219,18 +222,24 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     includeFontPadding: false,
   },
+  // Side slots: exactly the title line's height (36), contents centred in
+  // it, so a button of any height sits level with the title.
   right: {
     position: 'absolute',
     right: SIZES.spacing_lg,
+    height: 36,
+    justifyContent: 'center',
     zIndex: 1,
   },
   left: {
     position: 'absolute',
     left: SIZES.spacing_lg,
+    height: 36,
+    justifyContent: 'center',
     zIndex: 1,
   },
   childrenWrap: {
     marginTop: SIZES.spacing_lg,
     marginHorizontal: -SIZES.spacing_lg, // let a scroll row span full width
   },
-});
+}));

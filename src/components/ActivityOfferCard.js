@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import RatingRow from './RatingRow';
 import { fallbackGradientFor } from './PlaceTile';
 import { formatDuration } from '../utils/itinerary';
@@ -57,6 +58,8 @@ export function formatOfferDuration(from, to) {
  *   where the row has to fit on screen with the ticket)
  */
 export default function ActivityOfferCard({ offer, onPress, onBook, compact = false, width = compact ? ACTIVITY_CARD_COMPACT_WIDTH : ACTIVITY_CARD_WIDTH }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [offer.imageUrl]);
 
@@ -134,12 +137,12 @@ export default function ActivityOfferCard({ offer, onPress, onBook, compact = fa
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
     borderRadius: SIZES.radius_lg,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
     overflow: 'hidden',
   },
   photoWrap: {
@@ -163,7 +166,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: SIZES.spacing_sm,
     left: SIZES.spacing_sm,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.15,
@@ -245,4 +248,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

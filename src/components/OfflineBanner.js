@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useIsOffline } from '../hooks/useNetwork';
 import { useIsWakingServer } from '../config/offlineFetch';
 import useFloatingBarBottom from '../hooks/useFloatingBarBottom';
-import { COLORS } from '../constants/theme';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /**
  * "You're offline" pill when the internet goes away, and "Waking up Wayraa…"
@@ -19,6 +19,8 @@ import { COLORS } from '../constants/theme';
 const TAB_BAR_HEIGHT = 64;
 
 export default function OfflineBanner() {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const offline = useIsOffline();
   const waking = useIsWakingServer();
   const barBottom = useFloatingBarBottom();
@@ -69,7 +71,7 @@ export default function OfflineBanner() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   wrap: {
     position: 'absolute',
     left: 0,
@@ -93,4 +95,4 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     includeFontPadding: false,
   },
-});
+}));

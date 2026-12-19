@@ -4,7 +4,8 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { SwapIcon, HeartPop } from './Motion';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { fallbackGradientFor } from './PlaceTile';
 import PagerDots from './PagerDots';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
@@ -118,6 +119,8 @@ const TAP_SLOP = 10;
  * @param {string} [badge]        a tag on the photo, e.g. "Hidden"
  */
 export default function JournalCard({ journal, onPress, onWillOpen, onToggleLike, onDoubleTapLike, onLongPress, onMore, onAuthorPress, badge }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   // Hearts and counts from the shared like state: a like anywhere shows here at once.
   const likes = useLikeState(journal);
   const [width, setWidth] = useState(0);
@@ -450,12 +453,15 @@ const SHADOW_TEXT = {
   textShadowRadius: 4,
 };
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
     aspectRatio: 4 / 5,
     borderRadius: SIZES.radius_xl,
     overflow: 'hidden',
     backgroundColor: '#1E2A35', // shows for a moment while the photo loads
+    // Dark: the photo's dark bottom fade met the page; a faint edge keeps the card's shape.
+    borderWidth: isDark ? 1 : 0,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
   },
   // Written out (RN 0.88: spreading absoluteFillObject does nothing).
   fill: {
@@ -680,4 +686,4 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
   },
-});
+}));

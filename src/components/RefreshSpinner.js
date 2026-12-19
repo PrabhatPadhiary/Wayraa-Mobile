@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, ActivityIndicator, Platform, StyleSheet } from 'react-native';
-import { COLORS } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /**
  * The pull-to-refresh spinner on iPhone, where you can see it.
@@ -17,6 +17,8 @@ import { COLORS } from '../constants';
  * Put it after the list (and before or after the header: it sits on top).
  */
 export default function RefreshSpinner({ refreshing, top = 0 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const opacity = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(false);
 
@@ -52,7 +54,7 @@ export default function RefreshSpinner({ refreshing, top = 0 }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   wrap: {
     position: 'absolute',
     left: '50%',
@@ -63,10 +65,10 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.15,
     shadowRadius: 6,
   },
-});
+}));

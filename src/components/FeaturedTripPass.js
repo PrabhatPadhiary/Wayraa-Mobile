@@ -8,7 +8,8 @@ import MaskedView from '@react-native-masked-view/masked-view';
 import Svg, { Path } from 'react-native-svg';
 import { ticketPath } from '../utils/ticketShape';
 import TicketShadow from './TicketShadow';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { dayCount, daysUntil } from '../utils/tripDates';
 import { formatMoney } from '../utils/money';
 import { fallbackGradientFor } from './PlaceTile';
@@ -122,6 +123,8 @@ function tilesFor(trip, total) {
  * @param {object} [cardRef]  on the card itself (e.g. for a tip to point at)
  */
 export default function FeaturedTripPass({ trip, imageUri, onOpen, style, onLongPress, cardRef }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [failed, setFailed] = useState(false);
   // Pressing the pass (not a tile) shrinks the whole card, frame and all
   // (shrinking only what's inside left a thin white line of the frame over
@@ -319,7 +322,7 @@ export default function FeaturedTripPass({ trip, imageUri, onOpen, style, onLong
                     accessibilityRole="button"
                     accessibilityLabel="Plan this day"
                   >
-                    <Feather name="plus" size={13} color={COLORS.accentDeep} />
+                    <Feather name="plus" size={13} color={COLORS.accentText} />
                     <Text style={styles.planItText}>Plan it</Text>
                   </PressScale>
                 </View>
@@ -381,7 +384,7 @@ export default function FeaturedTripPass({ trip, imageUri, onOpen, style, onLong
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // Layered for depth: a soft shadow far below (lifted off the page) and a
   // tight, darker one right under the edge (where it meets it). The big card
   // sits a little higher than the tickets in the list.
@@ -392,7 +395,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS,
     ...Platform.select({
       ios: {
-        shadowColor: '#1C2833',
+        shadowColor: COLORS.shadow,
         shadowOffset: { width: 0, height: 16 },
         shadowOpacity: 0.17,
         shadowRadius: 24,
@@ -405,7 +408,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS,
     ...Platform.select({
       ios: {
-        shadowColor: '#1C2833',
+        shadowColor: COLORS.shadow,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.15,
         shadowRadius: 3.5,
@@ -661,12 +664,12 @@ const styles = StyleSheet.create({
     height: 28,
     paddingHorizontal: 12,
     borderRadius: 14,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   planItText: {
     fontSize: SIZES.sm + 1,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   planRow: {
@@ -763,4 +766,4 @@ const styles = StyleSheet.create({
   },
   tileSubTodo: { color: '#FFB79A' },
   tileSubOver: { color: '#FF9B94' },
-});
+}));

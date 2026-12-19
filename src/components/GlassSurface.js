@@ -4,9 +4,12 @@ import { BlurView } from 'expo-blur';
 import { GlassView } from 'expo-glass-effect';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useGlassMode, ANDROID_BLUR_METHOD } from '../utils/glass';
+import { useTheme } from '../context/ThemeContext';
 
 /** Liquid Glass tint: enough white behind the icons, still see-through. */
 const LIQUID_TINT = 'rgba(255, 255, 255, 0.35)';
+/** Dark mode: night slate instead of white, so light icons stay readable. */
+const LIQUID_TINT_DARK = 'rgba(6, 10, 15, 0.55)';
 
 /**
  * GlassSurface: a reusable glass container. What it's made of depends on
@@ -46,7 +49,26 @@ export default function GlassSurface({
   contentStyle,
 }) {
   const mode = useGlassMode();
+  const { isDark } = useTheme();
   const rounded = { borderRadius: radius };
+
+  // Dark mode: one fixed colour, whatever is behind (no blur, no glass tint).
+  if (isDark) {
+    return (
+      <View style={[styles.container, styles.containerDark, rounded, style]}>
+        <View style={[StyleSheet.absoluteFill, styles.solidDark, rounded]} pointerEvents="none" />
+        <LinearGradient
+          colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0)']}
+          locations={[0, 1]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 0.6 }}
+          style={[StyleSheet.absoluteFill, rounded]}
+          pointerEvents="none"
+        />
+        <View style={[styles.content, contentStyle]}>{children}</View>
+      </View>
+    );
+  }
 
   if (mode === 'liquid') {
     return (
@@ -57,9 +79,9 @@ export default function GlassSurface({
           glassEffectStyle="clear"
           // A light tint so our dark icons and labels stay readable even over
           // dark photos (clear glass alone lets them show straight through).
-          tintColor={LIQUID_TINT}
+          tintColor={isDark ? LIQUID_TINT_DARK : LIQUID_TINT}
           isInteractive={interactive}
-          colorScheme="light"
+          colorScheme={isDark ? 'dark' : 'light'}
         />
         <View style={[styles.content, contentStyle]}>{children}</View>
       </View>
@@ -70,14 +92,15 @@ export default function GlassSurface({
   const realBlur = Platform.OS === 'ios' || (mode === 'blur' && !!blurTarget);
 
   return (
-    <View style={[styles.container, rounded, style]}>
+    <View style={[styles.container, isDark && styles.containerDark, rounded, style]}>
       {realBlur && (
         <BlurView
           key={Platform.OS === 'android' ? `blur-${blurKey ?? ''}` : undefined}
           intensity={blurIntensity}
           // Android: expo-blur's "light" tint lays ~35% white over the blur;
           // "default" is ~14%, so the glass stays see-through.
-          tint={Platform.OS === 'android' ? 'default' : tint}
+          // Dark: Apple's thinnest dark material, so it still reads as glass.
+          tint={Platform.OS === 'android' ? 'default' : isDark && tint === 'light' ? 'systemUltraThinMaterialDark' : tint}
           blurTarget={Platform.OS === 'android' ? blurTarget : undefined}
           blurMethod={Platform.OS === 'android' ? ANDROID_BLUR_METHOD : undefined}
           style={[StyleSheet.absoluteFill, rounded]}
@@ -87,13 +110,13 @@ export default function GlassSurface({
       {/* Frost over the blur so text stays readable over busy content; dense
           where there's no blur, so what's behind still looks soft. */}
       <View
-        style={[StyleSheet.absoluteFill, realBlur ? styles.fill : styles.fillDense, rounded]}
+        style={[StyleSheet.absoluteFill, realBlur ? (isDark ? styles.fillDark : styles.fill) : (isDark ? styles.fillDenseDark : styles.fillDense), rounded]}
         pointerEvents="none"
       />
 
       {/* Subtle top gloss sheen. */}
       <LinearGradient
-        colors={[Platform.OS === 'android' ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']}
+        colors={[isDark ? 'rgba(255,255,255,0.07)' : Platform.OS === 'android' ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.18)', 'rgba(255,255,255,0)']}
         locations={[0, 1]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 0.6 }}
@@ -138,5 +161,22 @@ const styles = StyleSheet.create({
   },
   content: {
     zIndex: 2,
+  },
+  // Dark mode: a slate rim and a night frost.
+  // Smoked glass: deep and near-black, a fine light rim, a heavier shadow.
+  containerDark: {
+    borderColor: 'rgba(255, 255, 255, 0.10)',
+    shadowOpacity: 0.5,
+    shadowRadius: 20,
+    elevation: Platform.OS === 'android' ? 10 : 8,
+  },
+  fillDark: {
+    backgroundColor: Platform.OS === 'android' ? 'rgba(10, 15, 21, 0.62)' : 'rgba(10, 15, 21, 0.5)',
+  },
+  solidDark: {
+    backgroundColor: '#18212A',
+  },
+  fillDenseDark: {
+    backgroundColor: 'rgba(14, 20, 27, 0.97)',
   },
 });

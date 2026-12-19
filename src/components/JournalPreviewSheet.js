@@ -14,7 +14,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { HeartPop } from './Motion';
 import SheetModal from './SheetModal';
 import { fallbackGradientFor } from './PlaceTile';
@@ -40,6 +41,8 @@ const CLOSE_VELOCITY = 1.1;
  * @param {() => void} onOpen     open the full story
  */
 export default function JournalPreviewSheet({ journal, onClose, onToggleLike, onOpen }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const photoWidth = width - SIZES.spacing_base * 2;
@@ -195,7 +198,7 @@ export default function JournalPreviewSheet({ journal, onClose, onToggleLike, on
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   backdrop: {
     flex: 1,
@@ -207,7 +210,7 @@ const styles = StyleSheet.create({
     paddingTop: SIZES.spacing_sm,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   grabber: {
     alignSelf: 'center',
@@ -281,7 +284,7 @@ const styles = StyleSheet.create({
   },
   dotOn: {
     width: 16,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   title: {
     marginTop: SIZES.spacing_md,
@@ -301,12 +304,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_sm,
     paddingVertical: 3,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   vibeText: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   excerpt: {
@@ -368,4 +371,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

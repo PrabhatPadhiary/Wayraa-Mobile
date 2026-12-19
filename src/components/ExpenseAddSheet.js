@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import KeyboardSheet from './KeyboardSheet';
 import AmountField from './AmountField';
 import Reanimated from 'react-native-reanimated';
@@ -18,7 +19,7 @@ import { useShake } from './Motion';
 import Avatar from './PersonAvatar';
 import SplitEditor, { splitNumber, splitRemainder } from './SplitEditor';
 import DateRangeCalendar, { isoToDay, dayToIso, todayDay } from './DateRangeCalendar';
-import { panelStyles } from './ChecklistWhoPanel';
+import { usePanelStyles } from './ChecklistWhoPanel';
 import { showAlert } from './AppDialog';
 import { EXPENSE_CATEGORIES, guessCategory } from '../utils/expenseCategories';
 import { groupDigits, formatMoney } from '../utils/money';
@@ -67,6 +68,8 @@ export default function ExpenseAddSheet({
   visible, expense, currency, members, myUserId, defaultPayerId, tripStartDate, tripEndDate,
   canDelete, onAdd, onSave, onDelete, onClose,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const isEdit = !!expense;
   const [view, setView] = useState('main'); // main | payer | split | date
   const [amount, setAmount] = useState('');
@@ -483,6 +486,8 @@ export default function ExpenseAddSheet({
 }
 
 function PanelHead({ title, sub, onBack }) {
+  const panelStyles = usePanelStyles();
+  const { colors: COLORS } = useTheme();
   return (
     <View style={panelStyles.head}>
       <TouchableOpacity style={panelStyles.back} onPress={onBack} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel="Back">
@@ -497,6 +502,8 @@ function PanelHead({ title, sub, onBack }) {
 }
 
 function DayOption({ label, sub, on, onPress, icon }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   return (
     <TouchableOpacity style={[styles.option, on && styles.optionOn]} onPress={onPress} activeOpacity={0.8} accessibilityRole="radio" accessibilityState={{ selected: on }}>
       {icon && <Ionicons name={icon} size={18} color={on ? COLORS.accentDeep : COLORS.textSecondary} />}
@@ -509,7 +516,7 @@ function DayOption({ label, sub, on, onPress, icon }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   fill: {
     flex: 1,
   },
@@ -584,7 +591,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_full,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   chipText: {
     fontSize: SIZES.sm,
@@ -622,7 +629,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   summaryWarn: {
-    color: '#B7421F',
+    color: isDark ? COLORS.accentText : '#B7421F',
   },
   error: {
     marginTop: SIZES.spacing_sm,
@@ -704,7 +711,7 @@ const styles = StyleSheet.create({
   },
   optionOn: {
     borderColor: COLORS.accentDeep,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   optionText: {
     flex: 1,
@@ -761,4 +768,4 @@ const styles = StyleSheet.create({
   dayChipTextOn: {
     color: COLORS.white,
   },
-});
+}));

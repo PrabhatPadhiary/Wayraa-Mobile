@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /**
  * Full-screen "sign in to continue" gate shown on authenticated-only screens
@@ -26,6 +27,8 @@ export default function SignInPrompt({
   secondaryLabel,
   onSecondary,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   return (
     <View style={styles.container}>
       <View style={styles.iconCircle}>
@@ -46,7 +49,7 @@ export default function SignInPrompt({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   secondary: {
     marginTop: SIZES.spacing_lg,
     paddingVertical: SIZES.spacing_xs,
@@ -54,7 +57,7 @@ const styles = StyleSheet.create({
   secondaryText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   container: {
@@ -110,4 +113,4 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-});
+}));

@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, TouchableOpacity, Pressable, ScrollView } from 
 import SheetModal from './SheetModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /**
  * Filters bottom sheet (Airbnb / Flipkart style): the options as a grid of
@@ -19,6 +20,8 @@ import { COLORS, SIZES } from '../constants';
  * @param {() => void} onClose
  */
 export default function FilterSheet({ visible, title, subtitle, options, selected, onApply, onClose }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState(selected);
 
@@ -95,7 +98,7 @@ export default function FilterSheet({ visible, title, subtitle, options, selecte
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -107,7 +110,7 @@ const styles = StyleSheet.create({
     paddingTop: SIZES.spacing_sm,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   grabber: {
     alignSelf: 'center',
@@ -162,11 +165,11 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_md,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   optionOn: {
     borderColor: COLORS.accent,
-    backgroundColor: '#FEF6F4',
+    backgroundColor: isDark ? '#3A2119' : '#FEF6F4',
   },
   optionText: {
     fontSize: SIZES.md,
@@ -175,7 +178,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   optionTextOn: {
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
   },
   check: {
     position: 'absolute',
@@ -222,4 +225,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

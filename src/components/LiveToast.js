@@ -2,7 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { showAlert } from './AppDialog';
 
 /**
@@ -12,6 +13,8 @@ import { showAlert } from './AppDialog';
  * or null (`icon`: an Ionicons name shown instead of initials).
  */
 export default function LiveToast({ toast, top = 0 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -91,7 +94,7 @@ export function describeTripChange(change) {
   }
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   wrap: {
     position: 'absolute',
     left: SIZES.spacing_base,
@@ -103,7 +106,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: SIZES.spacing_sm,
     borderRadius: SIZES.radius_lg,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     shadowColor: '#000',
     shadowOpacity: 0.18,
     shadowRadius: 12,
@@ -131,7 +134,7 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));
 
 /**
  * Who else has this trip open, for the trip screen's header: up to three small
@@ -139,6 +142,7 @@ const styles = StyleSheet.create({
  * Renders nothing when nobody else is here. `viewers` = [{ userId, name, photoUrl }].
  */
 export function ViewerFaces({ viewers, style }) {
+  const viewerStyles = useViewerStyles();
   if (!viewers?.length) return null;
   const names = viewers.map((v) => (v.name || 'Someone').trim().split(/\s+/)[0]);
   const sentence = names.length === 1
@@ -182,7 +186,7 @@ function initialsOf(name) {
 }
 
 const FACE = 30;
-const viewerStyles = StyleSheet.create({
+const useViewerStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   faces: { flexDirection: 'row', alignItems: 'center' },
   face: { width: FACE, height: FACE },
   faceOverlap: { marginLeft: -9 },
@@ -213,4 +217,4 @@ const viewerStyles = StyleSheet.create({
     borderColor: COLORS.white,
     backgroundColor: '#43A474',
   },
-});
+}));

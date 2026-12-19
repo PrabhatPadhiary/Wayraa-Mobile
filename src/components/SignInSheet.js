@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, TouchableOpacity, Pressable, TextInput, Activit
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Reanimated, { FadeIn } from 'react-native-reanimated';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { checkEmailExists, signInWithEmail, createAccountWithEmail, sendPasswordResetTo } from '../services';
 import useGoogleAuth from '../hooks/useGoogleAuth';
 import useKeyboardHeight from '../hooks/useKeyboardHeight';
@@ -37,6 +38,8 @@ import PlaceImage from './PlaceImage';
  * @param {number} [minHeight]  at least this tall (to cover a sheet behind it exactly)
  */
 export default function SignInSheet({ visible, onClose, onSignedIn, title, subtitle, preview, minHeight }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const [step, setStep] = useState('start');
@@ -292,7 +295,7 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
             <View style={styles.thumb}>
               {preview.photoUrl
                 ? <PlaceImage source={{ uri: preview.photoUrl }} style={styles.fill} contentFit="cover" />
-                : <Ionicons name="airplane" size={22} color={COLORS.accentDeep} />}
+                : <Ionicons name="airplane" size={22} color={COLORS.accentText} />}
             </View>
             <View style={styles.previewText}>
               <Text style={styles.previewTitle} numberOfLines={1}>{preview.title}</Text>
@@ -440,7 +443,7 @@ export default function SignInSheet({ visible, onClose, onSignedIn, title, subti
 
 const GOOGLE_DARK = '#272B2D';
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   flex: { flex: 1 },
   gapTop: { marginTop: SIZES.spacing_base },
   gapTopSm: { marginTop: SIZES.spacing_sm },
@@ -467,7 +470,7 @@ const styles = StyleSheet.create({
   emailChipChange: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   passwordRow: {
@@ -502,7 +505,7 @@ const styles = StyleSheet.create({
   linkText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   rules: {
@@ -543,7 +546,7 @@ const styles = StyleSheet.create({
     paddingTop: SIZES.spacing_sm,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   grabber: {
     width: 40,
@@ -569,7 +572,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   previewText: {
     flex: 1,
@@ -611,6 +614,9 @@ const styles = StyleSheet.create({
     minHeight: 54,
     borderRadius: SIZES.radius_full,
     backgroundColor: GOOGLE_DARK,
+    // Dark mode: Google's outline, so the button doesn't sink into the page.
+    borderWidth: isDark ? 1 : 0,
+    borderColor: '#8E918F',
   },
   googleText: {
     fontSize: SIZES.base,
@@ -693,4 +699,4 @@ const styles = StyleSheet.create({
     color: COLORS.primaryLight,
     textDecorationLine: 'underline',
   },
-});
+}));

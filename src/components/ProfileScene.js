@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { View, Animated, Easing, StyleSheet } from 'react-native';
 import Svg, { Defs, LinearGradient, Stop, Rect, Circle, Path, G, Ellipse } from 'react-native-svg';
 import { useReducedMotion } from 'react-native-reanimated';
+import { useTheme } from '../context/ThemeContext';
 
 /*
  * Profile's header scene: a bright countryside (sky, sun, mountains, rolling
@@ -24,7 +25,7 @@ export const SCENE_W = 400;
 export const SCENE_H = 340;
 export const sceneY = (y, width) => (y * width) / SCENE_W;
 
-const C = {
+const C_DAY = {
   skyTop: '#7CC6EE',
   skyBottom: '#D9F0FA',
   sun: '#FFC93C',
@@ -56,7 +57,51 @@ const C = {
   trunk: '#8A5A34',
   tree: '#2F8F45',
   treeLight: '#4DAF5A',
+  cloud: '#FFFFFF',
+  bird: '#4A5D70',
 };
+
+/** The same countryside at night (dark mode): moon, stars, lit windows. */
+const C_NIGHT = {
+  skyTop: '#0B1530',
+  skyBottom: '#22385A',
+  sun: '#EEF2F7',
+  sunHalo: '#9FB3D1',
+  far: '#33465F',
+  farShade: '#2A3B52',
+  snow: '#A9B8CC',
+  hillBackTop: '#335F43',
+  hillBackBottom: '#2B543A',
+  hillMidTop: '#2A5438',
+  hillMidBottom: '#224A31',
+  field: '#3F5B2E',
+  fieldLine: '#4B6A37',
+  hillNearTop: '#22492E',
+  hillNearBottom: '#1B3D26',
+  hillFrontTop: '#1A3B25',
+  hillFrontBottom: '#13301D',
+  wall: '#6B6457',
+  wallShade: '#585246',
+  roof: '#8E3A2C',
+  roofDark: '#6E2C21',
+  door: '#3F2618',
+  window: '#FFD27A',
+  tower: '#6E675B',
+  towerShade: '#5A5449',
+  cap: '#8E3A2C',
+  blade: '#C9D3DE',
+  bladeLine: '#7F8A96',
+  trunk: '#4A3324',
+  tree: '#1F4E2D',
+  treeLight: '#2B6239',
+  cloud: '#3A4C66',
+  bird: '#9DB2C5',
+  night: true,
+};
+const useC = () => (useTheme().isDark ? C_NIGHT : C_DAY);
+const STARS = [[30, 30, 1.1], [150, 22, 0.9], [196, 54, 1.2], [270, 30, 0.8], [318, 74, 0.9], [380, 26, 1], [12, 120, 0.7], [210, 112, 0.6], [140, 60, 0.7]];
+// Night: pale rings round the moon instead of the sun's warm ones.
+const MOON_RINGS = ['#C9D6E2', '#B8C7D6', '#A8B8CA', '#98AABE', '#889CB2'];
 
 // Windmill hub, on the grid (the blades turn around it).
 const HUB = { x: 348, y: 128 };
@@ -65,6 +110,7 @@ const BLADE_SHOWN = 70;  // how big the blades are shown: they sweep over the ti
 const TOWER_S = 1.45;    // tower scale, to match
 
 function House({ x, y, s = 1, flip = false }) {
+  const C = useC();
   return (
     <G transform={`translate(${x} ${y}) scale(${flip ? -s : s} ${s})`}>
       <Rect x="-14" y="-16" width="28" height="18" fill={C.wall} />
@@ -78,6 +124,7 @@ function House({ x, y, s = 1, flip = false }) {
 }
 
 function Tree({ x, y, s = 1 }) {
+  const C = useC();
   return (
     <G transform={`translate(${x} ${y}) scale(${s})`}>
       <Rect x="-1.6" y="-6" width="3.2" height="8" fill={C.trunk} />
@@ -133,8 +180,9 @@ function useSwing(value, duration, enabled) {
 
 /** A soft cloud: a flat base with puffs on top, centred on (x, y). */
 function Cloud({ x, y, s = 1, opacity = 1 }) {
+  const C = useC();
   return (
-    <G transform={`translate(${x} ${y}) scale(${s})`} fill="#FFFFFF" opacity={opacity}>
+    <G transform={`translate(${x} ${y}) scale(${s})`} fill={C.cloud} opacity={opacity}>
       <Ellipse cx="0" cy="6" rx="30" ry="9" />
       <Ellipse cx="-12" cy="0" rx="13" ry="9" />
       <Ellipse cx="6" cy="-3" rx="17" ry="12" />
@@ -153,6 +201,7 @@ const BIRD_W = 16; // a bird's width on the grid
 
 /** A distant bird: two curved wings, flapping (squashing up and down). */
 function Bird({ k, x, y, size, flap, phase }) {
+  const C = useC();
   const w = BIRD_W * size * k;
   const h = w * 0.6;
   // The flap goes round 0 → 1; each bird starts at its own point in it.
@@ -171,7 +220,7 @@ function Bird({ k, x, y, size, flap, phase }) {
       }}
     >
       <Svg width={w} height={h} viewBox="-8 -5 16 10">
-        <Path d="M -7 1 Q -3.5 -4 0 1 Q 3.5 -4 7 1" stroke="#4A5D70" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        <Path d="M -7 1 Q -3.5 -4 0 1 Q 3.5 -4 7 1" stroke={C.bird} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
       </Svg>
     </Animated.View>
   );
@@ -215,6 +264,7 @@ function Flock({ k, width, flock, flap, moving }) {
 }
 
 export function ProfileSceneBack({ width }) {
+  const C = useC();
   const box = useBox(width);
   const k = width / SCENE_W; // grid unit, in points
   const reduceMotion = useReducedMotion();
@@ -300,7 +350,7 @@ export function ProfileSceneBack({ width }) {
                 : 0.3,
             }}
           >
-            <Circle cx={SUN.x} cy={SUN.y} r={ring.r} stroke={ring.color} strokeWidth="2.2" fill="none" />
+            <Circle cx={SUN.x} cy={SUN.y} r={ring.r} stroke={C.night ? MOON_RINGS[i] : ring.color} strokeWidth="2.2" fill="none" />
           </Layer>
         );
       })}
@@ -327,6 +377,9 @@ export function ProfileSceneBack({ width }) {
       {/* Sun */}
       <Layer box={box}>
         <Circle cx={SUN.x} cy={SUN.y} r={SUN.r} fill={C.sun} />
+        {/* Night: a crescent, the disc partly covered by the sky. */}
+        {C.night && <Circle cx={SUN.x + SUN.r * 0.55} cy={SUN.y - SUN.r * 0.35} r={SUN.r} fill={C.skyTop} />}
+        {C.night && STARS.map(([x, y, rr], i) => <Circle key={`st${i}`} cx={x} cy={y} r={rr} fill="#FFFFFF" opacity={0.75} />)}
       </Layer>
 
       {/* Clouds, drifting */}
@@ -334,7 +387,7 @@ export function ProfileSceneBack({ width }) {
         box={box}
         style={{ transform: [{ translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [-10 * k, 10 * k] }) }] }}
       >
-        <G fill="#FFFFFF">
+        <G fill={C.cloud}>
           <Ellipse cx="236" cy="78" rx="30" ry="10" />
           <Ellipse cx="254" cy="70" rx="18" ry="12" />
           <Ellipse cx="224" cy="72" rx="13" ry="8" />
@@ -344,7 +397,7 @@ export function ProfileSceneBack({ width }) {
         box={box}
         style={{ transform: [{ translateX: driftFar.interpolate({ inputRange: [0, 1], outputRange: [6 * k, -6 * k] }) }] }}
       >
-        <Ellipse cx="350" cy="58" rx="20" ry="7" fill="#FFFFFF" opacity="0.9" />
+        <Ellipse cx="350" cy="58" rx="20" ry="7" fill={C.cloud} opacity="0.9" />
         <Cloud x={302} y={96} s={0.6} opacity={0.9} />
       </Layer>
 
@@ -375,6 +428,7 @@ export function ProfileSceneBack({ width }) {
 }
 
 export function ProfileSceneFront({ width }) {
+  const C = useC();
   const box = useBox(width);
   const spin = useRef(new Animated.Value(0)).current;
   // Blades turn, unless motion is reduced (then they rest where they are).

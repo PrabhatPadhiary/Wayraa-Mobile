@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, TouchableOpacity, Pressable, ScrollView } from 
 import SheetModal from './SheetModal';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import RankBadge from './RankBadge';
 import { RANK_LOOKS, rankNeeds } from '../utils/ranks';
 
@@ -18,6 +19,8 @@ import { RANK_LOOKS, rankNeeds } from '../utils/ranks';
  * @param {() => void} onClose
  */
 export default function RankSheet({ visible, rank, show, onShow, onClose }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   if (!rank) return null;
 
@@ -40,6 +43,8 @@ export default function RankSheet({ visible, rank, show, onShow, onClose }) {
 }
 
 function OneRank({ rank, level, onHow }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const look = RANK_LOOKS[level];
   const step = rank.ladder[level];
   if (!look || !step) return null;
@@ -80,13 +85,15 @@ function OneRank({ rank, level, onHow }) {
 
       <TouchableOpacity onPress={onHow} style={styles.howLink} accessibilityRole="button">
         <Text style={styles.howLinkText}>How to earn points</Text>
-        <Feather name="chevron-right" size={14} color={COLORS.accentDeep} />
+        <Feather name="chevron-right" size={14} color={COLORS.accentText} />
       </TouchableOpacity>
     </View>
   );
 }
 
 function HowItWorks({ rank, onOpenRank }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const e = rank.earn;
   const rows = [
     { icon: 'book-open', title: 'Share a story', sub: 'Public, with at least one photo', pts: e.story },
@@ -138,7 +145,7 @@ function HowItWorks({ rank, onOpenRank }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   sheet: {
     maxHeight: '88%',
@@ -146,14 +153,14 @@ const styles = StyleSheet.create({
     paddingTop: SIZES.spacing_sm,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   grabber: {
     alignSelf: 'center',
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#DCE3E8',
+    backgroundColor: isDark ? '#283541' : '#DCE3E8',
     marginBottom: SIZES.spacing_sm,
   },
   close: {
@@ -180,7 +187,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 999,
   },
-  statusOn: { backgroundColor: '#E6F3EC' },
+  statusOn: { backgroundColor: isDark ? '#17302A' : '#E6F3EC' },
   statusOff: { backgroundColor: COLORS.backgroundWarm },
   statusText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.textSecondary, includeFontPadding: false },
   statusTextOn: { color: COLORS.success },
@@ -212,8 +219,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.backgroundWarm,
   },
   chipText: { fontSize: SIZES.sm, fontFamily: 'Poppins_500Medium', color: COLORS.textSecondary, includeFontPadding: false },
-  chipPts: { backgroundColor: '#FDEFEA' },
-  chipPtsText: { color: COLORS.accentDeep, fontFamily: 'Poppins_600SemiBold', includeFontPadding: false },
+  chipPts: { backgroundColor: isDark ? '#3A2119' : '#FDEFEA' },
+  chipPtsText: { color: COLORS.accentText, fontFamily: 'Poppins_600SemiBold', includeFontPadding: false },
   left: {
     alignSelf: 'stretch',
     marginTop: SIZES.spacing_lg,
@@ -226,7 +233,7 @@ const styles = StyleSheet.create({
   check: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   checkText: { flex: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   howLink: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: SIZES.spacing_lg },
-  howLinkText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep, includeFontPadding: false },
+  howLinkText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentText, includeFontPadding: false },
 
   howTitle: { fontSize: 22, fontFamily: 'Poppins_700Bold', color: COLORS.textPrimary, paddingRight: 40, includeFontPadding: false },
   howIntro: {
@@ -239,7 +246,7 @@ const styles = StyleSheet.create({
   },
   rows: { marginTop: SIZES.spacing_base },
   row: { flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_md, paddingVertical: SIZES.spacing_md },
-  rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#DCE3E8' },
+  rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: isDark ? '#283541' : '#DCE3E8' },
   rowIcon: {
     width: 36,
     height: 36,
@@ -251,7 +258,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, minWidth: 0 },
   rowTitle: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   rowSub: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, includeFontPadding: false },
-  rowPts: { fontSize: SIZES.base, fontFamily: 'Poppins_700Bold', color: COLORS.accentDeep, includeFontPadding: false },
+  rowPts: { fontSize: SIZES.base, fontFamily: 'Poppins_700Bold', color: COLORS.accentText, includeFontPadding: false },
   ladderTitle: {
     marginTop: SIZES.spacing_lg,
     marginBottom: SIZES.spacing_xs,
@@ -274,4 +281,4 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     includeFontPadding: false,
   },
-});
+}));

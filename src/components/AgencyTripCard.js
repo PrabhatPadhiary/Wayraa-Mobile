@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { agencyContactLinks, reportAgency, AGENCY_REPORT_REASONS } from '../services';
 import { AuthRequiredError } from '../services/errors';
 import { showAlert } from './AppDialog';
@@ -17,6 +18,8 @@ import AgencyPreview from './AgencyPreview';
  * @param {{ tripId?, shareId? }} [reportFrom]  the trip, to report its agency
  */
 export default function AgencyTripCard({ agency, tripName, isOwner, onSend, reportFrom, style }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   if (!agency) return null;
   const links = agencyContactLinks(agency, tripName);
   const urls = { whatsApp: links.whatsApp, phone: links.call, email: links.email, website: links.website || agency.website };
@@ -71,7 +74,7 @@ export default function AgencyTripCard({ agency, tripName, isOwner, onSend, repo
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   wrap: { marginBottom: SIZES.spacing_md },
   send: {
     height: 48,
@@ -80,7 +83,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     borderRadius: 14,
-    backgroundColor: COLORS.textPrimary,
+    backgroundColor: isDark ? COLORS.accent : COLORS.inkFill,
   },
   sendText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
   report: {
@@ -92,4 +95,4 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   reportText: { fontSize: SIZES.xs, fontFamily: 'Poppins_500Medium', color: COLORS.textMuted, includeFontPadding: false },
-});
+}));

@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SheetModal from './SheetModal';
 import { SaveLabel, useSaveConfirm } from './Motion';
 import DateRangeCalendar, { PLANNED_COLORS, isoToDay, dayToIso } from './DateRangeCalendar';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 const SHEET_HEIGHT = Dimensions.get('window').height * 0.88;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -50,6 +51,8 @@ function rangeText(s, e) {
  *   only the stops that changed; may throw (the error shows in the sheet)
  */
 export default function TripDatesSheet({ visible, stops = [], initialStopId, tripDates, plans, onClose, onSave }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   // id -> { s, e } in whole days (e null while picking the last day).
   const [draft, setDraft] = useState({});
@@ -230,7 +233,7 @@ export default function TripDatesSheet({ visible, stops = [], initialStopId, tri
 
         {stranded.length > 0 && (
           <View style={styles.note} accessibilityLiveRegion="polite">
-            <Ionicons name="alert-circle-outline" size={16} color={COLORS.accentDeep} />
+            <Ionicons name="alert-circle-outline" size={16} color={COLORS.accentText} />
             <Text style={styles.noteText}>
               {stranded.length} {stranded.length === 1 ? 'plan is' : 'plans are'} on days outside the new dates.
             </Text>
@@ -258,7 +261,7 @@ export default function TripDatesSheet({ visible, stops = [], initialStopId, tri
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -272,7 +275,7 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   sheet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -313,7 +316,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F2F4F5',
+    backgroundColor: isDark ? '#1F2B36' : '#F2F4F5',
   },
   chipsScroll: {
     flexGrow: 0,
@@ -338,7 +341,7 @@ const styles = StyleSheet.create({
   },
   chipOn: {
     borderColor: COLORS.accent,
-    backgroundColor: '#FDF1EC',
+    backgroundColor: isDark ? '#3A2119' : '#FDF1EC',
   },
   dot: {
     width: 10,
@@ -352,7 +355,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   chipNameOn: {
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
   },
   chipDates: {
     marginTop: 1,
@@ -382,7 +385,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   error: {
@@ -408,4 +411,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

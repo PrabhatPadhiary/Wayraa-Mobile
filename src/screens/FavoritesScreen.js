@@ -19,7 +19,8 @@ import GoogleMapsLogo from '../components/GoogleMapsLogo';
 import { LazyPhoto, LazyPhotoArea } from '../components/LazyPhotos';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ratingText } from '../components/RatingRow';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import {
   FilterChips,
@@ -94,6 +95,8 @@ function toMasonry(items) {
  * Removing shows an Undo toast.
  */
 export default function FavoritesScreen({ navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // The tab bar hides while you scroll down and comes back when you scroll up (like Home).
   const onBarScroll = useHideTabBarOnScroll();
   // Photos load as they come on screen, down the page or along Collections.
@@ -555,7 +558,7 @@ export default function FavoritesScreen({ navigation }) {
   if (needsAuth) {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle={statusBar} />
         <SignInPrompt
           icon="heart-outline"
           title="Save places you love"
@@ -582,7 +585,7 @@ export default function FavoritesScreen({ navigation }) {
     // No top safe-area padding: the floating header already clears the
     // status bar / notch, and content is offset by its measured height.
     <SafeAreaView style={styles.screen} edges={['left', 'right']}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
 
       {loading ? (
         // Offset below the floating header, like the real list.
@@ -646,7 +649,7 @@ export default function FavoritesScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   filterRow: {
     paddingHorizontal: SIZES.spacing_lg,
   },
@@ -830,7 +833,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    backgroundColor: isDark ? 'rgba(23, 33, 42, 0.9)' : 'rgba(255, 255, 255, 0.92)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -861,7 +864,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: isDark ? 'rgba(23, 33, 42, 0.9)' : 'rgba(255,255,255,0.92)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -893,7 +896,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_base,
     paddingVertical: 7,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   undoText: {
     fontSize: SIZES.sm,
@@ -943,4 +946,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

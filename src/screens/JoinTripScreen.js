@@ -15,9 +15,10 @@ import { useFocusEffect } from '@react-navigation/native';
 import Image from '../components/PlaceImage';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { SignInPrompt } from '../components';
-import { ROLE_INFO } from '../components/TravellersSheet';
+import { ROLE_INFO, themedRole } from '../components/TravellersSheet';
 import QrScanCard from '../components/QrScanCard';
 import Reanimated from 'react-native-reanimated';
 import { useShake } from '../components/Motion';
@@ -77,6 +78,7 @@ function goingLabel(going, count) {
 }
 
 function Avatar({ name, photoUrl, size = 30, style }) {
+  const styles = useStyles();
   const [failed, setFailed] = useState(false);
   const uri = !failed ? normalizePhotoUrl(photoUrl) : null;
   return (
@@ -91,6 +93,10 @@ function Avatar({ name, photoUrl, size = 30, style }) {
 }
 
 export default function JoinTripScreen({ navigation, route }) {
+  const { statusBar } = useTheme();
+  const styles = useStyles();
+  const theme = useTheme();
+  const { colors: COLORS } = theme;
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
   const initialId = parseInviteId(route?.params?.inviteId);
@@ -263,7 +269,7 @@ export default function JoinTripScreen({ navigation, route }) {
   if (needsAuth) {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle={statusBar} />
         <SignInPrompt
           icon="people-outline"
           title="Sign in to join the trip"
@@ -279,7 +285,7 @@ export default function JoinTripScreen({ navigation, route }) {
   }
 
   const trip = preview?.trip;
-  const role = ROLE_INFO[(preview?.role || '').toLowerCase()] || ROLE_INFO.member;
+  const role = themedRole(ROLE_INFO[(preview?.role || '').toLowerCase()] || ROLE_INFO.member, theme);
   const cover = !photoFailed ? normalizePhotoUrl(trip?.coverPhotoUrl) : null;
   const place = trip?.primaryDestination || trip?.name || '';
   const found = !!trip && !loading;
@@ -321,7 +327,7 @@ export default function JoinTripScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         {/* Back: above the content, so it stays put while you scroll. */}
         <TouchableOpacity
@@ -380,7 +386,7 @@ export default function JoinTripScreen({ navigation, route }) {
                     accessibilityRole="button"
                     accessibilityLabel="Paste the invite link"
                   >
-                    <Ionicons name="clipboard-outline" size={14} color={COLORS.accentDeep} />
+                    <Ionicons name="clipboard-outline" size={14} color={COLORS.accentText} />
                     <Text style={styles.pasteText}>Paste</Text>
                   </TouchableOpacity>
                 )}
@@ -494,7 +500,7 @@ export default function JoinTripScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   finding: {
     marginTop: SIZES.spacing_lg,
   },
@@ -506,7 +512,7 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   flex: {
     flex: 1,
@@ -556,7 +562,7 @@ const styles = StyleSheet.create({
     paddingVertical: SIZES.spacing_md,
     borderRadius: SIZES.radius_full,
     alignItems: 'center',
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   secondaryButtonText: {
     fontSize: SIZES.base,
@@ -598,7 +604,7 @@ const styles = StyleSheet.create({
   pasteText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   factMuted: {
@@ -642,7 +648,7 @@ const styles = StyleSheet.create({
     marginTop: SIZES.spacing_lg,
     padding: SIZES.spacing_md,
     borderRadius: SIZES.radius_md,
-    backgroundColor: '#FBEEEC',
+    backgroundColor: isDark ? '#3A1E1C' : '#FBEEEC',
   },
   errorText: {
     flex: 1,
@@ -733,4 +739,4 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-});
+}));

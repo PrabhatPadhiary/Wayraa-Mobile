@@ -4,8 +4,9 @@ import { GLView } from 'expo-gl';
 import * as THREE from 'three';
 import { GestureDetector, usePanGesture, useTapGesture, useLongPressGesture, useCompetingGestures } from 'react-native-gesture-handler';
 import { createRenderer, disposeScene } from '../three/glRenderer';
-import { makeBook, dressBook, undressBook, addLights, BOOK } from '../three/bookModel';
+import { makeBook, dressBook, undressBook, addLights, setBookNight, BOOK } from '../three/bookModel';
 import { bookArt, forgetArt, CoverPrinter, setCoverOrder, holdCovers, nudgeCovers } from '../three/bookTextures';
+import { useTheme } from '../context/ThemeContext';
 
 /**
  * expo-gl's GLView, but a GL that isn't there (expo-gl's "GL is currently
@@ -39,9 +40,8 @@ const DRESS_AHEAD = 2;
 // drawn again if you come back): a cover is ~3.5 MB, and a shelf of 50
 // trips swiped end to end would otherwise keep them all.
 const KEEP_NEAR = 4;
-// The app's page background (Alpine frost), so the books stand on the page.
-const BG = 0xeef2f4;
-const BG_CSS = '#EEF2F4';
+// The scene is cleared to the page background (frost, or night slate in
+// dark mode), so the books stand on the page.
 
 /**
  * Where book `d` places from the middle sits: the middle one faces you;
@@ -79,6 +79,11 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
   }).current;
   const props = useRef({});
   props.current = { entries, photoFor, onOpen, onMenu, onMiddle, lifted, onFail, onDrawn };
+  const { colors: { backgroundWarm: bg }, isDark } = useTheme();
+  const bgRef = useRef(bg);
+  bgRef.current = bg;
+  const darkRef = useRef(isDark);
+  darkRef.current = isDark;
 
   const draw = useCallback(() => {
     if (!s.renderer) return;
@@ -215,6 +220,7 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
     s.dressed.clear();
     s.books = props.current.entries.map((e, i) => {
       const book = makeBook(i);
+      setBookNight(book.group, darkRef.current);
       book.key = `${e.trip.id}:${i}`;
       book.group.userData.index = i;
       book.hit.forEach((m) => { m.userData.index = i; });
@@ -233,7 +239,7 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
 
   const onContextCreate = useCallback((gl) => {
     try {
-      const { renderer, width, height: h } = createRenderer(gl, { clear: BG, alpha: 1 });
+      const { renderer, width, height: h } = createRenderer(gl, { clear: new THREE.Color(bgRef.current), alpha: 1 });
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(FOV, width / h, 0.1, 100);
       camera.position.copy(CAM);
@@ -245,6 +251,14 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
       fail(e);
     }
   }, [s, build, fail]);
+
+  // Light/dark switched: clear to the new page colour and draw again.
+  useEffect(() => {
+    if (!s.renderer) return;
+    s.renderer.setClearColor(new THREE.Color(bg), 1);
+    s.books.forEach((b) => setBookNight(b.group, isDark));
+    draw();
+  }, [bg, isDark, s, draw]);
 
   // Covers are drawn nearest first: the book you're heading to, then the
   // ones beside it. A book swiped well past isn't drawn now (it is again
@@ -393,7 +407,7 @@ export default function BookShelf3D({ entries, photoFor, height = 380, lifted = 
       <CoverPrinter />
       <GestureDetector gesture={gesture}>
         <View style={styles.fill} collapsable={false}>
-          <SafeGLView style={[styles.fill, { backgroundColor: BG_CSS }]} onContextCreate={onContextCreate} onFail={onFail} msaaSamples={4} />
+          <SafeGLView style={[styles.fill, { backgroundColor: bg }]} onContextCreate={onContextCreate} onFail={onFail} msaaSamples={4} />
         </View>
       </GestureDetector>
     </View>

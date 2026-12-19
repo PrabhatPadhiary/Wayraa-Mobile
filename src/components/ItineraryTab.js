@@ -17,7 +17,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import Reanimated, { FadeIn, FadeOut, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, useAnimatedRef, useDerivedValue, interpolateColor, runOnJS, runOnUI, scrollTo, withTiming, Easing as REasing } from 'react-native-reanimated';
-import { COLORS, SIZES, PALETTE } from '../constants';
+import { SIZES, PALETTE } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import useFloatingBarBottom from '../hooks/useFloatingBarBottom';
 import { ArrivalGlow, useLiveArrivals, PopOnTrue } from './Motion';
 import FloatingAddButton from './FloatingAddButton';
@@ -84,12 +85,15 @@ const MAIN_SLOTS = DAY_SLOTS.filter((s) => s.key !== 'anytime');
 const DAY_PILL_W = 58;
 const DAY_PILL_STEP = DAY_PILL_W + 10;
 // Plain strings for the worklet: the date over the marker, and the rest.
-const DIAL_ON = COLORS.accentDeep;
-const DIAL_OFF = COLORS.primary;
-const DIAL_ON_BG = PALETTE.orangeTint; // the tile under the marker
-const DIAL_ON_EDGE = '#F4C4B2';
-const DIAL_TARGET = COLORS.accent;
-const DIAL_OFF_BG = '#E1E7EC'; // the others: a soft grey tile
+// Light: the tile under the marker is a soft orange; the others soft grey.
+const dialColours = (COLORS, isDark) => ({
+  on: COLORS.accentText,
+  off: COLORS.primary,
+  onBg: isDark ? '#3A2119' : PALETTE.orangeTint,
+  onEdge: isDark ? '#7A3A22' : '#F4C4B2',
+  target: COLORS.accent,
+  offBg: isDark ? '#223040' : '#E1E7EC',
+});
 const MAX_TICKS = 5;
 
 /**
@@ -99,6 +103,8 @@ const MAX_TICKS = 5;
  * the worklet.
  */
 function useDialStyles(index, x, half, target, sel, live) {
+  const theme = useTheme();
+  const { on: DIAL_ON, off: DIAL_OFF, onBg: DIAL_ON_BG, onEdge: DIAL_ON_EDGE, target: DIAL_TARGET, offBg: DIAL_OFF_BG } = dialColours(theme.colors, theme.isDark);
   const box = useAnimatedStyle(() => {
     const a = Math.min(1, Math.abs(index * DAY_PILL_STEP - x.value) / Math.max(1, half));
     return {
@@ -130,6 +136,7 @@ function useDialStyles(index, x, half, target, sel, live) {
  * (it takes no room, so nothing under the finger moves).
  */
 function DropLine({ end = false }) {
+  const styles = useStyles();
   return (
     <View style={styles.dropLine} pointerEvents="none">
       <View style={[styles.dropLineBar, end ? styles.dropLineEnd : styles.dropLineStart]}>
@@ -141,6 +148,7 @@ function DropLine({ end = false }) {
 
 /** A date: a soft tile with the weekday, the date and ticks for stops. */
 function DialDate({ index, x, sel, live, half, weekday, date, ticks, active, target, today }) {
+  const styles = useStyles();
   const { box, text, tile } = useDialStyles(index, x, half, target, sel, live);
   return (
     <Reanimated.View style={[styles.dialDate, tile, target && styles.dialDateTarget, box]}>
@@ -170,6 +178,13 @@ const SLOT_LOOK = {
   afternoon: { tint: '#FBE4DA', icon: PALETTE.orangeDeep },
   evening: { tint: PALETTE.slatePale, icon: PALETTE.slate },
   anytime: { tint: PALETTE.frostDeep, icon: PALETTE.slateLight },
+};
+// The same at night: deep tints, brighter icons.
+const SLOT_LOOK_DARK = {
+  morning: { tint: '#3A2119', icon: '#F08257' },
+  afternoon: { tint: '#45261A', icon: '#F5A07E' },
+  evening: { tint: '#223040', icon: '#9DB2C5' },
+  anytime: { tint: '#1F2B36', icon: '#8594A1' },
 };
 
 function errorMessage(e) {
@@ -244,6 +259,8 @@ export default function ItineraryTab({
   active = true,
   focusSlot = null,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS, isDark } = useTheme();
   // The floating tab bar (higher on Android with the three-button navigation bar).
   const TAB_BAR_SPACE = useFloatingBarBottom() + 64 + SIZES.spacing_sm;
   const { height: screenH } = useWindowDimensions();
@@ -1174,7 +1191,7 @@ export default function ItineraryTab({
   if (!days.length) {
     return wrap(
       <View style={[styles.card, styles.center]}>
-        <View style={[styles.bigIcon, { backgroundColor: '#ECF1F5' }]}>
+        <View style={[styles.bigIcon, { backgroundColor: isDark ? '#1F2B36' : '#ECF1F5' }]}>
           <Ionicons name="calendar" size={26} color={COLORS.primaryLight} />
         </View>
         <Text style={styles.stateTitle}>Set your trip dates to plan each day</Text>
@@ -1416,7 +1433,7 @@ export default function ItineraryTab({
                   <View style={styles.itemMetaRow}>
                     {timed && (
                       <View style={styles.timePill}>
-                        <Ionicons name="time" size={13} color={COLORS.accentDeep} />
+                        <Ionicons name="time" size={13} color={COLORS.accentText} />
                         <Text style={styles.timePillText}>{timeText}</Text>
                       </View>
                     )}
@@ -1502,8 +1519,8 @@ export default function ItineraryTab({
             parts of the day are points on it, the stops hang off it. */}
         <View style={styles.slotSpine} pointerEvents="none" />
         <View style={styles.slotHead}>
-          <View style={[styles.slotIcon, { backgroundColor: SLOT_LOOK[slot.key].tint }]}>
-            <Ionicons name={slot.icon} size={16} color={SLOT_LOOK[slot.key].icon} />
+          <View style={[styles.slotIcon, { backgroundColor: (isDark ? SLOT_LOOK_DARK : SLOT_LOOK)[slot.key].tint }]}>
+            <Ionicons name={slot.icon} size={16} color={(isDark ? SLOT_LOOK_DARK : SLOT_LOOK)[slot.key].icon} />
           </View>
           <Text style={styles.slotTitle}>
             {slot.label.toUpperCase()}
@@ -1540,11 +1557,11 @@ export default function ItineraryTab({
             accessibilityRole="button"
             accessibilityLabel={`Being voted on: ${p.question}. Opens the poll.`}
           >
-            <Ionicons name="stats-chart" size={15} color={COLORS.accentDeep} />
+            <Ionicons name="stats-chart" size={15} color={COLORS.accentText} />
             <Text style={styles.pollLineText} numberOfLines={1}>
               <Text style={styles.pollLineLabel}>Being voted on · </Text>{p.question}
             </Text>
-            <Ionicons name="chevron-forward" size={16} color={COLORS.accentDeep} />
+            <Ionicons name="chevron-forward" size={16} color={COLORS.accentText} />
           </TouchableOpacity>
         ))}
 
@@ -1865,7 +1882,7 @@ export default function ItineraryTab({
                 activeOpacity={0.85}
                 accessibilityRole="button"
               >
-                <Ionicons name="add" size={20} color={COLORS.accentDeep} />
+                <Ionicons name="add" size={20} color={COLORS.accentText} />
                 <Text style={styles.blankButtonText}>Add first stop</Text>
               </TouchableOpacity>
             )}
@@ -1951,7 +1968,7 @@ const SKY_TEXT_SHADOW = {
   textShadowRadius: 4,
 };
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm,
@@ -2173,7 +2190,7 @@ const styles = StyleSheet.create({
     paddingLeft: 10,
     paddingRight: SIZES.spacing_md,
     borderRadius: 16,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   firstUpTile: {
     width: 40,
@@ -2224,12 +2241,12 @@ const styles = StyleSheet.create({
     minHeight: 48,
     marginTop: SIZES.spacing_base,
     borderRadius: 16,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   blankButtonText: {
     fontSize: SIZES.base,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
@@ -2344,7 +2361,7 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   pollLine: {
     flexDirection: 'row',
@@ -2354,7 +2371,7 @@ const styles = StyleSheet.create({
     marginLeft: SPINE_W,
     paddingHorizontal: SIZES.spacing_md,
     borderRadius: 14,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   pollLineAfter: {
     marginTop: SIZES.spacing_sm,
@@ -2368,7 +2385,7 @@ const styles = StyleSheet.create({
   },
   pollLineLabel: {
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
   },
   slotNothing: {
     marginLeft: SPINE_W,
@@ -2387,15 +2404,15 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: '#C5D0DA',
-    backgroundColor: 'rgba(255,255,255,0.55)',
+    borderColor: isDark ? '#3A4A58' : '#C5D0DA',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.55)',
   },
   addSlotAfter: {
     marginTop: SIZES.spacing_sm,
   },
   addSlotHover: {
     borderColor: COLORS.accent,
-    backgroundColor: '#FDF4F1',
+    backgroundColor: isDark ? '#3A2119' : '#FDF4F1',
   },
   addSlotText: {
     fontSize: SIZES.md,
@@ -2405,7 +2422,7 @@ const styles = StyleSheet.create({
     textAlignVertical: 'center',
   },
   addSlotTextHover: {
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
   },
 
   // A stop
@@ -2440,7 +2457,7 @@ const styles = StyleSheet.create({
     borderColor: PALETTE.slatePale,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   spineDotStart: {
     backgroundColor: COLORS.accent,
@@ -2470,7 +2487,7 @@ const styles = StyleSheet.create({
     minHeight: 76,
     borderRadius: 18,
     overflow: 'hidden',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     ...cardShadow,
   },
   itemMain: {
@@ -2518,7 +2535,7 @@ const styles = StyleSheet.create({
   timePillText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
@@ -2571,7 +2588,7 @@ const styles = StyleSheet.create({
     paddingLeft: SIZES.spacing_md,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   // Where a dragged stop will land
@@ -2606,7 +2623,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     borderWidth: 2.5,
     borderColor: COLORS.accent,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   // Between stops
   gapSpace: {
@@ -2626,7 +2643,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     width: 2,
     borderRadius: 1,
-    backgroundColor: '#CFDAE5',
+    backgroundColor: isDark ? '#3A4A58' : '#CFDAE5',
   },
   gapChip: {
     flexDirection: 'row',
@@ -2636,7 +2653,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     flexShrink: 1,
   },
   gapText: {
@@ -2649,7 +2666,7 @@ const styles = StyleSheet.create({
 
   // Cards / states
   card: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_xl,
     padding: SIZES.spacing_base,
     marginBottom: SIZES.spacing_md,
@@ -2735,7 +2752,7 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_md,
     padding: SIZES.spacing_md,
     borderRadius: 18,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.28,
@@ -2774,9 +2791,9 @@ const styles = StyleSheet.create({
     borderRadius: 26,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1.5,
-    borderColor: '#F0BDB7',
+    borderColor: isDark ? '#6A3424' : '#F0BDB7',
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.18,
@@ -2813,7 +2830,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: 6,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   undoText: {
     fontSize: SIZES.sm,
@@ -2821,4 +2838,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

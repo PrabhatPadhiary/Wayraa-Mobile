@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Image from './PlaceImage';
 import { ratingText } from './RatingRow';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { DayMapBackground, openDirections, shortName } from './DayMap';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import { areaFromAddress } from '../utils/address';
@@ -68,6 +69,8 @@ const hasTime = (t) => timeToMinutes(t) != null;
 export default function ItineraryMapModal({
   visible, title, stops, extras, area, onPlan, onAddFound, onShowStop, onOpenPlace, onClose, days, currentDay, onDay,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const [pin, setPin] = useState(null); // { type: 'stop' | 'extra' | 'found', data }
   const search = useAreaSearch({ stops, extras, enabled: !!onAddFound });
@@ -357,6 +360,8 @@ function useAreaSearch({ stops, extras, enabled }) {
  * again" after the map was moved.
  */
 function SearchPanel({ search, bottom, onLayout, onTyping, onPick, onFound }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -540,6 +545,7 @@ function SearchPanel({ search, bottom, onLayout, onTyping, onPick, onFound }) {
  * shrinking into the small card ends on exactly what the small card shows.
  */
 function FoundFace({ d, label = 'Found nearby', right }) {
+  const styles = useStyles();
   const place = d.place;
   const cat = ITINERARY_CATEGORY[placeToItineraryCategory(place?.category)] || ITINERARY_CATEGORY.custom;
   const photo = place ? (placePhotoUrl(place.placeId) || normalizePhotoUrl(place.photoUrl)) : null;
@@ -564,6 +570,8 @@ function FoundFace({ d, label = 'Found nearby', right }) {
 }
 
 function FoundCarousel({ results, bottom, focusId, onSelect }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { width } = useWindowDimensions();
   const cardW = Math.min(width - 56, 380);
   const step = cardW + CARD_GAP;
@@ -612,6 +620,8 @@ const STRIP_H = 60 + SIZES.spacing_sm;
  * of floating chips). Tap one and the map moves to that day.
  */
 function DayStrip({ days, currentDay, onDay, top }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const ref = useRef(null);
   const [width, setWidth] = useState(0);
   const index = Math.max(0, days.findIndex((d) => d.day === currentDay));
@@ -690,6 +700,7 @@ function fromPrev(stops, st) {
  * brings its card into view. Tapping a card opens the stop in the plan.
  */
 function StopCarousel({ stops, selectedId, bottom, onSelect, onOpen }) {
+  const styles = useStyles();
   const { width } = useWindowDimensions();
   const ref = useRef(null);
   const cardW = Math.min(width - 56, 380);
@@ -742,6 +753,8 @@ function StopCarousel({ stops, selectedId, bottom, onSelect, onOpen }) {
 }
 
 function StopCard({ st, width, on, from, onPress }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { item, place } = st;
   const cat = ITINERARY_CATEGORY[item?.category] || ITINERARY_CATEGORY.custom;
   const photo = place ? (placePhotoUrl(place.placeId) || normalizePhotoUrl(place.photoUrl)) : null;
@@ -798,6 +811,8 @@ function StopCard({ st, width, on, from, onPress }) {
  * "Add to this day" (a part of the day) for editors.
  */
 function PinCard({ pin, bottom, onPlan, onClose, onOpen, fold }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   // The small card's size and place: as wide as a card in the row, and 8
   // higher (the row's padding). The big card starts there and grows to fit;
   // on ✕ it shrinks back to exactly that, its + turning back from a ✕.
@@ -935,10 +950,10 @@ const shadow = {
   elevation: 8,
 };
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#EDF0F2',
+    backgroundColor: isDark ? '#1F2B36' : '#EDF0F2',
   },
   flex: {
     flex: 1,
@@ -958,7 +973,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     ...shadow,
   },
   roundSpace: {
@@ -970,7 +985,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: SIZES.spacing_base,
     borderRadius: 22,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     ...shadow,
   },
   title: {
@@ -990,7 +1005,7 @@ const styles = StyleSheet.create({
     left: SIZES.spacing_base,
     right: SIZES.spacing_base,
     borderRadius: 22,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     ...shadow,
   },
   stripClip: {
@@ -1011,7 +1026,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   dayPillWeekToday: {
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     fontFamily: 'Poppins_700Bold',
     letterSpacing: 0,
   },
@@ -1050,7 +1065,7 @@ const styles = StyleSheet.create({
     paddingVertical: SIZES.spacing_md,
     gap: SIZES.spacing_sm,
     borderRadius: 26,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     ...shadow,
   },
   field: {
@@ -1061,7 +1076,7 @@ const styles = StyleSheet.create({
     marginHorizontal: SIZES.spacing_md,
     paddingHorizontal: SIZES.spacing_base,
     borderRadius: 25,
-    backgroundColor: '#F2F5F7',
+    backgroundColor: isDark ? '#1F2B36' : '#F2F5F7',
   },
   fieldInput: {
     flex: 1,
@@ -1115,7 +1130,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F2F5F7',
+    backgroundColor: isDark ? '#1F2B36' : '#F2F5F7',
   },
   againButton: {
     flexDirection: 'row',
@@ -1124,7 +1139,7 @@ const styles = StyleSheet.create({
     height: 36,
     paddingHorizontal: SIZES.spacing_base,
     borderRadius: 18,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   againText: {
     fontSize: SIZES.sm,
@@ -1145,12 +1160,12 @@ const styles = StyleSheet.create({
     paddingRight: 16,
     borderRadius: 24,
     borderWidth: 1.5,
-    borderColor: '#E8ECEF',
-    backgroundColor: COLORS.white,
+    borderColor: isDark ? '#283541' : '#E8ECEF',
+    backgroundColor: COLORS.surface,
   },
   kindChipOn: {
     borderColor: COLORS.primary,
-    backgroundColor: '#F2F5F7',
+    backgroundColor: isDark ? '#1F2B36' : '#F2F5F7',
   },
   kindIcon: {
     width: 36,
@@ -1183,7 +1198,7 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_md,
     padding: 10,
     borderRadius: 20,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     ...shadow,
   },
   stopPhoto: {
@@ -1211,7 +1226,7 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F2F5F7',
+    backgroundColor: isDark ? '#1F2B36' : '#F2F5F7',
   },
   // Shadow on the outside, clipping inside (iOS drops a clipped view's shadow).
   card: {
@@ -1219,7 +1234,7 @@ const styles = StyleSheet.create({
     left: SIZES.spacing_base,
     right: SIZES.spacing_base,
     borderRadius: 20,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     ...shadow,
   },
   cardClip: {
@@ -1257,7 +1272,7 @@ const styles = StyleSheet.create({
   cardLabel: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   cardTitle: {
@@ -1281,7 +1296,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: SIZES.spacing_sm,
     borderRadius: 12,
-    backgroundColor: '#F2F5F7',
+    backgroundColor: isDark ? '#1F2B36' : '#F2F5F7',
     includeFontPadding: false,
   },
   planLabel: {
@@ -1303,9 +1318,9 @@ const styles = StyleSheet.create({
     minHeight: 40,
     paddingHorizontal: SIZES.spacing_md,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1.5,
-    borderColor: '#F9D3C8',
+    borderColor: isDark ? '#4A2A1F' : '#F9D3C8',
   },
   planChipText: {
     fontSize: SIZES.md,
@@ -1336,4 +1351,4 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-});
+}));

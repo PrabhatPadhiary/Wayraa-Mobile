@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import KeyboardSheet from './KeyboardSheet';
 import { updateMyUpiId } from '../services';
 import { isValidUpiId, normalizeUpiId, MAX_UPI_ID } from '../utils/upi';
@@ -18,6 +19,8 @@ import { isValidUpiId, normalizeUpiId, MAX_UPI_ID } from '../utils/upi';
  * @param {() => void} onClose
  */
 export default function UpiIdSheet({ visible, upiId, onSaved, onClose }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -114,7 +117,7 @@ export default function UpiIdSheet({ visible, upiId, onSaved, onClose }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -151,7 +154,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_lg,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   inputBoxActive: {
     borderColor: COLORS.accentDeep,
@@ -190,4 +193,4 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
   },
-});
+}));

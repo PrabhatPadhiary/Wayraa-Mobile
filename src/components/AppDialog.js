@@ -14,7 +14,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import HoldButton from './HoldButton';
 
 /*
@@ -116,6 +117,8 @@ export function AppDialogHost() {
 }
 
 function Dialog({ dialog, onDone }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { title, message, buttons, options } = dialog;
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -367,7 +370,7 @@ function Dialog({ dialog, onDone }) {
 
 const DESTRUCTIVE = '#D23D2C';
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     backgroundColor: 'rgba(12, 18, 24, 0.5)',
   },
@@ -382,7 +385,7 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 340,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: 24,
     paddingTop: SIZES.spacing_lg,
     paddingHorizontal: SIZES.spacing_lg,
@@ -398,7 +401,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#FBEEEC',
+    backgroundColor: isDark ? '#3A1E1C' : '#FBEEEC',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: SIZES.spacing_md,
@@ -441,7 +444,7 @@ const styles = StyleSheet.create({
     backgroundColor: DESTRUCTIVE,
   },
   buttonSecondary: {
-    backgroundColor: '#F0F3F5',
+    backgroundColor: isDark ? '#1F2B36' : '#F0F3F5',
   },
   buttonText: {
     fontSize: SIZES.base,
@@ -481,7 +484,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: SIZES.spacing_lg,
@@ -524,12 +527,12 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#EFF3F7',
+    backgroundColor: isDark ? '#1F2B36' : '#EFF3F7',
     justifyContent: 'center',
     alignItems: 'center',
   },
   sheetIconDanger: {
-    backgroundColor: '#FBEEEC',
+    backgroundColor: isDark ? '#3A1E1C' : '#FBEEEC',
   },
   sheetRowText: {
     flex: 1,
@@ -547,7 +550,7 @@ const styles = StyleSheet.create({
     borderRadius: 25,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F0F3F5',
+    backgroundColor: isDark ? '#1F2B36' : '#F0F3F5',
   },
   sheetCancelText: {
     fontSize: SIZES.base,
@@ -555,4 +558,4 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
-});
+}));

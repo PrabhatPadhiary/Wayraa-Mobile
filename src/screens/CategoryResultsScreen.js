@@ -9,7 +9,8 @@ import {
   FlatList,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { CURATED_DESTINATIONS } from '../constants/curatedDestinations';
 import { ScreenHeader, Skeleton, PlaceTile } from '../components';
 import GoogleMapsLogo from '../components/GoogleMapsLogo';
@@ -66,6 +67,8 @@ function distanceText(km) {
  * Route params: theme, title.
  */
 export default function CategoryResultsScreen({ route, navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
   const theme = route?.params?.theme;
@@ -149,7 +152,7 @@ export default function CategoryResultsScreen({ route, navigation }) {
     } else if (nearState === 'off') {
       body = (
         <TouchableOpacity style={styles.notice} onPress={loadNearby} activeOpacity={0.8}>
-          <Ionicons name="location-outline" size={18} color={COLORS.accentDeep} />
+          <Ionicons name="location-outline" size={18} color={COLORS.accentText} />
           <Text style={styles.noticeText}>Turn on location to see {title.toLowerCase()} near you.</Text>
         </TouchableOpacity>
       );
@@ -197,7 +200,7 @@ export default function CategoryResultsScreen({ route, navigation }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
 
       <ScrollView
         onScroll={onBarScroll}
@@ -265,7 +268,7 @@ function pairs(list) {
   return rows;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm,
@@ -313,7 +316,7 @@ const styles = StyleSheet.create({
     marginHorizontal: SIZES.spacing_base,
     padding: SIZES.spacing_md,
     borderRadius: 16,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
@@ -336,4 +339,4 @@ const styles = StyleSheet.create({
   gridSpacer: {
     flex: 1,
   },
-});
+}));

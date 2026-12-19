@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import DateRangeCalendar, { isoToDay, dayToIso } from './DateRangeCalendar';
-import { panelStyles } from './ChecklistWhoPanel';
+import { usePanelStyles } from './ChecklistWhoPanel';
 import { tripDays, shortDay, eveningBefore } from '../utils/checklistSmart';
 
 /**
@@ -20,6 +21,9 @@ import { tripDays, shortDay, eveningBefore } from '../utils/checklistSmart';
  * @param {boolean} [fill]  fill the height it's given (the options take the rest)
  */
 export default function ChecklistDuePanel({ value, tripStartDate, tripEndDate, onDone, onBack, fill = false }) {
+  const panelStyles = usePanelStyles();
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { today, start, end, days } = tripDays(tripStartDate, tripEndDate);
   const [day, setDay] = useState(value.day);
   const [remind, setRemind] = useState(value.remind);
@@ -211,7 +215,7 @@ export default function ChecklistDuePanel({ value, tripStartDate, tripEndDate, o
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   fill: {
     flex: 1,
   },
@@ -243,7 +247,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     borderRadius: 3,
-    backgroundColor: '#F6C9B6',
+    backgroundColor: isDark ? '#4A2A1F' : '#F6C9B6',
   },
   marker: {
     position: 'absolute',
@@ -271,7 +275,7 @@ const styles = StyleSheet.create({
   },
   optionActive: {
     borderColor: COLORS.accentDeep,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   badge: {
     width: 32,
@@ -375,4 +379,4 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
-});
+}));

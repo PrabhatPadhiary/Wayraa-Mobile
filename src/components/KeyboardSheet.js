@@ -10,7 +10,8 @@ import Animated, {
   runOnJS,
   useReducedMotion,
 } from 'react-native-reanimated';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { AppDialogHost } from './AppDialog';
 import SheetPager from './SheetPager';
 
@@ -49,6 +50,7 @@ let lastKeyboardHeight = Math.round(Dimensions.get('window').height * 0.38);
  *   own and rides up when a box is tapped (nothing focused on open)
  */
 export default function KeyboardSheet({ visible, view, main, panel, onClose, onBack, focusMain, extras, opensWithKeyboard = true }) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const [mounted, setMounted] = useState(false);
@@ -212,7 +214,7 @@ export default function KeyboardSheet({ visible, view, main, panel, onClose, onB
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   fill: {
     position: 'absolute',
     top: 0,
@@ -237,8 +239,8 @@ const styles = StyleSheet.create({
     paddingTop: SIZES.spacing_sm,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
-    backgroundColor: COLORS.white,
-    shadowColor: '#1C2833',
+    backgroundColor: COLORS.surface,
+    shadowColor: COLORS.shadow,
     shadowOffset: { width: 0, height: -6 },
     shadowOpacity: 0.12,
     shadowRadius: 16,
@@ -252,4 +254,4 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.border,
     marginBottom: SIZES.spacing_md,
   },
-});
+}));

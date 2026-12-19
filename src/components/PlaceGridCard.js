@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import * as Haptics from 'expo-haptics';
 import RatingRow from './RatingRow';
 import { LazyPhoto } from './LazyPhotos';
@@ -40,6 +41,8 @@ export default function PlaceGridCard({
   accessibilityLabel,
   style,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [photoUrl]);
 
@@ -81,7 +84,7 @@ export default function PlaceGridCard({
         {!!subtitle && <Text style={styles.subtitle} numberOfLines={2}>{subtitle}</Text>}
         {!!distance && (
           <View style={styles.distanceRow}>
-            <Ionicons name="navigate" size={11} color={COLORS.accentDeep} />
+            <Ionicons name="navigate" size={11} color={COLORS.accentText} />
             <Text style={styles.distance} numberOfLines={1}>{distance}</Text>
           </View>
         )}
@@ -96,6 +99,8 @@ export default function PlaceGridCard({
  * heart pops in, with a light tap, when you save.
  */
 export function CardCornerButton({ icon, color = COLORS.textPrimary, onPress, accessibilityLabel }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const press = () => {
     if (icon === 'heart-outline') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     onPress?.();
@@ -115,10 +120,10 @@ export function CardCornerButton({ icon, color = COLORS.textPrimary, onPress, ac
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_lg,
     marginBottom: SIZES.spacing_base,
     borderWidth: 1,
@@ -146,7 +151,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    backgroundColor: isDark ? 'rgba(23, 33, 42, 0.9)' : 'rgba(255, 255, 255, 0.92)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -156,7 +161,7 @@ const styles = StyleSheet.create({
   kicker: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 1,
@@ -180,7 +185,7 @@ const styles = StyleSheet.create({
   distance: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   subtitle: {
@@ -190,4 +195,4 @@ const styles = StyleSheet.create({
     marginTop: 2,
     includeFontPadding: false,
   },
-});
+}));

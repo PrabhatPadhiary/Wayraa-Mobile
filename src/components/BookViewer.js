@@ -16,14 +16,13 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import MemoryPage, { PAGE_W, PAGE_H, BookFront, bookColor, shortRange } from './MemoryPage';
 import { buildTripBook, bookPageCount } from '../utils/memoryBook';
 import { has3D } from '../three/support';
 import ShelfCover from './ShelfCover';
 
 // The app's page background, so the story sits on the same page as the shelf.
-const BACKDROP = COLORS.backgroundWarm;
 const RATIO = PAGE_H / PAGE_W;
 // The book's fore-edge corners (three/bookModel: R 0.1 on a 1.5 wide cover).
 const CORNER = 0.1 / 1.5;
@@ -62,6 +61,7 @@ function CoverReady({ onReady, children }) {
  * the one under it eases back and fades into the page.
  */
 function PageCard({ index, pos, pageW, pageH, width, z, wash, children }) {
+  const styles = useStyles();
   const style = useAnimatedStyle(() => {
     const d = index - pos.get();
     if (d >= 0) {
@@ -100,6 +100,8 @@ function PageCard({ index, pos, pageW, pageH, width, z, wash, children }) {
  * to the trip itself (or planning it again).
  */
 function OpenTripPage({ book, width, height, onOpenTrip, onPlanAgain }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { trip } = book;
   const k = width / PAGE_W;
   const people = trip.memberCount || trip.members?.length || 0;
@@ -143,6 +145,7 @@ function OpenTripPage({ book, width, height, onOpenTrip, onPlanAgain }) {
 
 /** A bar per page along the top, filled up to the one you're on. */
 function Segment({ index, pos }) {
+  const styles = useStyles();
   const style = useAnimatedStyle(() => ({
     transform: [{ scaleX: Math.max(0, Math.min(1, pos.get() - index + 1)) }],
   }));
@@ -179,6 +182,8 @@ export default function BookViewer({ book, onClose, onOpenTrip, onPlanAgain }) {
 }
 
 function Story({ book, closeRef, onClose, onOpenTrip, onPlanAgain }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   const { trip, tint, story, coverUri, from } = book;
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -383,8 +388,8 @@ function Story({ book, closeRef, onClose, onOpenTrip, onPlanAgain }) {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <StatusBar barStyle="dark-content" />
-      <Animated.View style={[styles.fill, { backgroundColor: BACKDROP }, backdrop]}>
+      <StatusBar barStyle={statusBar} />
+      <Animated.View style={[styles.fill, { backgroundColor: COLORS.backgroundWarm }, backdrop]}>
         {/* A faint wash of the book's colour. */}
         <View style={[styles.fill, { backgroundColor: color, opacity: 0.07 }]} />
       </Animated.View>
@@ -416,7 +421,7 @@ function Story({ book, closeRef, onClose, onOpenTrip, onPlanAgain }) {
           <Animated.View style={[styles.pile, { left: pageX, top: pageY, width: pageW, height: pageH }, pile]}>
             <Animated.View style={[styles.lift, { borderTopRightRadius: pageW * CORNER, borderBottomRightRadius: pageW * CORNER }, lift]} />
             {shown.map((i) => (
-              <PageCard key={pages[i].key} index={i} pos={pos} pageW={pageW} pageH={pageH} width={width} z={i} wash={BACKDROP}>
+              <PageCard key={pages[i].key} index={i} pos={pos} pageW={pageW} pageH={pageH} width={width} z={i} wash={COLORS.backgroundWarm}>
                 {i === 0 && <CoverArt book={book} width={pageW} height={pageH} onReady={() => setReady(true)} />}
                 {i > 0 && pages[i].type === 'opentrip' && (
                   <OpenTripPage book={book} width={pageW} height={pageH} onOpenTrip={leave(onOpenTrip)} onPlanAgain={leave(onPlanAgain)} />
@@ -467,7 +472,7 @@ function Story({ book, closeRef, onClose, onOpenTrip, onPlanAgain }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   root: {
     flex: 1,
   },
@@ -490,7 +495,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     borderTopLeftRadius: 3,
     borderBottomLeftRadius: 3,
-    backgroundColor: BACKDROP,
+    backgroundColor: COLORS.backgroundWarm,
     // boxShadow, not elevation: on Android an elevated view draws over the
     // pages.
     boxShadow: '0px 14px 28px rgba(28,40,51,0.24)',
@@ -501,7 +506,7 @@ const styles = StyleSheet.create({
     left: 0,
     borderTopLeftRadius: 3,
     borderBottomLeftRadius: 3,
-    backgroundColor: '#FBFAF7',
+    backgroundColor: isDark ? '#2A261F' : '#FBFAF7',
     boxShadow: '0px 4px 12px rgba(28,40,51,0.14)',
   },
   cardClip: {
@@ -530,7 +535,7 @@ const styles = StyleSheet.create({
     height: 3,
     borderRadius: 2,
     overflow: 'hidden',
-    backgroundColor: 'rgba(18,40,60,0.12)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(18,40,60,0.12)',
   },
   segmentFill: {
     position: 'absolute',
@@ -538,7 +543,7 @@ const styles = StyleSheet.create({
     left: 0,
     bottom: 0,
     right: 0,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     transformOrigin: 'left center',
   },
   header: {
@@ -553,7 +558,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(18,40,60,0.07)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(18,40,60,0.07)',
   },
   closeSpace: {
     width: 44,
@@ -588,11 +593,11 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(18,40,60,0.1)',
+    borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(18,40,60,0.1)',
   },
   openButton: {
     height: 48,
@@ -609,7 +614,7 @@ const styles = StyleSheet.create({
   endPage: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F6F1E7',
+    backgroundColor: isDark ? '#2A261F' : '#F6F1E7',
   },
   endCover: {
     overflow: 'hidden',
@@ -620,13 +625,13 @@ const styles = StyleSheet.create({
   },
   endTitle: {
     fontFamily: 'Caveat_700Bold',
-    color: '#2B3F51',
+    color: isDark ? '#E9E2D3' : '#2B3F51',
     textAlign: 'center',
     paddingHorizontal: 4,
   },
   endFacts: {
     fontFamily: 'DMMono_500Medium',
-    color: 'rgba(43,63,81,0.7)',
+    color: isDark ? 'rgba(233,226,211,0.7)' : 'rgba(43,63,81,0.7)',
     letterSpacing: 0.6,
     textAlign: 'center',
   },
@@ -649,4 +654,4 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: COLORS.primary,
   },
-});
+}));

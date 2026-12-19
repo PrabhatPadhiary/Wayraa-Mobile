@@ -1,7 +1,8 @@
 import React, { useMemo, useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, FlatList, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /**
  * Scrollable month-by-month range calendar (pure JS, no native module).
@@ -96,6 +97,8 @@ export default function DateRangeCalendar({
   outlineSelection = false,
   horizontalPadding = SIZES.spacing_lg,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const start = isoToDay(startDate);
   const end = isoToDay(endDate);
   const today = todayDay();
@@ -384,7 +387,7 @@ export default function DateRangeCalendar({
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 40 };
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
   },
@@ -415,7 +418,7 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   monthBarButtonOn: {
     backgroundColor: COLORS.accent,
@@ -426,7 +429,7 @@ const styles = StyleSheet.create({
     left: 0,
     padding: SIZES.spacing_base,
     borderRadius: 20,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     shadowColor: '#000',
@@ -447,7 +450,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F0F3F5',
+    backgroundColor: isDark ? '#1F2B36' : '#F0F3F5',
   },
   yearText: {
     flex: 1,
@@ -466,7 +469,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 14,
-    backgroundColor: '#F6F8F9',
+    backgroundColor: isDark ? '#1F2B36' : '#F6F8F9',
   },
   monthChipOn: {
     backgroundColor: COLORS.accent,
@@ -503,7 +506,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   weekdayWeekend: {
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     fontFamily: 'Poppins_700Bold',
     includeFontPadding: false,
   },
@@ -524,7 +527,7 @@ const styles = StyleSheet.create({
     height: CIRCLE,
     left: 0,
     right: 0,
-    backgroundColor: '#FBE1D9',
+    backgroundColor: isDark ? '#4A2A1F' : '#FBE1D9',
   },
   plannedBand: {
     position: 'absolute',
@@ -582,7 +585,7 @@ const styles = StyleSheet.create({
   },
   // Saturdays and Sundays (in range / selected / past styles still win).
   dayTextWeekend: {
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     fontFamily: 'Poppins_600SemiBold',
     includeFontPadding: false,
   },
@@ -590,7 +593,7 @@ const styles = StyleSheet.create({
     color: '#C4C9CC',
   },
   dayTextInRange: {
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
   },
   dayTextSelected: {
     color: COLORS.white,
@@ -605,4 +608,4 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: COLORS.accent,
   },
-});
+}));

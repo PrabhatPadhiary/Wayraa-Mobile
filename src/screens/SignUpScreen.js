@@ -15,7 +15,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { SwapIcon } from '../components/Motion';
 import WhyDisabled from '../components/WhyDisabled';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { createAccountWithEmail } from '../services';
 import { openPrivacyPolicy, openTerms } from '../utils/legal';
 import { checkPassword, initialPasswordRules } from '../utils/passwordPolicy';
@@ -26,6 +27,8 @@ import { welcomeFrom } from '../components/WelcomeBurst';
  * SignUpScreen - Shown when a new user needs to create an account.
  */
 export default function SignUpScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   const { email } = route.params;
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -89,7 +92,7 @@ export default function SignUpScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
       <KeyboardAvoidingView
         style={styles.content}
         behavior="padding"
@@ -209,10 +212,10 @@ export default function SignUpScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   content: {
     flex: 1,
@@ -298,7 +301,7 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
-    color: '#D33F2F',
+    color: isDark ? COLORS.error : '#D33F2F',
     marginBottom: SIZES.spacing_base,
     includeFontPadding: false,
   },
@@ -335,4 +338,4 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
     includeFontPadding: false,
   },
-});
+}));

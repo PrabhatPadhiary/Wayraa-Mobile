@@ -30,7 +30,8 @@ import { useCountUp, INTRO_MS } from './BudgetMotion';
 import ChecklistItemSheet, { Avatar } from './ChecklistItemSheet';
 import ChecklistAddSheet from './ChecklistAddSheet';
 import { editorsOf, tripSuggestions } from '../utils/checklistSmart';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import {
   getChecklist,
   createChecklistItem,
@@ -73,6 +74,19 @@ export const CHECKLIST_CATEGORIES = [
   { key: 'other', label: 'Other', icon: 'ellipsis-horizontal', color: '#6B7980', tint: '#EFF1F2', card: '#DCE1E4' },
 ];
 const CATEGORY_BY_KEY = Object.fromEntries(CHECKLIST_CATEGORIES.map((c) => [c.key, c]));
+/** Dark mode: each category as a deep card in its own colour, with a brighter accent. */
+const NIGHT = {
+  packing: { color: '#4FB8D6', tint: '#132A33', card: '#14313B' },
+  bookings: { color: '#A595F0', tint: '#221F3D', card: '#28244A' },
+  documents: { color: '#73A6E3', tint: '#152436', card: '#18293F' },
+  money: { color: '#E3AE4A', tint: '#2D2414', card: '#352A15' },
+  safety: { color: '#EE7A6D', tint: '#311B1A', card: '#3A1F1D' },
+  other: { color: '#A3B0B7', tint: '#1F2830', card: '#242E35' },
+};
+const LIGHT_CATEGORIES = CHECKLIST_CATEGORIES;
+const LIGHT_CATEGORY_BY_KEY = CATEGORY_BY_KEY;
+export const CHECKLIST_CATEGORIES_DARK = CHECKLIST_CATEGORIES.map((c) => ({ ...c, ...NIGHT[c.key] }));
+const CATEGORY_BY_KEY_DARK = Object.fromEntries(CHECKLIST_CATEGORIES_DARK.map((c) => [c.key, c]));
 const categoryOf = (item) => (CATEGORY_BY_KEY[item.category] ? item.category : 'other');
 
 
@@ -126,6 +140,8 @@ const PROGRESS_COLORS = ['#D33F2F', '#E8731C', '#E0A800', GREEN];
  * opening (`fromZero`, after `delay`), then glides with each tick.
  */
 function ProgressRing({ ratio, color, byProgress = false, done, size = 26, stroke = 3, fromZero, delay = 0, popIn = false, children }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const reduced = useReducedMotion();
   const p = useSharedValue(fromZero && !reduced ? 0 : ratio);
   const opened = useRef(false);
@@ -192,6 +208,7 @@ const CAT_H = 112;
  * The chosen one gets a ring in its colour.
  */
 function CategoryCard({ category: c, active, faded, onPress, accessibilityLabel, children }) {
+  const styles = useStyles();
   const scale = useSharedValue(1);
   const press = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
@@ -242,6 +259,11 @@ export default function ChecklistTab({
   tripId, canEdit, liveKey = 0, members: tripMembers, tripStartDate, tripEndDate, tripPlace,
   playIntro = false, onIntroPlayed, openAddSheet = false, onAddSheetOpened,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS, isDark } = useTheme();
+  // This theme's category colours (same names, so the code below is unchanged).
+  const CHECKLIST_CATEGORIES = isDark ? CHECKLIST_CATEGORIES_DARK : LIGHT_CATEGORIES;
+  const CATEGORY_BY_KEY = isDark ? CATEGORY_BY_KEY_DARK : LIGHT_CATEGORY_BY_KEY;
   // The opening motion: fixed for this mount, like Budget's.
   const intro = useRef(playIntro).current;
   useEffect(() => { if (intro) onIntroPlayed?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -916,9 +938,9 @@ export default function ChecklistTab({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_base,
     paddingVertical: SIZES.spacing_md,
@@ -1038,7 +1060,7 @@ const styles = StyleSheet.create({
     bottom: -StyleSheet.hairlineWidth,
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
 
   // Category cards
@@ -1058,7 +1080,7 @@ const styles = StyleSheet.create({
   clearText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   catScroll: {
@@ -1097,7 +1119,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1165,7 +1187,7 @@ const styles = StyleSheet.create({
   },
   checkDone: {
     borderColor: COLORS.primary,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   itemMain: {
     flex: 1,
@@ -1229,7 +1251,7 @@ const styles = StyleSheet.create({
   },
   dueSoon: {
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   dueLate: {
@@ -1266,7 +1288,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: 6,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   undoText: {
     fontSize: SIZES.sm,
@@ -1285,7 +1307,7 @@ const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: SIZES.spacing_md,
@@ -1325,4 +1347,4 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     includeFontPadding: false,
   },
-});
+}));

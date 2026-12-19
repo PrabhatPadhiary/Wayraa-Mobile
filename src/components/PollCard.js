@@ -11,8 +11,9 @@ import Animated, {
   interpolate,
   useReducedMotion,
 } from 'react-native-reanimated';
-import { COLORS, SIZES } from '../constants';
-import { PALETTE } from '../constants/theme';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
+import { PALETTE } from '../constants';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { showAlert } from './AppDialog';
 import { getStoredUser } from '../services/authService';
@@ -96,6 +97,8 @@ export default function PollCard({
   poll, tripId, sortedDests = [], canEdit, showWhen = true,
   expanded = true, onToggle, onChange, onRemoved, onAddedToItinerary, arrived = false,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [busy, setBusy] = useState(null); // null | 'close' | 'add'
   const [votesOpen, setVotesOpen] = useState(false); // "who voted" sheet
   const [myId, setMyId] = useState(null);
@@ -394,6 +397,8 @@ export default function PollCard({
 }
 
 function OptionRow({ option, share, fill, mine, leading, won, closed, disabled, onPress, onShowVoters }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const width = useSharedValue(fill);
   useEffect(() => {
     width.value = withTiming(fill, { duration: 420, easing: BAR_EASE });
@@ -425,7 +430,7 @@ function OptionRow({ option, share, fill, mine, leading, won, closed, disabled, 
             {mine && <Ionicons name="checkmark" size={12} color={COLORS.white} />}
           </View>
         )}
-        {won && <Ionicons name="trophy" size={15} color={COLORS.accentDeep} />}
+        {won && <Ionicons name="trophy" size={15} color={COLORS.accentText} />}
         {!!photo && <Image source={{ uri: photo }} style={[styles.thumb, closed && !won && styles.thumbFaded]} contentFit="cover" />}
         <Text style={[styles.optionText, closed && !won && styles.optionTextFaded, highlighted && styles.optionTextOn]} numberOfLines={2}>
           {option.text}
@@ -439,6 +444,7 @@ function OptionRow({ option, share, fill, mine, leading, won, closed, disabled, 
 
 /** Up to three faces, then "+n". Tap them to see everyone who voted. */
 function Faces({ voters, onPress }) {
+  const styles = useStyles();
   if (!voters?.length) return null;
   const shown = voters.slice(0, 3);
   const extra = voters.length - shown.length;
@@ -467,17 +473,17 @@ function Faces({ voters, onPress }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
     borderRadius: SIZES.radius_lg,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     paddingHorizontal: SIZES.spacing_md,
     overflow: 'hidden',
   },
   cardVote: {
-    borderColor: '#F2C3AF',
+    borderColor: isDark ? '#6A3424' : '#F2C3AF',
   },
   cardClosed: {
     backgroundColor: COLORS.cardBackground,
@@ -498,10 +504,10 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#ECF1F5',
+    backgroundColor: isDark ? '#1F2B36' : '#ECF1F5',
   },
   headIconVote: {
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   headIconClosed: {
     backgroundColor: PALETTE.frostDeep,
@@ -528,7 +534,7 @@ const styles = StyleSheet.create({
   },
   standingWon: {
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   votePill: {
@@ -538,7 +544,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   voteDot: {
     width: 6,
@@ -549,7 +555,7 @@ const styles = StyleSheet.create({
   votePillText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
@@ -599,7 +605,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   optionClosed: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   optionOn: {
     borderColor: COLORS.accent,
@@ -620,7 +626,7 @@ const styles = StyleSheet.create({
     opacity: 0.9,
   },
   barOn: {
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
     opacity: 1,
   },
   optionRow: {
@@ -663,7 +669,7 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
   },
   optionTextOn: {
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     fontFamily: 'Poppins_600SemiBold',
     includeFontPadding: false,
   },
@@ -775,4 +781,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

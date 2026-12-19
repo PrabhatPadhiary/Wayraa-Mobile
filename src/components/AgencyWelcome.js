@@ -15,7 +15,8 @@ import Animated, {
   Easing,
   useReducedMotion,
 } from 'react-native-reanimated';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import AgencyPreview from './AgencyPreview';
 
 const POINTS = [
@@ -30,6 +31,8 @@ const POINTS = [
  * then what changed, one line at a time. Reduced motion: just fades.
  */
 export default function AgencyWelcome({ agency, contacts, visible, onClose, closeLabel = 'Start sending trips' }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const ring = useSharedValue(0);
@@ -105,8 +108,8 @@ export default function AgencyWelcome({ agency, contacts, visible, onClose, clos
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: COLORS.textPrimary },
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: COLORS.inkFill },
   content: { flex: 1, paddingHorizontal: SIZES.spacing_lg, justifyContent: 'center' },
   stage: { alignItems: 'center', justifyContent: 'center', marginBottom: SIZES.spacing_xl },
   ring: {
@@ -155,7 +158,7 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.01)' : 'rgba(255,255,255,0.1)',
   },
   pointText: {
     flex: 1,
@@ -176,4 +179,4 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.accent,
   },
   buttonText: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
-});
+}));

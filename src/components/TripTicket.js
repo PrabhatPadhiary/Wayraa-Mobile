@@ -4,11 +4,12 @@ import Svg, { Path } from 'react-native-svg';
 import { Image } from 'expo-image';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { dayCount, daysUntil } from '../utils/tripDates';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { tripPhase } from './TripBoardingPass';
-import { ticketColours } from '../utils/ticketColours';
+import { ticketColours, nightTicket } from '../utils/ticketColours';
 
 // The stub's text: the ticket's own ink, green while you're on the trip,
 // grey once it's over.
@@ -115,9 +116,13 @@ export default function TripTicket({
   flatBottom = false,
   notchColor,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS, isDark } = useTheme();
   const stub = stubState(trip);
   // Coloured by the trip's main destination, like its My Trips pass.
-  const { front } = ticketColours(trip?.primaryDestination || (places || [])[0]);
+  // Dark mode: the same ticket at night (deep card, pastel ink).
+  const day = ticketColours(trip?.primaryDestination || (places || [])[0]).front;
+  const front = isDark ? nightTicket(day) : day;
   const ink = front.ink;
   const stubInk = stub.done ? DONE_INK : stub.live ? LIVE_INK : ink;
   // The usual width to start with (the screen less the page's side padding),
@@ -276,12 +281,12 @@ export default function TripTicket({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // No background of its own: on iPhone the shadow follows the drawn
   // outline, notches and all (Android's needs a solid box, so none there).
   shadow: Platform.select({
     ios: {
-      shadowColor: '#1C2833',
+      shadowColor: COLORS.shadow,
       shadowOffset: { width: 0, height: 4 },
       shadowOpacity: 0.08,
       shadowRadius: 10,
@@ -451,7 +456,7 @@ const styles = StyleSheet.create({
     width: STUB_WIDTH,
     margin: STUB_INSET,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.4)',
+    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(255,255,255,0.4)',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
@@ -497,7 +502,7 @@ const styles = StyleSheet.create({
     width: QR,
     height: QR,
     borderRadius: 8,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -508,4 +513,4 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     includeFontPadding: false,
   },
-});
+}));

@@ -2,7 +2,8 @@ import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, StatusBar, RefreshControl } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { ScreenHeader, JournalCard, EmptyState } from '../components';
 import { getMyJournals, toggleLike, setLiked, primeJournal, prefetchJournal } from '../services';
 import { openStoryMenu } from '../utils/storyActions';
@@ -28,6 +29,8 @@ function failureText(e, fallback) {
  * started but not shared, kept on the phone) show on top: tap to carry on.
  */
 export default function MyStoriesScreen({ navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
   const [stories, setStories] = useState([]);
@@ -81,7 +84,7 @@ export default function MyStoriesScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
       <FlatList
         onScroll={onBarScroll}
         {...onBarScroll.drag}
@@ -151,7 +154,7 @@ export default function MyStoriesScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm,
@@ -212,4 +215,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

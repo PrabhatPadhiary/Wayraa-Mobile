@@ -11,7 +11,8 @@ import Animated, {
   useReducedMotion,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES, PALETTE } from '../constants/theme';
+import { SIZES, PALETTE } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /**
  * What a screen shows when there's nothing in it yet: what goes here, and
@@ -45,6 +46,8 @@ export default function EmptyState({
   compact = false,
   style,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   return (
     <View style={[styles.container, style]}>
       {compact ? (
@@ -84,6 +87,8 @@ export default function EmptyState({
 
 /** The orange icon circle: a ripple ring behind it, the icon floating. */
 function LivelyIcon({ icon }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const reduceMotion = useReducedMotion();
   const ripple = useSharedValue(0);
   const float = useSharedValue(0);
@@ -123,7 +128,7 @@ function LivelyIcon({ icon }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   iconWrap: {
     width: 80,
     height: 80,
@@ -159,7 +164,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: PALETTE.slatePale,
+    backgroundColor: isDark ? COLORS.sand : PALETTE.slatePale,
     marginBottom: SIZES.spacing_md,
   },
   title: {
@@ -204,7 +209,7 @@ const styles = StyleSheet.create({
   secondaryText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
-});
+}));

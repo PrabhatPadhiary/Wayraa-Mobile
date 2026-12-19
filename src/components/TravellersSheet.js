@@ -14,7 +14,9 @@ import SheetModal from './SheetModal';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
+import { COLORS as LIGHT } from '../constants';
 import {
   getStoredUser,
   getShareLinks,
@@ -37,10 +39,12 @@ const MAX_SHEET_HEIGHT = Dimensions.get('window').height * 0.9;
 
 /** Role names as shown to people ("member" is called Editor, like the website). */
 export const ROLE_INFO = {
-  owner: { label: 'Owner', icon: 'star', hint: 'Created the trip', color: COLORS.accentDeep, bg: '#FDEFEA' },
-  member: { label: 'Editor', icon: 'create-outline', hint: 'Can add and edit plans', color: COLORS.primary, bg: '#ECF1F5' },
-  viewer: { label: 'Viewer', icon: 'eye-outline', hint: 'Can only view the trip', color: COLORS.textSecondary, bg: '#EEF1F3' },
+  owner: { label: 'Owner', icon: 'star', hint: 'Created the trip', colorKey: 'accentText', color: LIGHT.accentText, bg: '#FDEFEA', bgDark: '#3A2119' },
+  member: { label: 'Editor', icon: 'create-outline', hint: 'Can add and edit plans', colorKey: 'primary', color: LIGHT.primary, bg: '#ECF1F5', bgDark: '#1F2B36' },
+  viewer: { label: 'Viewer', icon: 'eye-outline', hint: 'Can only view the trip', colorKey: 'textSecondary', color: LIGHT.textSecondary, bg: '#EEF1F3', bgDark: '#1F2B36' },
 };
+/** A role's colours in the current theme (ROLE_INFO itself holds the light ones). */
+export const themedRole = (info, { colors, isDark }) => ({ ...info, color: colors[info.colorKey], bg: isDark ? info.bgDark : info.bg });
 const roleInfo = (role) => ROLE_INFO[(role || '').toLowerCase()] || ROLE_INFO.member;
 
 /** "in 2 days", "in 5 hours", "in 20 min" until an ISO time. */
@@ -79,6 +83,9 @@ export async function shareInvite(tripName, invite) {
  * @param {() => void} onChanged  called after members change (reload the trip)
  */
 export default function TravellersSheet({ visible, trip, onClose, onChanged, onLeave, onRegisterAgency }) {
+  const styles = useStyles();
+  const theme = useTheme();
+  const { colors: COLORS } = theme;
   const insets = useSafeAreaInsets();
   const myRole = (trip?.myRole || '').toLowerCase();
   const isOwner = myRole === 'owner';
@@ -430,7 +437,7 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
               accessibilityRole="button"
               accessibilityLabel="Sending this to customers? Register as an agency"
             >
-              <Ionicons name="briefcase-outline" size={16} color={COLORS.accentDeep} />
+              <Ionicons name="briefcase-outline" size={16} color={COLORS.accentText} />
               <Text style={styles.agencyNudgeText}>
                 Sending this to customers? <Text style={styles.agencyNudgeLink}>Register as an agency</Text>
               </Text>
@@ -444,7 +451,7 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
           </Text>
           {members.map((m) => {
             const role = (m.role || '').toLowerCase();
-            const info = roleInfo(role);
+            const info = themedRole(roleInfo(role), theme);
             const isMe = myUserId && m.userId === myUserId;
             const manageable = isOwner && role !== 'owner' && !isMe;
             return (
@@ -550,14 +557,14 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
   sheet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -599,9 +606,9 @@ const styles = StyleSheet.create({
   inviteCard: {
     padding: SIZES.spacing_base,
     borderRadius: SIZES.radius_lg,
-    backgroundColor: '#FEF9F7',
+    backgroundColor: isDark ? '#3A2119' : '#FEF9F7',
     borderWidth: 1,
-    borderColor: '#FADED6',
+    borderColor: isDark ? '#4A2A1F' : '#FADED6',
     marginBottom: SIZES.spacing_lg,
   },
   inviteTitle: {
@@ -625,7 +632,7 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: SIZES.spacing_md,
     borderRadius: SIZES.radius_md,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1.5,
     borderColor: COLORS.border,
   },
@@ -644,7 +651,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   roleOptionLabelOn: {
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
   },
   roleRadio: {
     marginLeft: 'auto',
@@ -663,7 +670,7 @@ const styles = StyleSheet.create({
     marginBottom: SIZES.spacing_sm,
     padding: 3,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#F6E9E4',
+    backgroundColor: isDark ? '#3A2119' : '#F6E9E4',
   },
   modeTab: {
     flex: 1,
@@ -675,7 +682,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_full,
   },
   modeTabOn: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     shadowColor: '#000',
     shadowOpacity: 0.08,
     shadowRadius: 4,
@@ -733,7 +740,7 @@ const styles = StyleSheet.create({
     marginTop: SIZES.spacing_md,
     paddingHorizontal: SIZES.spacing_md,
     borderRadius: SIZES.radius_md,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
   },
@@ -748,7 +755,7 @@ const styles = StyleSheet.create({
     width: 152,
     height: 152,
     borderRadius: 20,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
     alignItems: 'center',
@@ -813,19 +820,19 @@ const styles = StyleSheet.create({
     marginBottom: SIZES.spacing_md,
     borderRadius: SIZES.radius_full,
     borderWidth: 1.5,
-    borderColor: '#F3C9C2',
+    borderColor: isDark ? '#4A2A1F' : '#F3C9C2',
   },
   leaveText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: '#D33F2F',
+    color: isDark ? COLORS.error : '#D33F2F',
     includeFontPadding: false,
   },
   error: {
     marginTop: SIZES.spacing_sm,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
-    color: '#D33F2F',
+    color: isDark ? COLORS.error : '#D33F2F',
     textAlign: 'center',
     includeFontPadding: false,
   },
@@ -909,7 +916,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#ECF1F5',
+    backgroundColor: isDark ? '#1F2B36' : '#ECF1F5',
   },
   inviteAction: {
     width: 34,
@@ -928,7 +935,7 @@ const styles = StyleSheet.create({
     paddingVertical: SIZES.spacing_sm,
     paddingHorizontal: SIZES.spacing_md,
     borderRadius: SIZES.radius_md,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   agencyNudgeText: {
     flex: 1,
@@ -938,5 +945,5 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     includeFontPadding: false,
   },
-  agencyNudgeLink: { fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep },
-});
+  agencyNudgeLink: { fontFamily: 'Poppins_600SemiBold', color: COLORS.accentText },
+}));

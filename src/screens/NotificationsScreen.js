@@ -12,7 +12,9 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
+import { COLORS as LIGHT } from '../constants';
 import { ScreenHeader, SignInPrompt, EmptyState } from '../components';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { RowListSkeleton } from '../components/skeletons';
@@ -30,21 +32,21 @@ const PAGE = 30;
 
 /** Small badge on the avatar: what kind of change it was. */
 const TYPE_ICON = {
-  announcement: { name: 'megaphone', bg: COLORS.accent },
-  poll: { name: 'stats-chart', bg: COLORS.primaryLight },
-  joined: { name: 'person-add', bg: COLORS.success },
-  left: { name: 'person-remove', bg: COLORS.textSecondary },
-  places: { name: 'bookmark', bg: COLORS.primaryLight },
+  announcement: { name: 'megaphone', bg: LIGHT.accent },
+  poll: { name: 'stats-chart', bg: LIGHT.primaryLight },
+  joined: { name: 'person-add', bg: LIGHT.success },
+  left: { name: 'person-remove', bg: LIGHT.textSecondary },
+  places: { name: 'bookmark', bg: LIGHT.primaryLight },
   expenses: { name: 'wallet', bg: '#8A6D3B' },
-  itinerary: { name: 'calendar', bg: COLORS.primary },
-  reminder: { name: 'alarm', bg: COLORS.accentDeep },
-  story_prompt: { name: 'create', bg: COLORS.accent },
+  itinerary: { name: 'calendar', bg: LIGHT.primary },
+  reminder: { name: 'alarm', bg: LIGHT.accentDeep },
+  story_prompt: { name: 'create', bg: LIGHT.accent },
   likes: { name: 'heart', bg: '#E05024' },
-  comment: { name: 'chatbubble', bg: COLORS.primaryLight },
-  reply: { name: 'return-down-forward', bg: COLORS.primaryLight },
-  trip_story: { name: 'book', bg: COLORS.accent },
-  report: { name: 'flag', bg: COLORS.error },
-  agency_new: { name: 'briefcase', bg: COLORS.primary },
+  comment: { name: 'chatbubble', bg: LIGHT.primaryLight },
+  reply: { name: 'return-down-forward', bg: LIGHT.primaryLight },
+  trip_story: { name: 'book', bg: LIGHT.accent },
+  report: { name: 'flag', bg: LIGHT.error },
+  agency_new: { name: 'briefcase', bg: LIGHT.primary },
 };
 
 /**
@@ -57,6 +59,8 @@ const TYPE_ICON = {
  * comments.
  */
 export default function NotificationsScreen({ navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
   const { isAuthenticated, isAuthReady } = useAuth();
@@ -236,7 +240,7 @@ export default function NotificationsScreen({ navigation }) {
   if (isAuthReady && !isAuthenticated) {
     return (
       <View style={styles.container}>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle={statusBar} />
         <View style={{ paddingTop: headerHeight + SIZES.spacing_lg }}>
           <SignInPrompt
             icon="notifications-outline"
@@ -252,7 +256,7 @@ export default function NotificationsScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
       <SectionList
         onScroll={onBarScroll}
         {...onBarScroll.drag}
@@ -285,7 +289,7 @@ export default function NotificationsScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm,
@@ -322,13 +326,13 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_md,
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: SIZES.spacing_md,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderLeftWidth: 1,
     borderRightWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
   },
   rowNew: {
-    backgroundColor: '#FFF6F1',
+    backgroundColor: isDark ? '#3A2119' : '#FFF6F1',
   },
   rowFirst: {
     borderTopWidth: 1,
@@ -427,7 +431,7 @@ const styles = StyleSheet.create({
     borderRadius: 32,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#ECF1F5',
+    backgroundColor: isDark ? '#1F2B36' : '#ECF1F5',
     marginBottom: SIZES.spacing_md,
   },
   stateTitle: {
@@ -446,4 +450,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     includeFontPadding: false,
   },
-});
+}));

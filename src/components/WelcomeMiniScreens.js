@@ -5,6 +5,7 @@ import { LinearGradient as Gradient } from 'expo-linear-gradient';
 import Svg, { Defs, LinearGradient, Stop, Rect, Path, Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { PALETTE } from '../constants/theme';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /*
  * Small, drawn-in-code versions of three Wayraa screens for the welcome
@@ -27,15 +28,17 @@ const MUTED = '#7F8D99';
 const T = { maxFontSizeMultiplier: 1, allowFontScaling: false, numberOfLines: 1 };
 
 function Frame({ children }) {
+  const styles = useStyles();
+  const { isDark } = useTheme();
   return (
     <View style={styles.shadow}>
       <View style={styles.frame}>
         {Platform.OS === 'ios' && (
-          <BlurView intensity={28} tint="light" style={StyleSheet.absoluteFill} />
+          <BlurView intensity={28} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
         )}
         <View style={[StyleSheet.absoluteFill, styles.frost]} />
         <Gradient
-          colors={['rgba(255,255,255,0.55)', 'rgba(255,255,255,0)']}
+          colors={[isDark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.55)', 'rgba(255,255,255,0)']}
           start={{ x: 0.2, y: 0 }}
           end={{ x: 0.6, y: 0.55 }}
           style={StyleSheet.absoluteFill}
@@ -49,12 +52,14 @@ function Frame({ children }) {
 
 // ── 1. A day's plan ──────────────────────────────────────────────────────
 const STOPS = [
-  { time: '08:30', title: 'Sunrise at the lake', icon: 'sunny-outline', tint: '#FFF3D6', bar: '#F2A541' },
-  { time: '11:00', title: 'Old town walk', icon: 'walk-outline', tint: '#E3F1FB', bar: '#4FB3E8' },
-  { time: '19:30', title: 'Dinner by the beach', icon: 'restaurant-outline', tint: PALETTE.orangeTint, bar: PALETTE.orange },
+  { time: '08:30', title: 'Sunrise at the lake', icon: 'sunny-outline', tint: '#FFF3D6', tintDark: '#3A3120', bar: '#F2A541' },
+  { time: '11:00', title: 'Old town walk', icon: 'walk-outline', tint: '#E3F1FB', tintDark: '#1D3346', bar: '#4FB3E8' },
+  { time: '19:30', title: 'Dinner by the beach', icon: 'restaurant-outline', tint: PALETTE.orangeTint, tintDark: '#3A2119', bar: PALETTE.orange },
 ];
 
 export function MiniItinerary() {
+  const styles = useStyles();
+  const { isDark } = useTheme();
   return (
     <Frame>
       <Text style={styles.title} {...T}>Goa with the crew</Text>
@@ -69,7 +74,7 @@ export function MiniItinerary() {
       {STOPS.map((s) => (
         <View key={s.title} style={styles.row}>
           <View style={[styles.rowBar, { backgroundColor: s.bar }]} />
-          <View style={[styles.rowIcon, { backgroundColor: s.tint }]}>
+          <View style={[styles.rowIcon, { backgroundColor: isDark ? s.tintDark : s.tint }]}>
             <Ionicons name={s.icon} size={10} color={s.bar} />
           </View>
           <View style={styles.rowBody}>
@@ -90,6 +95,8 @@ const PEOPLE = [
 ];
 
 export function MiniBudget() {
+  const styles = useStyles();
+  const { isDark } = useTheme();
   return (
     <Frame>
       <Text style={styles.title} {...T}>Trip budget</Text>
@@ -107,7 +114,7 @@ export function MiniBudget() {
             <Text style={styles.avatarText} {...T}>{p.name[0]}</Text>
           </View>
           <Text style={styles.personName} {...T}>{p.name}</Text>
-          <Text style={[styles.personAmount, { color: p.owes ? PALETTE.orangeDeep : '#3E8E63' }]} {...T}>{p.text}</Text>
+          <Text style={[styles.personAmount, { color: p.owes ? (isDark ? '#F08257' : PALETTE.orangeDeep) : (isDark ? '#5DB585' : '#3E8E63') }]} {...T}>{p.text}</Text>
         </View>
       ))}
       <View style={styles.settle}>
@@ -137,6 +144,8 @@ function StoryPhoto() {
 }
 
 export function MiniStory() {
+  const styles = useStyles();
+  const { isDark } = useTheme();
   return (
     <Frame>
       <View style={styles.photo}>
@@ -155,16 +164,16 @@ export function MiniStory() {
       <View style={styles.footer}>
         <Ionicons name="heart" size={10} color={PALETTE.orange} />
         <Text style={styles.footerText} {...T}>128</Text>
-        <Ionicons name="chatbubble-outline" size={9} color={MUTED} style={styles.footerGap} />
+        <Ionicons name="chatbubble-outline" size={9} color={isDark ? '#94A3B0' : MUTED} style={styles.footerGap} />
         <Text style={styles.footerText} {...T}>24</Text>
         <View style={styles.flex} />
-        <Ionicons name="bookmark-outline" size={10} color={MUTED} />
+        <Ionicons name="bookmark-outline" size={10} color={isDark ? '#94A3B0' : MUTED} />
       </View>
     </Frame>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   shadow: {
     width: MINI_W,
     height: MINI_H,
@@ -178,11 +187,13 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 22,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.85)',
+    borderColor: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.85)',
     overflow: 'hidden',
   },
   frost: {
-    backgroundColor: Platform.OS === 'ios' ? 'rgba(255,255,255,0.22)' : 'rgba(246,248,250,0.42)',
+    backgroundColor: isDark
+      ? (Platform.OS === 'ios' ? 'rgba(14,21,27,0.45)' : 'rgba(23,33,42,0.7)')
+      : (Platform.OS === 'ios' ? 'rgba(255,255,255,0.22)' : 'rgba(246,248,250,0.42)'),
   },
   content: {
     flex: 1,
@@ -196,19 +207,19 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.13)' : 'rgba(255,255,255,0.9)',
   },
   title: {
     fontSize: 11.5,
     fontFamily: 'Poppins_700Bold',
-    color: INK,
+    color: isDark ? '#E6ECF1' : INK,
     letterSpacing: -0.2,
     includeFontPadding: false,
   },
   meta: {
     fontSize: 7.5,
     fontFamily: 'Poppins_400Regular',
-    color: MUTED,
+    color: isDark ? '#94A3B0' : MUTED,
     includeFontPadding: false,
   },
   chips: {
@@ -221,9 +232,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.55)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.55)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.8)',
+    borderColor: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.8)',
   },
   chipOn: {
     backgroundColor: PALETTE.orange,
@@ -232,7 +243,7 @@ const styles = StyleSheet.create({
   chipText: {
     fontSize: 7,
     fontFamily: 'Poppins_600SemiBold',
-    color: PALETTE.slate,
+    color: isDark ? '#C9D6E2' : PALETTE.slate,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
@@ -242,9 +253,9 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.62)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.62)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.85)',
+    borderColor: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.85)',
     borderRadius: 10,
     paddingVertical: 6,
     paddingRight: 6,
@@ -270,13 +281,13 @@ const styles = StyleSheet.create({
   rowTime: {
     fontSize: 6.5,
     fontFamily: 'Poppins_500Medium',
-    color: MUTED,
+    color: isDark ? '#94A3B0' : MUTED,
     includeFontPadding: false,
   },
   rowTitle: {
     fontSize: 8.5,
     fontFamily: 'Poppins_600SemiBold',
-    color: INK,
+    color: isDark ? '#E6ECF1' : INK,
     includeFontPadding: false,
   },
   amountRow: {
@@ -287,20 +298,20 @@ const styles = StyleSheet.create({
   amount: {
     fontSize: 17,
     fontFamily: 'Poppins_700Bold',
-    color: INK,
+    color: isDark ? '#E6ECF1' : INK,
     letterSpacing: -0.4,
     includeFontPadding: false,
   },
   amountOf: {
     fontSize: 7.5,
     fontFamily: 'Poppins_400Regular',
-    color: MUTED,
+    color: isDark ? '#94A3B0' : MUTED,
     includeFontPadding: false,
   },
   track: {
     height: 5,
     borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.6)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.6)',
     marginTop: 4,
     overflow: 'hidden',
   },
@@ -312,7 +323,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 6.5,
     fontFamily: 'Poppins_600SemiBold',
-    color: MUTED,
+    color: isDark ? '#94A3B0' : MUTED,
     letterSpacing: 0.8,
     marginTop: 9,
     marginBottom: 4,
@@ -321,9 +332,9 @@ const styles = StyleSheet.create({
   personRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.62)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.62)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.85)',
+    borderColor: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.85)',
     borderRadius: 9,
     paddingVertical: 4,
     paddingHorizontal: 5,
@@ -353,7 +364,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 8,
     fontFamily: 'Poppins_600SemiBold',
-    color: INK,
+    color: isDark ? '#E6ECF1' : INK,
     includeFontPadding: false,
   },
   personAmount: {
@@ -393,7 +404,7 @@ const styles = StyleSheet.create({
     fontSize: 7.5,
     lineHeight: 11,
     fontFamily: 'Poppins_400Regular',
-    color: '#4F6070',
+    color: isDark ? '#AEBBC6' : '#4F6070',
     marginTop: 5,
     includeFontPadding: false,
   },
@@ -405,7 +416,7 @@ const styles = StyleSheet.create({
   footerText: {
     fontSize: 7.5,
     fontFamily: 'Poppins_500Medium',
-    color: MUTED,
+    color: isDark ? '#94A3B0' : MUTED,
     marginLeft: 3,
     includeFontPadding: false,
   },
@@ -415,4 +426,4 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-});
+}));

@@ -2,7 +2,8 @@ import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, Keyboard } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { formatMoney, groupDigits, formatAmountInput } from '../utils/money';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
@@ -87,9 +88,10 @@ function splitStatus({ mode, members, total, currency, splitWith, values }) {
     : { text: `${fmt(-left)} over`, tone: 'error' };
 }
 
-const TONE_COLOR = { ok: '#327956', warn: '#B7421F', error: COLORS.error, muted: COLORS.textMuted };
+const toneColours = (COLORS, isDark) => ({ ok: isDark ? COLORS.success : '#327956', warn: isDark ? COLORS.accentText : '#B7421F', error: COLORS.error, muted: COLORS.textMuted });
 
 function Avatar({ member, size = 28, style }) {
+  const styles = useStyles();
   return (
     <View
       style={[
@@ -113,6 +115,10 @@ function Avatar({ member, size = 28, style }) {
 
 /** The one-row summary in the expense sheet; tap to open the editor. */
 export function SplitSummary({ members, currency, total, mode, splitWith, values, onPress }) {
+  const tones = useTheme();
+  const TONE_COLOR = toneColours(tones.colors, tones.isDark);
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const ids = includedIds(mode, members, splitWith, values);
   const people = members.filter((m) => ids.includes(m.userId));
   const status = splitStatus({ mode, members, total, currency, splitWith, values });
@@ -171,6 +177,10 @@ export default function SplitEditor({
   onDone,
   inputAccessoryViewID,
 }) {
+  const tones = useTheme();
+  const TONE_COLOR = toneColours(tones.colors, tones.isDark);
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const ids = members.map((m) => m.userId);
   const [mode, setMode] = useState(startMode);
   const [splitWith, setSplitWith] = useState(startWith);
@@ -393,7 +403,7 @@ export default function SplitEditor({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // Summary row (expense sheet)
   summary: {
     flexDirection: 'row',
@@ -481,7 +491,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_full,
   },
   segmentItemOn: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
@@ -533,7 +543,7 @@ const styles = StyleSheet.create({
   link: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   list: {
@@ -582,7 +592,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tickOn: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   box: {
@@ -646,4 +656,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

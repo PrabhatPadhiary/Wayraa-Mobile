@@ -23,7 +23,8 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { ArrivalGlow } from '../components/Motion';
 import GoogleMapsLogo from '../components/GoogleMapsLogo';
 import RatingRow from '../components/RatingRow';
-import { COLORS, SIZES, TRIP_HERO_HEIGHT } from '../constants';
+import { SIZES, TRIP_HERO_HEIGHT } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { SignInPrompt, TripDetailSkeleton, TripMap, DestinationSheet, ChecklistTab, BudgetTab, ItineraryTab, ScreenHeader, EditTripSheet, TravellersSheet, TripDatesSheet } from '../components';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import TripHero from '../components/TripHero';
@@ -33,7 +34,7 @@ import AgencyTripCard from '../components/AgencyTripCard';
 import BeforeYouGoCard from '../components/BeforeYouGoCard';
 import StopMenu from '../components/StopMenu';
 import { isStay, stayNights } from '../utils/stays';
-import { showTripActionMenu, showMemberTripMenu, confirmDeleteTrip, confirmLeaveTrip } from '../utils/tripActions';
+import { confirmDeleteTrip, confirmLeaveTrip } from '../utils/tripActions';
 import { useBottomBar } from '../context/BottomBarContext';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import useAuth from '../hooks/useAuth';
@@ -79,6 +80,7 @@ import { LazyPhoto, LazyPhotoArea } from '../components/LazyPhotos';
 import TripBoardingPass from '../components/TripBoardingPass';
 import InviteQrSheet from '../components/InviteQrSheet';
 import FloatingAddButton from '../components/FloatingAddButton';
+import { useMorphMenu } from '../components/MorphMenu';
 import StaySheet from '../components/StaySheet';
 import { shareInvite } from '../components/TravellersSheet';
 import { onTripPicksSaving } from '../hooks/useTripPicks';
@@ -94,7 +96,6 @@ import { showSignIn } from '../components/SignInHost';
 const HERO_HEIGHT = TRIP_HERO_HEIGHT;
 // Scroll offset where the compact top bar is fully in (same as the place page).
 const HEADER_SHOW_AT = 60;
-const SHEET_BG = COLORS.backgroundWarm; // alpine frost (60%)
 /** Trip sections, shown in the bottom bar beside the Home circle. */
 // Filled Ionicons, the same set and size as the main tabs (Home, My trips…),
 // so the bar looks the same in a trip as everywhere else.
@@ -167,6 +168,7 @@ function FadeInCard({ index, children, style }) {
 
 /** Section heading with a tinted icon bubble, used at the top of each card. */
 function SectionTitle({ icon, tint, color, title }) {
+  const styles = useStyles();
   return (
     <View style={styles.sectionTitleRow}>
       <View style={[styles.sectionIcon, { backgroundColor: tint }]}>
@@ -194,6 +196,8 @@ function formatBudget(amount, currency) {
 const STAY_COLORS = ['#67C194', '#6089B0', '#E96036', '#AEC3D7', '#2B6A4B'];
 
 export default function TripDetailScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   const { tripId } = route.params || {};
   const insets = useSafeAreaInsets();
   const { isAuthenticated, isAuthReady } = useAuth();
@@ -836,22 +840,36 @@ export default function TripDetailScreen({ navigation, route }) {
     confirmLeaveTrip(name, leaveThisTrip);
   };
 
-  const openTripMenu = () => {
+  // Trip options: the ⋯ grows into its menu (components/MorphMenu). `which`:
+  // 'hero' (on the photo) or 'sticky' (the bar that shows on scroll).
+  const tripMenu = useMorphMenu();
+  const heroMenuRef = useRef(null);
+  const stickyMenuRef = useRef(null);
+  const openTripMenu = (which = 'hero') => {
     if (!trip) return;
+    const hero = which === 'hero';
+    const look = hero
+      ? { bg: 'rgba(0,0,0,0.35)', icon: 'ellipsis-horizontal', iconColor: COLORS.white }
+      : { bg: COLORS.cardBackground, icon: 'ellipsis-horizontal', iconColor: COLORS.textPrimary };
+    let items;
     if (!isOwner) {
       prefetchLeaveCheck();
-      showMemberTripMenu({ tripName: trip.name, onLeave: askToLeave });
-      return;
+      items = [{ key: 'leave', label: 'Leave trip', sub: 'Remove it from your trips', icon: 'exit-outline', tone: 'destructive', onPress: askToLeave }];
+    } else {
+      items = [
+        { key: 'edit', label: 'Edit trip', sub: 'Name, dates and travellers', icon: 'create-outline', onPress: () => setEditOpen(true) },
+        // Agencies only: an agency trip (customers' link, no budget) or a personal one.
+        ...((hasAgency || isAgencyTrip) ? [{
+          key: 'agency',
+          label: isAgencyTrip ? 'Make it a personal trip' : 'Make it an agency trip',
+          sub: isAgencyTrip ? 'Budget and polls come back' : 'Send customers a link',
+          icon: 'briefcase-outline',
+          onPress: () => toggleAgencyTrip(!isAgencyTrip),
+        }] : []),
+        { key: 'delete', label: 'Delete trip', sub: 'For everyone on it', icon: 'trash-outline', tone: 'destructive', onPress: () => confirmDeleteTrip(trip.name, removeTrip) },
+      ];
     }
-    showTripActionMenu({
-      tripName: trip.name,
-      onEdit: () => setEditOpen(true),
-      onDelete: () => confirmDeleteTrip(trip.name, removeTrip),
-      agencyToggle: (hasAgency || isAgencyTrip) ? {
-        text: isAgencyTrip ? 'Make it a personal trip' : 'Make it an agency trip',
-        onPress: () => toggleAgencyTrip(!isAgencyTrip),
-      } : null,
-    });
+    tripMenu.open(hero ? heroMenuRef : stickyMenuRef, { key: which, look, title: 'TRIP OPTIONS', items });
   };
   // Agency trip on/off (owner). On: customers get the link, budget and polls hide.
   const toggleAgencyTrip = async (on) => {
@@ -1186,9 +1204,9 @@ export default function TripDetailScreen({ navigation, route }) {
 
   // Saved spots' stop dropdown (multi-stop trips), under "in Bengaluru ▾".
   const spotsStopRef = useRef(null);
-  const [spotsStopMenu, setSpotsStopMenu] = useState(null); // null | { top }
+  const [spotsStopMenu, setSpotsStopMenu] = useState(null); // null | the switch's { x, y, w, h }
   const openSpotsStopMenu = () => {
-    spotsStopRef.current?.measureInWindow((x, y, w, h) => setSpotsStopMenu({ top: y + h + 8 }));
+    spotsStopRef.current?.measureInWindow((x, y, w, h) => setSpotsStopMenu({ x, y, w, h }));
   };
 
   const openAddPlaces = () => {
@@ -1232,9 +1250,10 @@ export default function TripDetailScreen({ navigation, route }) {
   );
 
   // Round button on the overview photo (same look as the place page).
-  const heroRoundButton = (icon, onPress, label, busy = false) => (
+  const heroRoundButton = (icon, onPress, label, busy = false, ref = undefined, hidden = false) => (
     <TouchableOpacity
-      style={styles.roundButton}
+      ref={ref}
+      style={[styles.roundButton, hidden && { opacity: 0 }]}
       onPress={onPress}
       disabled={busy}
       activeOpacity={0.85}
@@ -1260,7 +1279,7 @@ export default function TripDetailScreen({ navigation, route }) {
   // Simple full-screen states (signed out, loading, error) with a back button.
   const renderState = (content) => (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
       {backButton}
       <View style={styles.stateContainer}>{content}</View>
     </View>
@@ -1280,7 +1299,7 @@ export default function TripDetailScreen({ navigation, route }) {
   if (loading && !trip) {
     return (
       <View style={styles.container}>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle={statusBar} />
         <TripDetailSkeleton />
         {backButton}
       </View>
@@ -1527,7 +1546,7 @@ export default function TripDetailScreen({ navigation, route }) {
               accessibilityRole="link"
               accessibilityLabel={`Open the booking for ${place.placeName}`}
             >
-              <Ionicons name="open-outline" size={18} color={COLORS.accentDeep} />
+              <Ionicons name="open-outline" size={18} color={COLORS.accentText} />
             </TouchableOpacity>
           )}
           {renderRemoveSpot(place, styles.removePlaceButton, 17)}
@@ -1589,7 +1608,7 @@ export default function TripDetailScreen({ navigation, route }) {
   // ── Itinerary: the plan full screen, the days pinned on top; the map is a
   // button (the day full screen). ──
   const renderItinerary = () => (
-      <View style={[styles.container, { backgroundColor: SHEET_BG }]}>
+      <View style={[styles.container, { backgroundColor: COLORS.backgroundWarm }]}>
         <ItineraryTab
           key={`itinerary-${tabRefreshKeys.itinerary || 0}`}
           trip={trip}
@@ -1616,7 +1635,7 @@ export default function TripDetailScreen({ navigation, route }) {
     // Trip options (⋯) are on Overview only, so the right of the title row
     // holds the live viewers' faces; adding is the floating + (bottom right).
     return (
-      <View style={[styles.container, { backgroundColor: SHEET_BG }]}>
+      <View style={[styles.container, { backgroundColor: COLORS.backgroundWarm }]}>
         <ScrollView
           ref={tabKey === 'budget' ? tabScrollRef : undefined}
           showsVerticalScrollIndicator={false}
@@ -1757,7 +1776,7 @@ export default function TripDetailScreen({ navigation, route }) {
                 accessibilityRole="button"
                 accessibilityLabel="Add a destination"
               >
-                <Ionicons name="add" size={18} color={COLORS.accentDeep} />
+                <Ionicons name="add" size={18} color={COLORS.accentText} />
                 <Text style={styles.addStopText}>Add stop</Text>
               </TouchableOpacity>
             )}
@@ -1971,7 +1990,7 @@ export default function TripDetailScreen({ navigation, route }) {
             {heroRoundButton('chevron-back', goBack, 'Go back')}
             <View style={styles.headerRight}>
                 <ViewerFaces viewers={viewers} />
-                {heroRoundButton('ellipsis-horizontal', openTripMenu, 'Trip options', deletingTrip || leavingTrip)}
+                {heroRoundButton('ellipsis-horizontal', () => openTripMenu('hero'), 'Trip options', deletingTrip || leavingTrip, heroMenuRef, tripMenu.isHidden('hero'))}
               </View>
           </View>
         </TripHero>
@@ -2161,8 +2180,9 @@ export default function TripDetailScreen({ navigation, route }) {
                 {!!addTarget && (multiStop ? (
                   <TouchableOpacity
                     ref={spotsStopRef}
-                    style={styles.spotsWhereRow}
-                    onPress={spotsStopMenu ? () => setSpotsStopMenu(null) : openSpotsStopMenu}
+                    // Hidden while it's grown into its stop list (StopMenu).
+                    style={[styles.spotsWhereRow, !!spotsStopMenu && { opacity: 0 }]}
+                    onPress={spotsStopMenu ? undefined : openSpotsStopMenu}
                     activeOpacity={0.7}
                     hitSlop={8}
                     accessibilityRole="button"
@@ -2171,7 +2191,7 @@ export default function TripDetailScreen({ navigation, route }) {
                     <Text style={[styles.spotsWhere, styles.spotsWhereSwitch]} numberOfLines={1}>
                       in {addTarget.name.split(',')[0]}
                     </Text>
-                    <Ionicons name={spotsStopMenu ? 'chevron-up' : 'chevron-down'} size={15} color={COLORS.accentDeep} />
+                    <Ionicons name="chevron-down" size={15} color={COLORS.accentText} />
                   </TouchableOpacity>
                 ) : (
                   <Text style={styles.spotsWhere} numberOfLines={1}>in {addTarget.name.split(',')[0]}</Text>
@@ -2186,7 +2206,7 @@ export default function TripDetailScreen({ navigation, route }) {
                   accessibilityRole="button"
                   accessibilityLabel={`Add ${addSection.noun} in ${addTarget.name}`}
                 >
-                  <Ionicons name="add" size={18} color={COLORS.accentDeep} />
+                  <Ionicons name="add" size={18} color={COLORS.accentText} />
                   <Text style={styles.addStopText}>Add</Text>
                 </TouchableOpacity>
               )}
@@ -2395,8 +2415,9 @@ export default function TripDetailScreen({ navigation, route }) {
         {/* Faces sit left of ⋯ (owner: edit or delete; others: leave). */}
         <ViewerFaces viewers={viewers} style={styles.stickyFaces} />
         <TouchableOpacity
-          style={styles.stickyButton}
-          onPress={openTripMenu}
+          ref={stickyMenuRef}
+          style={[styles.stickyButton, tripMenu.isHidden('sticky') && { opacity: 0 }]}
+          onPress={() => openTripMenu('sticky')}
           disabled={deletingTrip || leavingTrip}
           accessibilityLabel="Trip options"
           accessibilityHint={isOwner ? 'Edit or delete this trip' : 'Leave this trip'}
@@ -2467,7 +2488,7 @@ export default function TripDetailScreen({ navigation, route }) {
   return (
     <View style={styles.container}>
       <StatusBar
-        barStyle={activeTab === 'overview' && !darkStatusBar ? 'light-content' : 'dark-content'}
+        barStyle={activeTab === 'overview' && !darkStatusBar ? 'light-content' : statusBar}
         animated
       />
       {tripTabs.filter((t) => visitedTabs.includes(t.key)).map((t) => (
@@ -2490,13 +2511,18 @@ export default function TripDetailScreen({ navigation, route }) {
       {editSheet}
       {/* Saved spots' stop dropdown. */}
       <StopMenu
-        top={activeTab === 'overview' ? spotsStopMenu?.top ?? null : null}
+        anchor={activeTab === 'overview' ? spotsStopMenu : null}
+        label={addTarget ? `in ${addTarget.name.split(',')[0]}` : ''}
+        labelStyle={[styles.spotsWhere, styles.spotsWhereSwitch]}
+        chevronSize={15}
         title="SAVED SPOTS IN"
         stops={sortedDestinations.filter((d) => !d.saving).map((d) => ({ id: d.id, name: d.name, count: (d.places || []).length }))}
         currentId={addTarget?.id}
-        onPick={(d) => { setSpotsStopMenu(null); setAddDestId(d.id); }}
+        onPick={(d) => setAddDestId(d.id)}
         onClose={() => setSpotsStopMenu(null)}
       />
+      {/* Trip options, grown out of the ⋯. */}
+      {tripMenu.element}
     </View>
   );
 }
@@ -2508,6 +2534,7 @@ export default function TripDetailScreen({ navigation, route }) {
  */
 const TabLayer = React.memo(
   function TabLayer({ active, render }) {
+    const styles = useStyles();
     return (
       <View
         style={[StyleSheet.absoluteFill, !active && styles.hiddenLayer]}
@@ -2522,7 +2549,7 @@ const TabLayer = React.memo(
   (prev, next) => !prev.active && !next.active,
 );
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   avatarMoreText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
@@ -2539,7 +2566,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
@@ -2639,7 +2666,7 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_sm,
     paddingHorizontal: SIZES.spacing_base,
     paddingBottom: SIZES.spacing_sm,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: COLORS.border,
   },
@@ -2698,7 +2725,7 @@ const styles = StyleSheet.create({
   sheet: {
     marginTop: -SIZES.spacing_lg,
     // Soft grey canvas so each white section card stands apart.
-    backgroundColor: SHEET_BG,
+    backgroundColor: COLORS.backgroundWarm,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_base,
@@ -2760,12 +2787,12 @@ const styles = StyleSheet.create({
   },
   ticketBottom: {
     marginTop: SIZES.spacing_md,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: 20,
     paddingHorizontal: SIZES.spacing_base,
     paddingTop: SIZES.spacing_md,
     paddingBottom: SIZES.spacing_md,
-    shadowColor: '#1C2833',
+    shadowColor: COLORS.shadow,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
@@ -2782,8 +2809,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
-    backgroundColor: '#FDEFEA',
+    color: COLORS.accentText,
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
     includeFontPadding: false,
   },
   flexShrink: {
@@ -2801,7 +2828,7 @@ const styles = StyleSheet.create({
     marginLeft: 0,
     flexShrink: 1,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
   },
   spotsWhere: {
     marginTop: 2,
@@ -2828,7 +2855,7 @@ const styles = StyleSheet.create({
   addStopText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   timeline: {
@@ -2890,12 +2917,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 1,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   primaryBadgeText: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
@@ -3013,7 +3040,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   stayNoNights: {
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     fontFamily: 'Poppins_500Medium',
   },
   removePlaceButton: {
@@ -3063,18 +3090,18 @@ const styles = StyleSheet.create({
     marginTop: 2,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
 
   // One white card per section.
   card: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_xl,
     padding: SIZES.spacing_base,
     marginBottom: SIZES.spacing_md,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
@@ -3163,7 +3190,7 @@ const styles = StyleSheet.create({
   glanceLink: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   glanceEmpty: {
@@ -3225,12 +3252,12 @@ const styles = StyleSheet.create({
     width: 112,
     padding: SIZES.spacing_md,
     borderRadius: SIZES.radius_md,
-    backgroundColor: '#F3F6F9',
+    backgroundColor: isDark ? '#1F2B36' : '#F3F6F9',
   },
   dayTileNum: {
     fontSize: 10,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     letterSpacing: 0.6,
     textTransform: 'uppercase',
     includeFontPadding: false,
@@ -3378,4 +3405,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

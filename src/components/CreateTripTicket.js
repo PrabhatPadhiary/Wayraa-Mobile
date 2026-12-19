@@ -4,10 +4,11 @@ import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import Reanimated, { Keyframe, FadeIn } from 'react-native-reanimated';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { formatDateRange, dayCount } from '../utils/tripDates';
 import { MAX_TRAVELLERS } from './TravellerStepper';
-import { ticketColours } from '../utils/ticketColours';
+import { ticketColours, nightTicket } from '../utils/ticketColours';
 import PlaceImage from './PlaceImage';
 import PhotoCredit from './PhotoCredit';
 
@@ -72,6 +73,8 @@ const CreateTripTicket = forwardRef(function CreateTripTicket(
   },
   ref,
 ) {
+  const styles = useStyles();
+  const { colors: COLORS, isDark } = useTheme();
   const nameRef = useRef(null);
   // The card's size and where the perforation runs, for its outline.
   const [box, setBox] = useState(null);
@@ -92,7 +95,10 @@ const CreateTripTicket = forwardRef(function CreateTripTicket(
     measure: (cb) => inWindow(wrapRef.current, cb),
     measurePhoto: (cb) => inWindow(photoRef.current, cb),
   }), []);
-  const { front, back } = ticketColours(name || seed || '');
+  // Dark mode: the same ticket at night (deep card, pastel ink).
+  const day = ticketColours(name || seed || '');
+  const front = isDark ? nightTicket(day.front) : day.front;
+  const back = isDark ? nightTicket(day.back) : day.back;
   const hasDates = !!startDate && !!endDate;
   const days = dayCount(startDate, endDate);
   const step = (n) => {
@@ -299,7 +305,7 @@ const PHOTO_HEIGHT = 136;
 const PHOTO_INSET = 10;
 const STAMP = 86;
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   wrap: {
     marginTop: SIZES.spacing_sm,
     marginBottom: SIZES.spacing_base,
@@ -501,7 +507,7 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.75)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.75)',
   },
   stepOff: {
     opacity: 0.4,
@@ -555,4 +561,4 @@ const styles = StyleSheet.create({
     height: 1,
     opacity: 0,
   },
-});
+}));

@@ -13,7 +13,8 @@ import Animated, {
   Easing,
   useReducedMotion,
 } from 'react-native-reanimated';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /*
  * Signed in: the button you pressed turns into a tick, then grows until it
@@ -62,7 +63,11 @@ export function welcomeLine(user, kind = 'back') {
  * @param {() => void} [onLeaving]       it starts to fade away
  * @param {() => void} [onDone]           gone again: unmount it
  */
-export default function WelcomeBurst({ from, color = COLORS.accent, radius, title, onCovered, onLeaving, onDone }) {
+export default function WelcomeBurst({ from, color: colorProp, radius, title, onCovered, onLeaving, onDone }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
+  const color = colorProp ?? COLORS.accent;
+  const CREAM = COLORS.backgroundWarm;
   const reduceMotion = useReducedMotion();
   const stage = useRef(null);
   const [box, setBox] = useState(null); // { start, w, h } once measured
@@ -176,6 +181,7 @@ export async function welcomeFrom(ref, { color, user, kind = 'back', onCovered }
 }
 
 export function WelcomeBurstHost() {
+  const { colors: COLORS } = useTheme();
   const [play, setPlay] = useState(null);
   const count = useRef(0);
   useEffect(() => {
@@ -196,9 +202,8 @@ export function WelcomeBurstHost() {
   );
 }
 
-const CREAM = COLORS.backgroundWarm;
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   stage: {
     position: 'absolute',
     top: 0,
@@ -240,4 +245,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     includeFontPadding: false,
   },
-});
+}));

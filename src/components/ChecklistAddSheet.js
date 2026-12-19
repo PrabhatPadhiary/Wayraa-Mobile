@@ -11,7 +11,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import Avatar from './PersonAvatar';
 import ChecklistWhoPanel from './ChecklistWhoPanel';
 import ChecklistDuePanel from './ChecklistDuePanel';
@@ -61,6 +62,8 @@ export default function ChecklistAddSheet({
   visible, tripId, items, people, myUserId, place, tripStartDate, tripEndDate,
   categories, initialCategory = 'packing', onAdd, onViewItem, onClose,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [view, setView] = useState('main'); // main | who | due
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState(initialCategory);
@@ -222,7 +225,7 @@ export default function ChecklistAddSheet({
       {/* Already on the list. */}
       {!!similar && (
         <View style={styles.warning}>
-          <Ionicons name="alert-circle-outline" size={16} color={COLORS.accentDeep} />
+          <Ionicons name="alert-circle-outline" size={16} color={COLORS.accentText} />
           <Text style={styles.warningText} numberOfLines={2}>
             {similar.createdByUserId === myUserId
               ? 'You already added'
@@ -331,7 +334,7 @@ export default function ChecklistAddSheet({
                 accessibilityRole="button"
                 accessibilityLabel={`Add ${s.title}`}
               >
-                <Ionicons name="add" size={14} color={COLORS.accentDeep} />
+                <Ionicons name="add" size={14} color={COLORS.accentText} />
                 <Text style={styles.suggestionText}>{s.title}</Text>
               </TouchableOpacity>
             ))}
@@ -374,7 +377,7 @@ export default function ChecklistAddSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -417,7 +420,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_lg,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   inputBoxActive: {
     borderColor: COLORS.accentDeep,
@@ -477,19 +480,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: SIZES.spacing_sm,
     borderRadius: SIZES.radius_lg,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   warningText: {
     flex: 1,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   warningView: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_700Bold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   chips: {
@@ -505,10 +508,10 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_full,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   chipSet: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   chipText: {
@@ -595,4 +598,4 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
-});
+}));

@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /**
  * A short note at the bottom of the screen, from anywhere in the app (it
@@ -35,6 +36,7 @@ export function hideAppToast() {
 }
 
 export function AppToastHost() {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [toast, setToast] = useState(current);
   const [shown, setShown] = useState(null); // stays while fading out
@@ -94,7 +96,7 @@ export function AppToastHost() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   row: {
     position: 'absolute',
     left: SIZES.spacing_lg,
@@ -137,4 +139,4 @@ const styles = StyleSheet.create({
     color: '#F2A087',
     includeFontPadding: false,
   },
-});
+}));

@@ -2,7 +2,8 @@ import React from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 export const initialsOf = (name) => String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
@@ -15,10 +16,12 @@ const TILES = [
 
 /** "Verified" next to an agency's name (Wayraa checked it): a seal and the word. */
 export function VerifiedTick({ size = 14 }) {
+  const { isDark } = useTheme();
+  const green = isDark ? '#6FD29A' : VERIFIED_GREEN;
   return (
-    <View style={badge.wrap} accessible accessibilityLabel="Verified agency">
-      <MaterialCommunityIcons name="check-decagram" size={size} color={VERIFIED_GREEN} />
-      <Text style={badge.text}>Verified</Text>
+    <View style={[badge.wrap, isDark && { backgroundColor: 'rgba(93,181,133,0.16)' }]} accessible accessibilityLabel="Verified agency">
+      <MaterialCommunityIcons name="check-decagram" size={size} color={green} />
+      <Text style={[badge.text, { color: green }]}>Verified</Text>
     </View>
   );
 }
@@ -50,6 +53,8 @@ const badge = StyleSheet.create({
  * @param {() => void} [onPickLogo]   makes the logo a button (with a camera badge)
  */
 export default function AgencyPreview({ name, city, logoUri, verified, contacts = {}, onAction, footer, onPickLogo, logoBusy, style }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const tiles = TILES.filter((t) => !!contacts[t.key]);
   const logo = (
     <View style={styles.logo}>
@@ -138,7 +143,7 @@ export default function AgencyPreview({ name, city, logoUri, verified, contacts 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // Lifted: a wide soft shadow plus a darker bottom edge (3D).
   card: {
     alignItems: 'center',
@@ -146,13 +151,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_base,
     paddingBottom: SIZES.spacing_base,
     borderRadius: 24,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.9)',
-    borderBottomColor: '#E6EBEF',
-    shadowColor: '#1C2833',
+    // Dark: a soft lit top edge instead of the white rim, and a deeper shadow.
+    borderColor: isDark ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.9)',
+    borderBottomColor: isDark ? 'rgba(255,255,255,0.03)' : '#E6EBEF',
+    shadowColor: COLORS.shadow,
     shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.1,
+    shadowOpacity: isDark ? 0.45 : 0.1,
     shadowRadius: 26,
     elevation: 6,
   },
@@ -166,7 +172,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   logoImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   logoBusy: {
@@ -190,7 +196,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: COLORS.accent,
     borderWidth: 2,
-    borderColor: COLORS.white,
+    borderColor: COLORS.surface,
   },
   initials: { fontSize: 22, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: SIZES.spacing_md, maxWidth: '100%' },
@@ -207,7 +213,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     borderRadius: 14,
-    backgroundColor: COLORS.textPrimary,
+    // Dark: WhatsApp's own green, so the main button still stands out.
+    backgroundColor: isDark ? '#1E8A4C' : COLORS.inkFill,
   },
   waText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
   tiles: { flexDirection: 'row', gap: SIZES.spacing_sm },
@@ -218,7 +225,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
     borderRadius: 14,
-    backgroundColor: COLORS.backgroundWarm,
+    backgroundColor: isDark ? COLORS.field : COLORS.backgroundWarm,
   },
   tileText: { fontSize: SIZES.xs, fontFamily: 'Poppins_500Medium', color: COLORS.textPrimary, includeFontPadding: false },
   empty: {
@@ -231,4 +238,4 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   emptyText: { fontSize: SIZES.xs, fontFamily: 'Poppins_500Medium', color: COLORS.textMuted, includeFontPadding: false },
-});
+}));

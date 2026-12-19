@@ -1,6 +1,6 @@
 import { Dimensions } from 'react-native';
 
-export { COLORS, FONTS, SIZES, PALETTE } from './theme';
+export { COLORS, COLORS_DARK, FONTS, SIZES, PALETTE, PALETTE_DARK } from './theme';
 
 /**
  * Height of the cover photo on the trip detail screen (and its skeleton):
@@ -8,6 +8,7 @@ export { COLORS, FONTS, SIZES, PALETTE } from './theme';
  */
 /** Top tab headers: a soft brand-blue wash fading into white. */
 export const HEADER_TINT = ['#E8EEF3', '#F4F7F9', '#ffffff'];
+export const HEADER_TINT_DARK = ['#1A2631', '#131C24', '#0E151B'];
 
 export const TRIP_HERO_HEIGHT = Math.round(Dimensions.get('window').height * 0.38);
 

@@ -16,7 +16,8 @@ import SheetModal from './SheetModal';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { LazyPhoto, LazyPhotoArea } from './LazyPhotos';
 import useKeyboardHeight from '../hooks/useKeyboardHeight';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
@@ -88,6 +89,8 @@ export default function ItinerarySheet({
   onSave,
   onDelete,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   // Saved places' photos load as their rows come on screen.
   const photoArea = useRef(null);
   const checkPhotos = () => photoArea.current?.check();
@@ -506,14 +509,14 @@ export default function ItinerarySheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
   sheet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -572,10 +575,10 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   dayPillActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   dayPillTop: {
@@ -646,7 +649,7 @@ const styles = StyleSheet.create({
   },
   placeRowActive: {
     borderColor: COLORS.accent,
-    backgroundColor: '#FEF6F4',
+    backgroundColor: isDark ? '#3A2119' : '#FEF6F4',
   },
   placeThumb: {
     width: 40,
@@ -709,10 +712,10 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_full,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   chipNavy: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   chipText: {
@@ -742,7 +745,7 @@ const styles = StyleSheet.create({
   },
   timeFieldActive: {
     borderColor: COLORS.accent,
-    backgroundColor: '#FEF6F4',
+    backgroundColor: isDark ? '#3A2119' : '#FEF6F4',
   },
   timeLabel: {
     fontSize: SIZES.xs,
@@ -807,11 +810,11 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: '#FCF4F3',
+    backgroundColor: isDark ? '#3A2119' : '#FCF4F3',
     justifyContent: 'center',
     alignItems: 'center',
   },
   buttonDisabled: {
     opacity: 0.6,
   },
-});
+}));

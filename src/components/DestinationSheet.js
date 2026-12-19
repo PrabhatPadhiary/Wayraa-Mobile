@@ -16,7 +16,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoogleMapsText } from './GoogleMapsLogo';
 import SheetModal from './SheetModal';
 import { SaveLabel, useSaveConfirm } from './Motion';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { searchPlaces, getPlaceDetails } from '../services';
 import DateRangeCalendar, { PLANNED_COLORS } from './DateRangeCalendar';
 import { DateRangeSummary } from './DateRangeSheet';
@@ -77,6 +78,8 @@ export default function DestinationSheet({
   onClose,
   onSubmit,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const isEdit = !!editing;
 
@@ -361,7 +364,7 @@ export default function DestinationSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -370,7 +373,7 @@ const styles = StyleSheet.create({
   sheet: {
     maxHeight: MAX_SHEET_HEIGHT,
     minHeight: 320,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -443,7 +446,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -494,7 +497,7 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_sm,
     padding: SIZES.spacing_md,
     borderRadius: SIZES.radius_md,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   pickedName: {
     flexShrink: 1,
@@ -506,7 +509,7 @@ const styles = StyleSheet.create({
   changeText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   datesBody: {
@@ -522,14 +525,14 @@ const styles = StyleSheet.create({
     marginBottom: SIZES.spacing_sm,
     padding: SIZES.spacing_md,
     borderRadius: SIZES.radius_md,
-    backgroundColor: '#FCEDE8',
+    backgroundColor: isDark ? '#3A2119' : '#FCEDE8',
   },
   overlapText: {
     flex: 1,
     fontSize: SIZES.sm,
     lineHeight: 19,
     fontFamily: 'Poppins_400Regular',
-    color: '#601F0B',
+    color: isDark ? '#F5B49B' : '#601F0B',
     includeFontPadding: false,
   },
   hint: {
@@ -591,4 +594,4 @@ const styles = StyleSheet.create({
   buttonDisabled: {
     opacity: 0.6,
   },
-});
+}));

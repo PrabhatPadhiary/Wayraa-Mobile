@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import PollCard, { pickFocusPoll } from './PollCard';
 import PollComposer from './PollComposer';
 import { getPolls, peekPolls, rememberPolls } from '../services/pollsService';
@@ -28,6 +29,8 @@ const openByTrip = new Map(); // tripId -> Set of poll ids
  *   (window y) so the page can scroll to it; then `onFocused`
  */
 export default function PollsCard({ trip, sortedDests, canEdit, liveKey, onItineraryChanged, focusPollId = null, onReveal, onFocused }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const tripId = trip?.id;
   // As last loaded, at once; the fresh copy loads behind it.
   const [polls, setPolls] = useState(() => peekPolls(tripId) || []);
@@ -199,9 +202,9 @@ export default function PollsCard({ trip, sortedDests, canEdit, liveKey, onItine
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_xl,
     padding: SIZES.spacing_base,
     marginBottom: SIZES.spacing_md,
@@ -228,7 +231,7 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#ECF1F5',
+    backgroundColor: isDark ? '#1F2B36' : '#ECF1F5',
   },
   title: {
     fontSize: SIZES.lg,
@@ -240,12 +243,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   badgeText: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
@@ -304,7 +307,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   emptyCtaText: {
     fontSize: SIZES.sm,
@@ -313,4 +316,4 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-});
+}));

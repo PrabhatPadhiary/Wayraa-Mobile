@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /** 980 -> "980", 2345 -> "2.3k", 12500 -> "12k", 1250000 -> "1.3M". */
 export function compactCount(n) {
@@ -48,6 +49,8 @@ export function ratingText(rating, reviews) {
  * @param {object} [style]
  */
 export default function RatingRow({ rating, reviews, tone = 'dark', size = SIZES.sm, variant, style }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   if (!(rating > 0)) return null;
   const score = Number(rating).toFixed(1);
   if (variant === 'badge' || variant === 'soft') {
@@ -74,10 +77,12 @@ export default function RatingRow({ rating, reviews, tone = 'dark', size = SIZES
 }
 
 function RatingBadge({ rating, score, reviews, soft, style }) {
+  const styles = useStyles();
+  const { colors: COLORS, isDark } = useTheme();
   const main = soft ? COLORS.textPrimary : COLORS.white;
   return (
     <View
-      style={[styles.badge, { backgroundColor: soft ? '#F0F3F5' : badgeColor(rating) }, style]}
+      style={[styles.badge, { backgroundColor: soft ? (isDark ? COLORS.field : '#F0F3F5') : badgeColor(rating) }, style]}
       accessible
       accessibilityLabel={`Rated ${score}${reviews ? `, ${reviews.toLocaleString()} reviews` : ''}`}
     >
@@ -92,7 +97,7 @@ function RatingBadge({ rating, score, reviews, soft, style }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -138,4 +143,4 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.88)',
     includeFontPadding: false,
   },
-});
+}));

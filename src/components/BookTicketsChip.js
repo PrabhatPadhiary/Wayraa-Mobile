@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useNavigation } from '@react-navigation/native';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import ActivityOfferCard, { formatOfferPrice } from './ActivityOfferCard';
 import { useActivityOffers, OffersDisclosure } from './BookableActivities';
 import { openOffer } from '../services/offersService';
@@ -20,6 +21,8 @@ import { openOffer } from '../services/offersService';
  * @param {object} [style]
  */
 export default function BookTicketsChip({ name, lat, lng, style }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { result } = useActivityOffers({ kind: 'place', name, lat, lng, exact: true });
   const [open, setOpen] = useState(false);
   const items = result?.items || [];
@@ -38,7 +41,7 @@ export default function BookTicketsChip({ name, lat, lng, style }) {
         accessibilityLabel={`Book tickets for ${name}${cheapest ? `, from ${cheapest}` : ''}`}
         hitSlop={6}
       >
-        <Ionicons name="ticket-outline" size={13} color={COLORS.accentDeep} />
+        <Ionicons name="ticket-outline" size={13} color={COLORS.accentText} />
         <Text style={styles.chipText} numberOfLines={1}>
           Book tickets{cheapest ? <Text style={styles.chipPrice}>{`  ·  from ${cheapest}`}</Text> : null}
         </Text>
@@ -50,6 +53,8 @@ export default function BookTicketsChip({ name, lat, lng, style }) {
 
 /** A sheet listing tours and tickets for one place. */
 export function ActivityOffersSheet({ visible, onClose, title, result }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -86,7 +91,7 @@ export function ActivityOffersSheet({ visible, onClose, title, result }) {
           {!!result?.seeAllUrl && (
             <TouchableOpacity style={styles.seeAll} onPress={() => openOffer(result.seeAllUrl)} activeOpacity={0.85} accessibilityRole="link">
               <Text style={styles.seeAllText}>See all tours in {result.areaName || 'this area'} on Viator</Text>
-              <Feather name="arrow-up-right" size={15} color={COLORS.accentDeep} />
+              <Feather name="arrow-up-right" size={15} color={COLORS.accentText} />
             </TouchableOpacity>
           )}
           <OffersDisclosure style={styles.disclosure} />
@@ -96,7 +101,7 @@ export function ActivityOffersSheet({ visible, onClose, title, result }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -106,13 +111,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_sm + 2,
     paddingVertical: 5,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   chipText: {
     flexShrink: 1,
     fontSize: SIZES.xs + 1,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
@@ -167,7 +172,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   list: {
     paddingHorizontal: SIZES.spacing_lg,
@@ -183,11 +188,11 @@ const styles = StyleSheet.create({
   seeAllText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   disclosure: {
     textAlign: 'center',
     marginTop: 0,
   },
-});
+}));

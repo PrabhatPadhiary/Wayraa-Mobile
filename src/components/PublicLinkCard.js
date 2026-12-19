@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Share, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { getPublicLink, createPublicLink, deletePublicLink } from '../services';
 import { showAlert } from './AppDialog';
 
@@ -15,6 +16,8 @@ import { showAlert } from './AppDialog';
  * old one stops working) or turn it off. Editors can share it once it's on.
  */
 export default function PublicLinkCard({ trip, isOwner, forCustomers }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   // undefined = loading, null = off, { id, link } = on
   const [link, setLink] = useState(undefined);
   const [busy, setBusy] = useState(false);
@@ -188,11 +191,11 @@ export default function PublicLinkCard({ trip, isOwner, forCustomers }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
     padding: SIZES.spacing_base,
     borderRadius: SIZES.radius_lg,
-    backgroundColor: '#F5F8FA',
+    backgroundColor: isDark ? '#1F2B36' : '#F5F8FA',
     borderWidth: 1,
     borderColor: COLORS.borderLight,
     marginBottom: SIZES.spacing_lg,
@@ -208,7 +211,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#E6EDF2',
+    backgroundColor: isDark ? '#1F2B36' : '#E6EDF2',
   },
   headText: { flex: 1 },
   title: {
@@ -241,7 +244,7 @@ const styles = StyleSheet.create({
     marginTop: SIZES.spacing_md,
     paddingHorizontal: SIZES.spacing_md,
     borderRadius: SIZES.radius_md,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
   },
@@ -260,10 +263,10 @@ const styles = StyleSheet.create({
     height: 48,
     marginTop: SIZES.spacing_md,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   buttonQuiet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
   },
@@ -299,4 +302,4 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     includeFontPadding: false,
   },
-});
+}));

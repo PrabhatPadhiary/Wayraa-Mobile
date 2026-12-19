@@ -15,8 +15,9 @@ import Animated, {
   FadeOut,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
-import { PALETTE } from '../constants/theme';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
+import { PALETTE } from '../constants';
 
 /*
  * Scan a trip's invite QR right on the page: a dark card with a viewfinder.
@@ -35,6 +36,8 @@ const FRAME = 140;
 const NOT_INVITE = 'That QR isn\'t a Wayraa trip invite.';
 
 export default function QrScanCard({ onScan }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const focused = useIsFocused();
   const reduced = useReducedMotion();
   const [permission, requestPermission] = useCameraPermissions();
@@ -240,7 +243,7 @@ export default function QrScanCard({ onScan }) {
 const CORNER = 26;
 const BORDER = 3;
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // minHeight, not height: frame + caption stack in normal flow, so a
   // taller Android text box grows the card instead of overlapping the frame.
   card: {
@@ -257,7 +260,7 @@ const styles = StyleSheet.create({
   // Camera on: no border around the picture.
   cardLive: {
     borderWidth: 0,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   cardPressed: {
     backgroundColor: PALETTE.frostDeep,
@@ -362,7 +365,7 @@ const styles = StyleSheet.create({
   },
   closeButton: { left: SIZES.spacing_md },
   torchButton: { right: SIZES.spacing_md },
-  torchOn: { backgroundColor: COLORS.white },
+  torchOn: { backgroundColor: COLORS.surface },
   note: {
     position: 'absolute',
     left: SIZES.spacing_base,
@@ -391,7 +394,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   photosPressed: {
     backgroundColor: PALETTE.frostLight,
@@ -411,4 +414,4 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     includeFontPadding: false,
   },
-});
+}));

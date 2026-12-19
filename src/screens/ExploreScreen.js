@@ -26,7 +26,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import {
   PlaceTile,
   NextTripCarousel,
@@ -55,6 +56,7 @@ import { peekPreloaded, takePreloaded } from '../services/homePreload';
 import { API_URL } from '../config';
 import useAuth from '../hooks/useAuth';
 import useUnreadNotifications from '../hooks/useUnreadNotifications';
+import LightBulbCord from '../components/LightBulbCord';
 import { pickActiveTrips, daysUntil, dayCount, formatDateRange } from '../utils/tripDates';
 import { distanceKm, stopForDay, todayDay } from '../utils/itinerary';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -96,7 +98,9 @@ import { useOnReconnect } from '../hooks/useNetwork';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 // Home's background, top to bottom: a light slate tint, alpine frost, then
 // near white.
-const PAGE_GRADIENT = ['#E1E9F0', COLORS.backgroundWarm, '#FAFBFC'];
+const PAGE_GRADIENT = ['#E1E9F0', '#EEF2F4', '#FAFBFC'];
+// Dark: night slate, a touch lighter at the top.
+const PAGE_GRADIENT_DARK = ['#16202A', '#0E151B', '#0B1116'];
 
 // Popular destinations: wide landscape cards, one per swipe; they slide on
 // by themselves every few seconds, and wait a while after you swipe.
@@ -225,6 +229,8 @@ export const HOME_STATIC_IMAGES = [
 const SEARCH_HINTS = ['Search destinations, stays & more', 'Try "Goa"', 'Try "Kyoto"', 'Try "Swiss Alps"'];
 
 export default function ExploreScreen({ route, navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, isDark, statusBar } = useTheme();
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchActive, setIsSearchActive] = useState(false);
   const [recentSearches, setRecentSearches] = useState([]);
@@ -1170,7 +1176,7 @@ export default function ExploreScreen({ route, navigation }) {
       <StatusBar barStyle="dark-content" />
       {/* The page: a soft slate-to-white wash from top to bottom (stays put
           while the content scrolls over it). */}
-      <LinearGradient colors={PAGE_GRADIENT} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      <LinearGradient colors={isDark ? PAGE_GRADIENT_DARK : PAGE_GRADIENT} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
 
       {/* Full Screen Search Modal */}
       <Modal
@@ -1724,7 +1730,7 @@ export default function ExploreScreen({ route, navigation }) {
                 // iPhone: a heavier blur so the cards passing under turn to
                 // soft colour instead of staying readable.
                 intensity={Platform.OS === 'ios' ? 80 : 50}
-                tint="light"
+                tint={isDark ? 'dark' : 'light'}
                 style={StyleSheet.absoluteFill}
                 blurTarget={Platform.OS === 'android' ? homeBlurTarget : undefined}
                 blurMethod={Platform.OS === 'android' ? ANDROID_BLUR_METHOD : undefined}
@@ -1733,6 +1739,13 @@ export default function ExploreScreen({ route, navigation }) {
             <View style={[StyleSheet.absoluteFill, styles.headerGlassFill, Platform.OS === 'android' && !ANDROID_BLUR && styles.headerGlassFillDense]} />
           </Animated.View>
         )}
+
+        {/* The light bulb, hanging from the top edge beside the bell: pull it
+            (or tap) for dark / light mode. Stays as the header collapses. */}
+        <LightBulbCord
+          cord={insets.top + 20}
+          style={{ right: isAuthenticated ? SIZES.spacing_lg + 36 + 4 : SIZES.spacing_lg - 6 }}
+        />
 
         {/* Foreground content (greeting, next trip, search). */}
         <View style={[styles.headerForeground, { paddingTop: insets.top + SIZES.spacing_base }]} pointerEvents="box-none">
@@ -1761,6 +1774,8 @@ export default function ExploreScreen({ route, navigation }) {
               <Ionicons name="chevron-down" size={16} color={COLORS.textSecondary} style={styles.locationChevron} />
             </TouchableOpacity>
             <View style={styles.headerActions}>
+              {/* Room for the light bulb that hangs here (below). */}
+              <View style={styles.bulbRoom} />
               {/* Bell: your notifications, with the unread count (9+ past nine). */}
               {isAuthenticated && (
                 <TouchableOpacity
@@ -1892,7 +1907,7 @@ export default function ExploreScreen({ route, navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm, // alpine frost (60%), under the gradient
@@ -1922,7 +1937,7 @@ const styles = StyleSheet.create({
     // A thin slate edge marks where the glass ends (no shadow: on a
     // see-through panel iOS would draw it around the text too).
     borderBottomWidth: 1,
-    borderColor: 'rgba(63, 90, 115, 0.14)',
+    borderColor: isDark ? 'rgba(74, 94, 112, 0.5)' : 'rgba(63, 90, 115, 0.14)',
   },
   headerGlassRound: {
     borderBottomLeftRadius: 40,
@@ -1931,11 +1946,13 @@ const styles = StyleSheet.create({
   headerGlassFill: {
     // Over a real blur (iPhone, Android 12+), a light wash keeps it bright:
     // Android's blur lets dark photos through more, so it gets a little more.
-    backgroundColor: Platform.OS === 'ios' ? 'rgba(238, 243, 247, 0.68)' : 'rgba(246, 248, 250, 0.7)',
+    backgroundColor: isDark
+      ? (Platform.OS === 'ios' ? 'rgba(14, 21, 27, 0.55)' : 'rgba(14, 21, 27, 0.62)')
+      : (Platform.OS === 'ios' ? 'rgba(238, 243, 247, 0.68)' : 'rgba(246, 248, 250, 0.7)'),
   },
   // Android 11 and older: no blur, so a denser frost keeps what's behind soft.
   headerGlassFillDense: {
-    backgroundColor: 'rgba(246, 248, 250, 0.94)',
+    backgroundColor: isDark ? 'rgba(14, 21, 27, 0.94)' : 'rgba(246, 248, 250, 0.94)',
   },
   // Carries the header's padding.
   headerForeground: {
@@ -1967,6 +1984,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SIZES.spacing_sm,
+  },
+  bulbRoom: {
+    width: 40,
   },
   bellButton: {
     width: 36,
@@ -2050,12 +2070,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     height: 48,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: SIZES.radius_full,
     // A soft lift off the frost page.
-    shadowColor: COLORS.primary,
+    shadowColor: COLORS.shadow,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.07,
     shadowRadius: 8,
@@ -2131,7 +2151,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   // Where the field lands (it's drawn over this, absolutely).
   searchFieldSlot: {
@@ -2178,7 +2198,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 1,
@@ -2203,7 +2223,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.borderLight,
     borderRadius: SIZES.radius_full,
@@ -2248,7 +2268,7 @@ const styles = StyleSheet.create({
   clearText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   suggestionItem: {
@@ -2355,7 +2375,7 @@ const styles = StyleSheet.create({
   seeAllText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   sectionHeaderTitle: {
@@ -2524,7 +2544,7 @@ const styles = StyleSheet.create({
     height: NEARBY_CARD_HEIGHT,
     borderRadius: SIZES.radius_lg,
     overflow: 'hidden',
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   showAllBody: {
     flex: 1,
@@ -2538,7 +2558,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     marginBottom: SIZES.spacing_sm,
   },
   showAllText: {
@@ -2559,4 +2579,4 @@ const styles = StyleSheet.create({
   // Journals
 
   // Bottom Nav
-});
+}));

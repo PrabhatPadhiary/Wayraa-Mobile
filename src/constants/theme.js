@@ -65,6 +65,82 @@ export const COLORS = {
   // Border colors: palest slate
   border: PALETTE.slatePale,
   borderLight: '#E8EDF0',
+
+  // Role colours. `white`, `primary` and `accentDeep` each do two jobs today
+  // (a fill AND a text colour), which dark mode can't share. New and migrated
+  // code should use these instead:
+  surface: '#ffffff', // cards and sheets (was COLORS.white as a background)
+  primaryFill: PALETTE.slateDark, // filled slate buttons with white text
+  accentText: PALETTE.orangeDeep, // small orange text and labels
+  inkFill: PALETTE.slateInk, // dark tiles and pills with white text
+  field: '#ffffff', // search bars, inputs and pill rows
+  fieldBorder: PALETTE.slatePale,
+  shadow: PALETTE.slateDark, // shadowColor
+};
+
+/**
+ * Dark mode: the same three colours, turned down for night.
+ *   60%  Night slate  #0E151B  page; cards lift to #17212A, raised to #1F2B36
+ *   30%  Mist slate   #C9D6E2  text and icons are light slate shades
+ *   10%  Blood orange stays the same orange; small text uses a brighter one
+ * No shadows on dark: cards stand out by being a lighter surface.
+ * Every text colour is 4.4:1 or better on its background.
+ */
+export const PALETTE_DARK = {
+  night: '#0E151B',
+  nightCard: '#17212A',
+  nightRaised: '#1F2B36',
+  nightLine: '#283541',
+  nightLineSoft: '#1F2A34',
+
+  mist: '#C9D6E2',
+  mistDim: '#9DB2C5',
+  slateFill: '#3B556D',
+
+  orange: '#E8582B',
+  orangeFill: '#C2441B',
+  orangeText: '#F08257',
+  orangeTint: '#3A2119',
+};
+
+/** Same keys as COLORS, so a screen can swap one for the other. */
+export const COLORS_DARK = {
+  primary: PALETTE_DARK.mist,
+  primaryLight: PALETTE_DARK.mistDim,
+
+  accent: PALETTE_DARK.orange,
+  accentHover: PALETTE.orange,
+  accentDeep: PALETTE_DARK.orangeFill,
+
+  backgroundDark: '#070B0F',
+  backgroundWarm: PALETTE_DARK.night,
+  backgroundLight: PALETTE_DARK.nightCard,
+  cardBackground: PALETTE_DARK.nightCard,
+  sand: PALETTE_DARK.nightRaised,
+
+  textPrimary: '#E6ECF1',
+  textSecondary: '#AEBBC6',
+  textMuted: '#8594A1',
+  textLight: '#6F7E8B',
+  textWhite: '#ffffff',
+
+  white: '#ffffff',
+  black: '#000000',
+  error: '#E8695F',
+  success: '#5DB585',
+  warning: PALETTE_DARK.orange,
+
+  border: PALETTE_DARK.nightLine,
+  borderLight: PALETTE_DARK.nightLineSoft,
+
+  surface: PALETTE_DARK.nightCard,
+  primaryFill: PALETTE_DARK.slateFill,
+  accentText: PALETTE_DARK.orangeText,
+  inkFill: PALETTE_DARK.nightLine,
+  // A step lighter than cards, so search bars and pills stand out from the page.
+  field: '#223040',
+  fieldBorder: '#364757',
+  shadow: '#000000',
 };
 
 export const FONTS = {

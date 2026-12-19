@@ -14,7 +14,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { SwapIcon, useShake } from '../components/Motion';
 import Reanimated from 'react-native-reanimated';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { signInWithEmail, sendPasswordResetTo } from '../services';
 import { showAlert } from '../components/AppDialog';
 import useGoogleAuth from '../hooks/useGoogleAuth';
@@ -26,6 +27,8 @@ import { welcomeFrom } from '../components/WelcomeBurst';
  * Supports password login or Google login depending on the method.
  */
 export default function LoginScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   const { email, method } = route.params;
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -119,7 +122,7 @@ export default function LoginScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
       <KeyboardAvoidingView
         style={styles.content}
         behavior="padding"
@@ -237,10 +240,10 @@ export default function LoginScreen({ navigation, route }) {
 
 const GOOGLE_DARK = '#272B2D';
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   content: {
     flex: 1,
@@ -293,7 +296,7 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
-    color: '#D33F2F',
+    color: isDark ? COLORS.error : '#D33F2F',
     marginBottom: SIZES.spacing_base,
     includeFontPadding: false,
   },
@@ -336,6 +339,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: GOOGLE_DARK,
+    // Dark mode: Google's outline, so the button doesn't sink into the page.
+    borderWidth: isDark ? 1 : 0,
+    borderColor: '#8E918F',
     borderRadius: SIZES.radius_full,
     paddingVertical: SIZES.spacing_base,
     gap: SIZES.spacing_sm,
@@ -347,4 +353,4 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-});
+}));

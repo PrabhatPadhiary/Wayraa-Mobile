@@ -20,7 +20,8 @@ import Image from '../components/PlaceImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { AddToTripSheet, PhotoViewer } from '../components';
 import PlaceStories from '../components/PlaceStories';
 import BookableActivities from '../components/BookableActivities';
@@ -50,7 +51,6 @@ import { showSignIn } from '../components/SignInHost';
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const HERO_HEIGHT = Math.round(SCREEN_HEIGHT * 0.5);
 // Same canvas as the trip page, so the two read as one app.
-const SHEET_BG = COLORS.backgroundWarm; // alpine frost (60%)
 // The swipeable photos at the top; tap one for full screen.
 const HERO_PHOTOS = 5;
 
@@ -85,6 +85,7 @@ function todaysHours(weekdayText) {
 
 /** Section heading: tinted icon bubble + title, as on the trip page. */
 function SectionTitle({ icon, tint, color, title, right }) {
+  const styles = useStyles();
   return (
     <View style={styles.sectionHead}>
       <View style={styles.sectionTitleRow}>
@@ -116,6 +117,8 @@ function SectionTitle({ icon, tint, color, title, right }) {
  *    and Google reviews. Tap the photo at the top for full screen.
  */
 export default function PlaceDetailScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // The bottom bar slides away while scrolling down, back on scroll up.
   const {
     placeId,
@@ -450,7 +453,7 @@ export default function PlaceDetailScreen({ navigation, route }) {
         accessibilityLabel={`${label} on Google Maps`}
       >
         <Text style={styles.googleLinkText}>{label}</Text>
-        <Feather name="external-link" size={14} color={COLORS.accentDeep} />
+        <Feather name="external-link" size={14} color={COLORS.accentText} />
       </TouchableOpacity>
     </View>
   );
@@ -475,7 +478,7 @@ export default function PlaceDetailScreen({ navigation, route }) {
   // ── Render ───────────────────────────────────────────────────────────────
   return (
     <View style={styles.container}>
-      <StatusBar barStyle={darkStatusBar ? 'dark-content' : 'light-content'} animated />
+      <StatusBar barStyle={darkStatusBar ? statusBar : 'light-content'} animated />
 
       {/* Compact header that fades in once the photo scrolls away. */}
       <Animated.View
@@ -656,7 +659,7 @@ export default function PlaceDetailScreen({ navigation, route }) {
                 accessibilityRole="button"
                 accessibilityLabel={displayWebsite ? 'Reserve a table on their website' : 'Reserve a table by phone'}
               >
-                <Feather name="calendar" size={16} color={COLORS.accentDeep} />
+                <Feather name="calendar" size={16} color={COLORS.accentText} />
                 <Text style={styles.reserveText}>Reserve a table</Text>
                 <Text style={styles.reserveHow} numberOfLines={1}>
                   {displayWebsite ? 'on their website' : 'by phone'}
@@ -695,14 +698,14 @@ export default function PlaceDetailScreen({ navigation, route }) {
 
             {!!displayAddress && (
               <View style={styles.infoRow} accessible accessibilityLabel={`Address: ${displayAddress}`}>
-                <View style={styles.infoIcon}><Feather name="map-pin" size={16} color={COLORS.accentDeep} /></View>
+                <View style={styles.infoIcon}><Feather name="map-pin" size={16} color={COLORS.accentText} /></View>
                 <Text style={styles.infoText} numberOfLines={3} selectable>{displayAddress}</Text>
               </View>
             )}
 
             {!!fromCentre && (
               <View style={[styles.infoRow, styles.infoDivider]} accessible accessibilityLabel={`${fromCentre}, in a straight line`}>
-                <View style={styles.infoIcon}><Feather name="navigation" size={16} color={COLORS.accentDeep} /></View>
+                <View style={styles.infoIcon}><Feather name="navigation" size={16} color={COLORS.accentText} /></View>
                 <Text style={styles.infoText} numberOfLines={1}>{fromCentre}</Text>
               </View>
             )}
@@ -716,7 +719,7 @@ export default function PlaceDetailScreen({ navigation, route }) {
                   accessibilityRole={displayHours.length ? 'button' : undefined}
                   accessibilityState={displayHours.length ? { expanded: hoursExpanded } : undefined}
                 >
-                  <View style={styles.infoIcon}><Feather name="clock" size={16} color={COLORS.accentDeep} /></View>
+                  <View style={styles.infoIcon}><Feather name="clock" size={16} color={COLORS.accentText} /></View>
                   <Text style={styles.infoText} numberOfLines={1}>
                     {displayOpenNow !== null && (
                       <Text style={{ color: displayOpenNow ? '#3B9166' : '#B93B15', fontFamily: 'Poppins_600SemiBold' }}>
@@ -748,14 +751,14 @@ export default function PlaceDetailScreen({ navigation, route }) {
 
             {!!displayPhone && (
               <TouchableOpacity style={[styles.infoRow, styles.infoDivider]} onPress={handleCall} activeOpacity={0.7} accessibilityRole="button">
-                <View style={styles.infoIcon}><Feather name="phone" size={16} color={COLORS.accentDeep} /></View>
+                <View style={styles.infoIcon}><Feather name="phone" size={16} color={COLORS.accentText} /></View>
                 <Text style={styles.infoText}>{displayPhone}</Text>
               </TouchableOpacity>
             )}
 
             {!!displayWebsite && (
               <TouchableOpacity style={[styles.infoRow, styles.infoDivider]} onPress={handleWebsite} activeOpacity={0.7} accessibilityRole="link">
-                <View style={styles.infoIcon}><Feather name="globe" size={16} color={COLORS.accentDeep} /></View>
+                <View style={styles.infoIcon}><Feather name="globe" size={16} color={COLORS.accentText} /></View>
                 <Text style={styles.infoText} numberOfLines={1}>{displayWebsite.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}</Text>
                 <Feather name="external-link" size={16} color={COLORS.textMuted} />
               </TouchableOpacity>
@@ -897,10 +900,10 @@ const REVIEW_WIDTH = SCREEN_WIDTH - SIZES.spacing_base * 4 - 2;
 // A review shows this many lines until "Read more".
 const REVIEW_LINES = 6;
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: SHEET_BG,
+    backgroundColor: COLORS.backgroundWarm,
   },
 
   // Sticky header
@@ -915,7 +918,7 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_sm,
     paddingHorizontal: SIZES.spacing_base,
     paddingBottom: SIZES.spacing_sm,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: COLORS.border,
   },
@@ -939,7 +942,7 @@ const styles = StyleSheet.create({
   // Hero
   hero: {
     height: HERO_HEIGHT,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   heroImage: {
     width: SCREEN_WIDTH,
@@ -1018,7 +1021,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 6,
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(255,255,255,0.18)',
   },
   heroChipText: {
     fontSize: SIZES.sm,
@@ -1033,7 +1036,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   heroImagePending: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   heroBottomRow: {
     flexDirection: 'row',
@@ -1068,18 +1071,18 @@ const styles = StyleSheet.create({
   googleLinkText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   heroDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.5)',
+    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.07)' : 'rgba(255,255,255,0.5)',
   },
   heroDotOn: {
     width: 16,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
 
   // Sheet + cards (same as the trip page)
@@ -1090,14 +1093,14 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_md,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
-    backgroundColor: SHEET_BG,
+    backgroundColor: COLORS.backgroundWarm,
   },
   card: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderRadius: SIZES.radius_xl,
     padding: SIZES.spacing_base,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
     shadowColor: '#2B3F51',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
@@ -1165,7 +1168,7 @@ const styles = StyleSheet.create({
     gap: 6,
     height: 44,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#ECF1F5',
+    backgroundColor: isDark ? '#1F2B36' : '#ECF1F5',
   },
   quickText: {
     fontSize: SIZES.sm,
@@ -1182,13 +1185,13 @@ const styles = StyleSheet.create({
     marginTop: SIZES.spacing_sm,
     borderRadius: SIZES.radius_full,
     borderWidth: 1,
-    borderColor: '#F7DDD2',
-    backgroundColor: '#FDF1EC',
+    borderColor: isDark ? '#6A3424' : '#F7DDD2',
+    backgroundColor: isDark ? '#3A2119' : '#FDF1EC',
   },
   reserveText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   reserveHow: {
@@ -1216,7 +1219,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_sm,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   infoText: {
     flex: 1,
@@ -1275,7 +1278,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: 6,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   mapPillText: {
     fontSize: SIZES.sm,
@@ -1298,17 +1301,17 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#D5DCE2',
+    backgroundColor: isDark ? '#364757' : '#D5DCE2',
   },
   reviewDotOn: {
     width: 16,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   review: {
     width: REVIEW_WIDTH,
     padding: SIZES.spacing_md,
     borderRadius: SIZES.radius_lg,
-    backgroundColor: SHEET_BG,
+    backgroundColor: COLORS.backgroundWarm,
   },
   reviewHead: {
     flexDirection: 'row',
@@ -1355,7 +1358,7 @@ const styles = StyleSheet.create({
   reviewMoreText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   reviewText: {
@@ -1365,4 +1368,4 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     includeFontPadding: false,
   },
-});
+}));

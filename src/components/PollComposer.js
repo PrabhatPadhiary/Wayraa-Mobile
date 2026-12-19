@@ -12,10 +12,11 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import KeyboardSheet from './KeyboardSheet';
 import WhyDisabled from './WhyDisabled';
-import { panelStyles } from './ChecklistWhoPanel';
+import { usePanelStyles } from './ChecklistWhoPanel';
 import useKeyboardHeight from '../hooks/useKeyboardHeight';
 import {
   createPoll,
@@ -86,6 +87,8 @@ const padRows = (rows) => (rows.length >= POLL_MIN_OPTIONS
  * @param {(poll) => void} onCreated
  */
 export default function PollComposer({ trip, sortedDests = [], draft, onClose, onCreated }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const { height: screenH } = useWindowDimensions();
@@ -398,6 +401,9 @@ export default function PollComposer({ trip, sortedDests = [], draft, onClose, o
 
 /** Saved places to vote on: tick up to `room` of them. */
 function PlacesPanel({ places, picked, room, onBack, onDone }) {
+  const panelStyles = usePanelStyles();
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [ids, setIds] = useState(picked);
   const full = ids.length >= room;
   const toggle = (id) => {
@@ -452,6 +458,9 @@ function PlacesPanel({ places, picked, room, onBack, onDone }) {
 
 /** Which day the poll is for (and when in it), and when voting closes. */
 function MorePanel({ days, day: day0, slot: slot0, closeKey: close0, choices, onBack, onDone }) {
+  const panelStyles = usePanelStyles();
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [day, setDay] = useState(day0);
   const [slot, setSlot] = useState(slot0);
   const [closeKey, setCloseKey] = useState(close0);
@@ -540,6 +549,7 @@ function MorePanel({ days, day: day0, slot: slot0, closeKey: close0, choices, on
 }
 
 function DayTile({ top, bottom, on, onPress }) {
+  const styles = useStyles();
   return (
     <TouchableOpacity
       style={[styles.dayTile, on && styles.dayTileOn]}
@@ -554,7 +564,7 @@ function DayTile({ top, bottom, on, onPress }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   fill: {
     flex: 1,
   },
@@ -850,7 +860,7 @@ const styles = StyleSheet.create({
   },
   slotOn: {
     borderColor: COLORS.primary,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   slotText: {
     fontSize: SIZES.sm,
@@ -887,4 +897,4 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: COLORS.accentDeep,
   },
-});
+}));

@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions } from
 import Image from './PlaceImage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import PassportStamp from './PassportStamp';
 import TravellerMap from './TravellerMap';
 import { vibeLabel, vibeIcon, geocodePlaceName, destinationsOf } from '../services';
@@ -108,6 +109,8 @@ export function useStoryPlaces(stories) {
 
 /** Top vibes as icon + label pairs, left-aligned, wrapping. */
 export function TravelStyle({ vibes }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   return (
     <View style={styles.styleRow}>
       {vibes.map((v) => (
@@ -126,6 +129,7 @@ export function TravelStyle({ vibes }) {
  * `bleed`: how far the stamps run past the parent's side padding.
  */
 export function WhereBeen({ places, mapPlaces, activeKey, onSelect, bleed = PAD }) {
+  const styles = useStyles();
   const pick = places.length > 1 && onSelect
     ? (key) => onSelect(key === activeKey ? null : key)
     : undefined;
@@ -175,6 +179,8 @@ function toMasonry(items) {
  * `width`: the space it fills (default: screen width minus side padding).
  */
 export function StoryGrid({ stories, onOpen, onLongPress, width }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const [broken, setBroken] = useState({});
   const columns = useMemo(() => toMasonry(stories), [stories]);
   const columnWidth = ((width ?? Dimensions.get('window').width - PAD * 2) - GAP) / 2;
@@ -243,7 +249,7 @@ export function StoryGrid({ stories, onOpen, onLongPress, width }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // RN 0.88: spreading absoluteFillObject does nothing, so spelled out.
   fill: {
     position: 'absolute',
@@ -329,4 +335,4 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.88)',
     includeFontPadding: false,
   },
-});
+}));

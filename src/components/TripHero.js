@@ -4,7 +4,8 @@ import Image from './PlaceImage';
 import PhotoCredit from './PhotoCredit';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { fallbackGradientFor } from './PlaceTile';
 
 /**
@@ -47,6 +48,8 @@ function HeroPage({ photo, width, height, load }) {
  * @param {React.ReactNode} [children]  extra overlays (e.g. the round buttons)
  */
 export default function TripHero({ title, countdown, photos, height, bottomInset, children }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
   const multi = photos.length > 1;
@@ -150,7 +153,7 @@ export default function TripHero({ title, countdown, photos, height, bottomInset
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   topShade: {
     position: 'absolute',
     top: 0,
@@ -197,7 +200,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: 6,
     borderRadius: SIZES.radius_full,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: isDark ? 'rgba(23, 33, 42, 0.9)' : 'rgba(255,255,255,0.92)',
   },
   pillRow: {
     flexDirection: 'row',
@@ -216,7 +219,7 @@ const styles = StyleSheet.create({
     height: 3,
     borderRadius: 2,
     marginTop: 4,
-    backgroundColor: 'rgba(0,0,0,0.1)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.1)',
     overflow: 'hidden',
   },
   pillFill: {
@@ -246,6 +249,6 @@ const styles = StyleSheet.create({
   },
   dotActive: {
     width: 16,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
-});
+}));

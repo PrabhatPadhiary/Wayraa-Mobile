@@ -19,7 +19,8 @@ import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect } from '@react-navigation/native';
 import { claimOnce } from './Tips';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 // How much of each card behind shows above the one in front.
 const PEEK = 30;
@@ -43,6 +44,7 @@ const NUDGE_DELAY = 700;
  * behind the others (`onSendBack`) and slides back in from the side.
  */
 function StackCard({ depth, isFront, width, reduced, nudge, onBringFront, onSendBack, onHeight, children, label, radius, cardH, frontX, shape }) {
+  const styles = useStyles();
   // The card's size, for its shade's shape.
   const [size, setSize] = useState(null);
   const d = useSharedValue(depth);
@@ -199,6 +201,7 @@ function StackCard({ depth, isFront, width, reduced, nudge, onBringFront, onSend
  * @param {boolean} [hint]        that line (off where the page has its own heading)
  */
 export default function TripWalletStack({ items, renderItem, style, cardHeight = 0, cardRadius, cardShape, intro = true, hint = true }) {
+  const styles = useStyles();
   const { width: screenW } = useWindowDimensions();
   const reduced = useReducedMotion();
   const n = items.length;
@@ -299,7 +302,7 @@ export default function TripWalletStack({ items, renderItem, style, cardHeight =
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   wrap: {
     marginBottom: SIZES.spacing_base,
   },
@@ -384,4 +387,4 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     includeFontPadding: false,
   },
-});
+}));

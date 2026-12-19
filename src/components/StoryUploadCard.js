@@ -2,7 +2,8 @@ import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Animated, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
 import { Feather } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /**
  * Instagram-style "posting…" card shown at the top of the Community feed
@@ -18,6 +19,8 @@ import { COLORS, SIZES } from '../constants';
  * @param {() => void} onView   open the new story (done state)
  */
 export default function StoryUploadCard({ upload, onRetry, onDismiss, onView }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const width = useRef(new Animated.Value(upload.progress || 0)).current;
 
   useEffect(() => {
@@ -101,18 +104,18 @@ export default function StoryUploadCard({ upload, onRetry, onDismiss, onView }) 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
     padding: SIZES.spacing_md,
     marginBottom: SIZES.spacing_md,
     borderRadius: SIZES.radius_lg,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
   },
   cardError: {
-    borderColor: '#F2C8C3',
-    backgroundColor: '#FEFBFB',
+    borderColor: isDark ? '#6A3424' : '#F2C8C3',
+    backgroundColor: isDark ? '#2A1C1B' : '#FEFBFB',
   },
   row: {
     flexDirection: 'row',
@@ -182,7 +185,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: 6,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#ECF1F5',
+    backgroundColor: isDark ? '#1F2B36' : '#ECF1F5',
   },
   viewText: {
     fontSize: SIZES.sm,
@@ -205,4 +208,4 @@ const styles = StyleSheet.create({
   fillError: {
     backgroundColor: '#E28176',
   },
-});
+}));

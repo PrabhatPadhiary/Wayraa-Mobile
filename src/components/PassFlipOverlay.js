@@ -14,7 +14,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { BlurView } from 'expo-blur';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import TripBoardingPass, { PASS_HEIGHT as BOARDING_HEIGHT } from './TripBoardingPass';
 
 /*
@@ -139,6 +140,8 @@ const FLIP_MS = 720;
 const INK = '#B3261E';
 
 function PassFlip({ trip, ready, front, frontRect, pass, isOwner, hostName, onDone }) {
+  const { isDark } = useTheme();
+  const styles = useStyles();
   const { width: W, height: H } = useWindowDimensions();
   const reduced = useReducedMotion();
   const passW = W - SIZES.spacing_base * 2;
@@ -336,7 +339,7 @@ function PassFlip({ trip, ready, front, frontRect, pass, isOwner, hostName, onDo
         accessibilityLabel={`${trip?.name || 'Your trip'} is confirmed. Tap to continue`}
       >
         <Animated.View style={[styles.fill, backdropStyle]}>
-          <BlurView intensity={40} tint="light" style={styles.fill} />
+          <BlurView intensity={40} tint={isDark ? 'dark' : 'light'} style={styles.fill} />
           <View style={[styles.fill, styles.backdrop]} />
         </Animated.View>
 
@@ -390,7 +393,7 @@ function PassFlip({ trip, ready, front, frontRect, pass, isOwner, hostName, onDo
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   flipBack: {
     position: 'absolute',
   },
@@ -480,7 +483,7 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
   backdrop: {
-    backgroundColor: 'rgba(238, 242, 244, 0.72)',
+    backgroundColor: isDark ? 'rgba(14, 21, 27, 0.72)' : 'rgba(238, 242, 244, 0.72)',
   },
   caption: {
     position: 'absolute',
@@ -502,4 +505,4 @@ const styles = StyleSheet.create({
     marginTop: 2,
     includeFontPadding: false,
   },
-});
+}));

@@ -3,7 +3,8 @@ import { View, Text, StyleSheet } from 'react-native';
 import Image from './PlaceImage';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { formatDateRange, dayCount, daysUntil } from '../utils/tripDates';
 import { fallbackGradientFor } from './PlaceTile';
 import Skeleton from './Skeleton';
@@ -58,6 +59,7 @@ const REVEAL_TIMEOUT_MS = 2500;
  *   stays a skeleton and its photo (a paid Google request) waits
  */
 export default function NextTripCard({ trip, imageUri, onPress, stacked = false, behind = false, loadPhoto = true }) {
+  const styles = useStyles();
   const [failed, setFailed] = useState(false);
   const [revealed, setRevealed] = useState(!imageUri);
 
@@ -165,7 +167,7 @@ export default function NextTripCard({ trip, imageUri, onPress, stacked = false,
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   card: {
     height: NEXT_TRIP_CARD_HEIGHT,
     marginHorizontal: SIZES.spacing_lg,
@@ -215,7 +217,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: 5,
     borderRadius: SIZES.radius_full,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: isDark ? 'rgba(23, 33, 42, 0.9)' : 'rgba(255,255,255,0.92)',
   },
   eyebrowText: {
     fontSize: SIZES.sm,
@@ -269,4 +271,4 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-});
+}));

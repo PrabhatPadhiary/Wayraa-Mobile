@@ -1,7 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { PressScale } from './Motion';
 import AgencyPreview from './AgencyPreview';
 
@@ -10,6 +11,8 @@ import AgencyPreview from './AgencyPreview';
  * registering. An agency: its full card, as customers see it, to edit it.
  */
 export default function AgencyProfileCard({ agency, onPress }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   if (agency) {
     // The whole card, as customers see it on a trip. Tap to edit.
     return (
@@ -67,7 +70,7 @@ export default function AgencyProfileCard({ agency, onPress }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   text: { flex: 1, minWidth: 0 },
   // Personal account: the invitation
   invite: {
@@ -76,7 +79,10 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_md,
     padding: SIZES.spacing_base,
     borderRadius: SIZES.radius_lg,
-    backgroundColor: COLORS.primary,
+    // Dark: a deep navy card with a faint rim, not the muddy slate.
+    backgroundColor: isDark ? '#1A2A3A' : COLORS.primaryFill,
+    borderWidth: isDark ? 1 : 0,
+    borderColor: 'rgba(255,255,255,0.08)',
   },
   art: { width: 56, height: 56 },
   sheet: {
@@ -84,7 +90,8 @@ const styles = StyleSheet.create({
     width: 40,
     height: 48,
     borderRadius: 8,
-    backgroundColor: COLORS.white,
+    // The little trip links stay paper-light in both modes.
+    backgroundColor: isDark ? '#E6ECF1' : COLORS.surface,
   },
   sheetBack: { left: 12, top: 0, opacity: 0.35, transform: [{ rotate: '8deg' }] },
   sheetFront: {
@@ -94,8 +101,8 @@ const styles = StyleSheet.create({
     gap: 4,
     transform: [{ rotate: '-6deg' }],
   },
-  sheetLineWide: { height: 4, width: 24, borderRadius: 2, backgroundColor: COLORS.border },
-  sheetLine: { height: 4, width: 16, borderRadius: 2, backgroundColor: COLORS.border },
+  sheetLineWide: { height: 4, width: 24, borderRadius: 2, backgroundColor: isDark ? '#BAC6D1' : COLORS.border },
+  sheetLine: { height: 4, width: 16, borderRadius: 2, backgroundColor: isDark ? '#BAC6D1' : COLORS.border },
   sheetChip: {
     marginTop: 4,
     width: 18,
@@ -116,7 +123,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: COLORS.accent,
     borderWidth: 2,
-    borderColor: COLORS.primary,
+    borderColor: isDark ? '#1A2A3A' : COLORS.primary,
   },
   inviteTitle: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
   inviteSub: {
@@ -146,7 +153,7 @@ const styles = StyleSheet.create({
     height: 28,
     paddingHorizontal: 10,
     borderRadius: 999,
-    backgroundColor: COLORS.backgroundWarm,
+    backgroundColor: isDark ? COLORS.field : COLORS.backgroundWarm,
   },
   editText: { fontSize: SIZES.xs, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
-});
+}));

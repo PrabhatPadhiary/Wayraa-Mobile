@@ -14,7 +14,8 @@ import WhyDisabled from './WhyDisabled';
 import Image from './PlaceImage';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import {
   getMyTrips,
   getTripById,
@@ -69,6 +70,8 @@ export default function AddToTripSheet({
   onViewTrip,
   onAdded,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const retryHint = useRetryHint();
   const insets = useSafeAreaInsets();
 
@@ -373,7 +376,7 @@ export default function AddToTripSheet({
     return (
       <View style={styles.farBox}>
         <View style={styles.farHead}>
-          <Ionicons name="airplane-outline" size={18} color={COLORS.accentDeep} />
+          <Ionicons name="airplane-outline" size={18} color={COLORS.accentText} />
           <Text style={styles.farText}>
             {place?.name || 'This place'}{where ? ` is in ${where},` : ' is'} about {formatFarKm(far.km)} from {far.nearName}.
           </Text>
@@ -473,7 +476,7 @@ export default function AddToTripSheet({
                   accessibilityRole="button"
                   accessibilityLabel="Create a new trip with this place"
                 >
-                  <Ionicons name="add" size={16} color={COLORS.accentDeep} />
+                  <Ionicons name="add" size={16} color={COLORS.accentText} />
                   <Text style={styles.newTripText}>New trip</Text>
                 </TouchableOpacity>
               )}
@@ -635,7 +638,7 @@ export default function AddToTripSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -643,7 +646,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     maxHeight: MAX_SHEET_HEIGHT,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -772,7 +775,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   tripRowSelected: {
     borderColor: COLORS.accent,
@@ -839,12 +842,12 @@ const styles = StyleSheet.create({
     paddingRight: 12,
     paddingVertical: 5,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   newTripText: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   emptyTrips: {
@@ -868,13 +871,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_base,
     paddingVertical: 9,
     borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     maxWidth: '100%',
   },
   pillActive: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   pillText: {
@@ -895,7 +898,7 @@ const styles = StyleSheet.create({
     padding: SIZES.spacing_md,
     paddingBottom: SIZES.spacing_xs,
     borderRadius: SIZES.radius_md,
-    backgroundColor: '#FDF3EE',
+    backgroundColor: isDark ? '#3A2119' : '#FDF3EE',
   },
   farHead: {
     flexDirection: 'row',
@@ -968,4 +971,4 @@ const styles = StyleSheet.create({
   buttonDisabled: {
     opacity: 0.45,
   },
-});
+}));

@@ -4,7 +4,8 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Circle, Rect } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../constants';
+import { COLORS as LIGHT } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import PassportStamp from './PassportStamp';
 import PlaceImage from './PlaceImage';
 import { placeName } from './TripBoardingPass';
@@ -34,6 +35,7 @@ export const PAGE_H = 336;
  * strokes run past the letters, and the last one was cut off.
  */
 function Text({ style, ...rest }) {
+  const { colors: COLORS } = useTheme();
   const flat = StyleSheet.flatten(style) || {};
   const hand = typeof flat.fontFamily === 'string' && flat.fontFamily.startsWith('Caveat');
   const room = hand ? Math.ceil((flat.fontSize || 14) * 0.14) : 0;
@@ -65,6 +67,18 @@ const PAPER_BG = {
   cream: '#F5EEE2',
   greige: '#D6CEC1',
 };
+// Dark mode: the same papers by lamplight (dark, warm), written on in cream ink.
+const PAPER_BG_DARK = {
+  kraft: '#3B3024',
+  gingham: '#262420',
+  grid: '#1F2328',
+  lined: '#23221E',
+  cream: '#2A261F',
+  greige: '#2F2B26',
+};
+const INK_DARK = '#E9E2D3';
+const usePapers = () => (useTheme().isDark ? PAPER_BG_DARK : PAPER_BG);
+const useInk = () => (useTheme().isDark ? INK_DARK : INK);
 
 export const bookColor = (tint) => BOOK_COLORS[((tint % BOOK_COLORS.length) + BOOK_COLORS.length) % BOOK_COLORS.length];
 
@@ -140,6 +154,7 @@ export function plannedDays(items) {
 
 /** A photo, cropped to fill its box (a Google photo from memory only). */
 function Photo({ uri, style }) {
+  const styles = useStyles();
   return (
     <View style={[{ overflow: 'hidden', backgroundColor: '#D8DEE3' }, style]}>
       {!!uri && <PlaceImage source={{ uri }} style={styles.fillAbs} contentFit="cover" transition={0} />}
@@ -149,6 +164,8 @@ function Photo({ uri, style }) {
 
 /** The page's paper: its colour and its pattern. */
 function Paper({ kind, seed }) {
+  const styles = useStyles();
+  const PAPER_BG = usePapers();
   const marks = [];
   const rand = seeded(seed);
   if (kind === 'kraft' || kind === 'greige') {
@@ -185,6 +202,8 @@ function tornPoints(w, depth, rand) {
  * paper, then the page showing through.
  */
 function TornPhoto({ uri, top, height, edge = 'bottom', seed, paper }) {
+  const PAPER_BG = usePapers();
+  const styles = useStyles();
   const rand = seeded(seed);
   const w = PAGE_W;
   const depth = 9;
@@ -220,11 +239,13 @@ function TornPhoto({ uri, top, height, edge = 'bottom', seed, paper }) {
 
 /** A strip of washi tape. */
 function Tape({ left, top, width = 62, turn = -8, color = TAPES[0] }) {
+  const styles = useStyles();
   return <View style={[styles.tape, { left, top, width, backgroundColor: color, transform: [{ rotate: `${turn}deg` }] }]} />;
 }
 
 /** A photo in a white frame, a little crooked, taped on. */
 function Polaroid({ uri, width, turn, style, tape = TAPES[1] }) {
+  const styles = useStyles();
   return (
     <View style={[styles.polaroid, { width, transform: [{ rotate: `${turn}deg` }] }, style]}>
       <Photo uri={uri} style={{ width: width - 12, height: width - 12 }} />
@@ -235,6 +256,7 @@ function Polaroid({ uri, width, turn, style, tape = TAPES[1] }) {
 
 /** A ticket stub: "DAY 3", the date. */
 function TicketStub({ title, sub, turn = -4, style, color = '#FFF7E6' }) {
+  const styles = useStyles();
   return (
     <View style={[styles.stub, { backgroundColor: color, transform: [{ rotate: `${turn}deg` }] }, style]}>
       <View style={styles.stubInner}>
@@ -250,6 +272,7 @@ function TicketStub({ title, sub, turn = -4, style, color = '#FFF7E6' }) {
 
 /** A round sticker with an icon. */
 function Sticker({ icon, color, size = 46, turn = 8, style }) {
+  const styles = useStyles();
   return (
     <View style={[styles.sticker, { width: size, height: size, borderRadius: size / 2, backgroundColor: color, transform: [{ rotate: `${turn}deg` }] }, style]}>
       <Ionicons name={icon} size={size * 0.5} color="#fff" />
@@ -259,6 +282,7 @@ function Sticker({ icon, color, size = 46, turn = 8, style }) {
 
 /** A postage stamp with a photo in it. */
 function PostageStamp({ uri, width = 84, height = 100, turn = 5, label, style }) {
+  const styles = useStyles();
   const holes = [];
   const r = 3.2;
   for (let x = 6; x < width; x += 9) {
@@ -283,7 +307,11 @@ function PostageStamp({ uri, width = 84, height = 100, turn = 5, label, style })
 }
 
 /** A few lines in handwriting, ticked off. */
-function HandList({ names, style, color = INK }) {
+function HandList({ names, style, color: colorProp }) {
+  const ink = useInk();
+  const color = colorProp || ink;
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   return (
     <View style={style}>
       {names.map((name, i) => (
@@ -301,6 +329,7 @@ function HandList({ names, style, color = INK }) {
  * the top in handwriting. Used on the flat shelf and the flat book.
  */
 export function BookFront({ trip, tint, photoUri, width, height }) {
+  const styles = useStyles();
   const k = width / PAGE_W;
   const color = bookColor(tint);
   const place = placeName(trip) || trip.name;
@@ -330,13 +359,14 @@ export function BookFront({ trip, tint, photoUri, width, height }) {
 }
 
 function Endpaper({ page }) {
+  const styles = useStyles();
   const color = bookColor(page.tint);
   const dots = [];
   for (let y = 14, row = 0; y < PAGE_H; y += 22, row += 1) {
     for (let x = row % 2 ? 14 : 25; x < PAGE_W; x += 22) dots.push(<Circle key={`${x}-${y}`} cx={x} cy={y} r={2.2} fill={color} />);
   }
   return (
-    <View style={[styles.fillAbs, { backgroundColor: '#EEF2F4' }]}>
+    <View style={[styles.fillAbs, { backgroundColor: useTheme().isDark ? '#1C2329' : '#EEF2F4' }]}>
       <Svg width={PAGE_W} height={PAGE_H} opacity={0.35}>{dots}</Svg>
     </View>
   );
@@ -344,6 +374,7 @@ function Endpaper({ page }) {
 
 /** A labelled section with ruled lines, the words written on them. */
 function Ruled({ label, lines, top }) {
+  const styles = useStyles();
   const rows = [0, 1, 2];
   return (
     <View style={{ position: 'absolute', left: 16, right: 16, top }}>
@@ -359,6 +390,7 @@ function Ruled({ label, lines, top }) {
 
 /** A photo cut out and stuck on: a white border, a slight turn, a shadow. */
 function CutOut({ uri, left, top, width, height, turn, round }) {
+  const styles = useStyles();
   return (
     <View style={[styles.cutOut, { left, top, width, height, borderRadius: round ? width / 2 : 6, transform: [{ rotate: `${turn}deg` }] }]}>
       <Photo uri={uri} style={{ flex: 1, borderRadius: round ? width / 2 : 3 }} />
@@ -368,6 +400,7 @@ function CutOut({ uri, left, top, width, height, turn, round }) {
 
 /** Inside the front cover: the trip's name, where you went, what you did, who came. */
 function TitlePage({ page, coverUri }) {
+  const styles = useStyles();
   const { trip } = page;
   const items = useItinerary(trip.id, true);
   const places = mappedStops(trip).map((p) => (p.name || '').split(',')[0].trim()).filter(Boolean);
@@ -394,6 +427,7 @@ function TitlePage({ page, coverUri }) {
 
 /** The opening spread's right page: the trip's photos stuck on, the year. */
 function CollagePage({ page, coverUri }) {
+  const styles = useStyles();
   const { trip } = page;
   const pics = [...(page.photos || [])];
   if (coverUri && !pics.includes(coverUri)) pics.push(coverUri);
@@ -425,6 +459,8 @@ const dayLabel = (day) => {
 };
 
 function DayPage({ page, coverUri }) {
+  const INK = useInk();
+  const styles = useStyles();
   const { trip } = page;
   const items = useItinerary(trip.id, true);
   const day = useMemo(() => plannedDays(items)[page.slot], [items, page.slot]);
@@ -495,6 +531,7 @@ function DayPage({ page, coverUri }) {
 }
 
 function PhotosPage({ page }) {
+  const styles = useStyles();
   const photos = page.photos || [];
   const paper = paperOf(page);
   const seed = seedOf(page);
@@ -511,6 +548,7 @@ function PhotosPage({ page }) {
 }
 
 function CrewPage({ page }) {
+  const styles = useStyles();
   const { trip } = page;
   const polls = usePolls(trip.id);
   const members = (trip.members || []).slice(0, 4);
@@ -546,7 +584,7 @@ function CrewPage({ page }) {
         {more > 0 && (
           <View style={[styles.member, { transform: [{ rotate: '4deg' }] }]}>
             <View style={[styles.avatar, { backgroundColor: '#fff' }]}>
-              <Text style={[styles.initials, { color: INK }]}>+{more}</Text>
+              <Text style={[styles.initials, { color: '#2B3F51' }]}>+{more}</Text>
             </View>
           </View>
         )}
@@ -565,6 +603,7 @@ function CrewPage({ page }) {
 
 /** A till receipt with a torn zigzag bottom. */
 function Receipt({ total, each }) {
+  const styles = useStyles();
   const w = 104;
   let zig = `M0 0 L${w} 0 L${w} 6`;
   for (let x = w; x > 0; x -= 8) zig += ` L${x - 4} 0 L${x - 8} 6`;
@@ -611,6 +650,9 @@ function routePoints(trip, items, w, h) {
 }
 
 function RoutePage({ page, coverUri }) {
+  const INK = useInk();
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const { trip } = page;
   const geo = mappedStops(trip).length >= 2;
   const items = useItinerary(trip.id, !geo);
@@ -668,6 +710,7 @@ function RoutePage({ page, coverUri }) {
 }
 
 function TheEnd({ page, coverUri }) {
+  const styles = useStyles();
   const { trip, story } = page;
   const line = storyLine(story, trip.name);
   if (coverUri) {
@@ -699,6 +742,7 @@ function TheEnd({ page, coverUri }) {
 }
 
 function BackCover({ page }) {
+  const styles = useStyles();
   return (
     <View style={[styles.fillAbs, styles.center, { backgroundColor: bookColor(page.tint) }]}>
       <Text style={styles.backMark}>Wayraa</Text>
@@ -713,6 +757,7 @@ function BackCover({ page }) {
  * in a spread (no fold along a spine, the number at the foot's right).
  */
 function MemoryPage({ page, scale = 1, coverUri, single = false }) {
+  const styles = useStyles();
   const left = !single && page.side % 2 === 1;
   const paper = !single && page.type !== 'cover' && page.type !== 'back';
   const cover = page.photo || coverUri || null;
@@ -754,7 +799,15 @@ function MemoryPage({ page, scale = 1, coverUri, single = false }) {
 
 export default React.memo(MemoryPage);
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((THEME, isDark) => {
+  // On the paper: ink flips with the theme. On stuck-on things (tickets,
+  // stamps, polaroids, sticky notes, the receipt) it stays dark, as they stay light.
+  const COLORS = LIGHT;
+  const PAGE = isDark ? INK_DARK : INK;
+  const pageA = (a) => (isDark ? `rgba(233,226,211,${a})` : `rgba(43,63,81,${a})`);
+  const pageB = (a) => (isDark ? `rgba(233,226,211,${a})` : `rgba(42,42,42,${a})`);
+  const SUB = isDark ? 'rgba(233,226,211,0.72)' : LIGHT.textSecondary;
+  return StyleSheet.create({
   page: {
     width: PAGE_W,
     height: PAGE_H,
@@ -802,19 +855,19 @@ const styles = StyleSheet.create({
     fontFamily: HAND,
     fontSize: 46,
     lineHeight: 56,
-    color: INK,
+    color: PAGE,
   },
   mono: {
     fontFamily: MONO,
     fontSize: 11,
     letterSpacing: 1,
-    color: COLORS.textSecondary,
+    color: SUB,
   },
   handLine: {
     fontFamily: HAND_SOFT,
     fontSize: 22,
     lineHeight: 24,
-    color: COLORS.textSecondary,
+    color: SUB,
   },
   endLine: {
     marginTop: 12,
@@ -825,7 +878,7 @@ const styles = StyleSheet.create({
     bottom: 8,
     fontFamily: MONO,
     fontSize: 10,
-    color: 'rgba(43,63,81,0.55)',
+    color: pageA(0.55),
   },
   fold: {
     position: 'absolute',
@@ -991,7 +1044,7 @@ const styles = StyleSheet.create({
   memberName: {
     fontFamily: HAND,
     fontSize: 18,
-    color: INK,
+    color: PAGE,
     marginTop: 1,
   },
   sticky: {
@@ -1083,27 +1136,27 @@ const styles = StyleSheet.create({
     fontSize: 30,
     lineHeight: 34,
     letterSpacing: -0.5,
-    color: '#2A2A2A',
+    color: isDark ? INK_DARK : '#2A2A2A',
     textTransform: 'uppercase',
   },
   ruledLabel: {
     fontFamily: 'Poppins_500Medium',
     fontSize: 9,
     letterSpacing: 0.6,
-    color: 'rgba(42,42,42,0.75)',
+    color: pageB(0.75),
     marginBottom: 2,
   },
   ruledRow: {
     height: 20,
     borderBottomWidth: 0.8,
-    borderBottomColor: 'rgba(42,42,42,0.28)',
+    borderBottomColor: pageB(0.28),
     justifyContent: 'flex-end',
   },
   ruledText: {
     fontFamily: HAND_SOFT,
     fontSize: 17,
     lineHeight: 19,
-    color: INK,
+    color: PAGE,
   },
   cutOut: {
     position: 'absolute',
@@ -1118,13 +1171,14 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 14,
     top: 12,
-    color: 'rgba(42,42,42,0.7)',
+    color: pageB(0.7),
   },
   routeLabel: {
     position: 'absolute',
     fontFamily: HAND_SOFT,
     fontSize: 17,
     lineHeight: 18,
-    color: COLORS.textSecondary,
+    color: SUB,
   },
+});
 });

@@ -5,7 +5,8 @@ import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 
 /**
  * The trip's invite QR, big enough to scan from across a table. A friend
@@ -22,6 +23,8 @@ import { COLORS, SIZES } from '../constants';
  * @param {string[]} [joined]   people who joined while it's open (live), newest last
  */
 export default function InviteQrSheet({ visible, tripName, links, initialRole = 'member', onShare, onClose, joined = [] }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const [role, setRole] = useState(initialRole);
   useEffect(() => { if (visible) setRole(initialRole); }, [visible, initialRole]);
@@ -100,7 +103,7 @@ export default function InviteQrSheet({ visible, tripName, links, initialRole = 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'center',
@@ -121,7 +124,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 360,
     borderRadius: 28,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     alignItems: 'center',
     padding: SIZES.spacing_lg,
   },
@@ -145,21 +148,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#E7F4EC',
+    backgroundColor: isDark ? '#17302A' : '#E7F4EC',
     marginBottom: SIZES.spacing_sm,
   },
   joinedText: {
     flexShrink: 1,
     fontSize: SIZES.sm + 1,
     fontFamily: 'Poppins_600SemiBold',
-    color: '#2F7A52',
+    color: isDark ? COLORS.success : '#2F7A52',
     includeFontPadding: false,
   },
   eyebrow: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_700Bold',
     letterSpacing: 1.4,
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     marginTop: SIZES.spacing_xs,
     includeFontPadding: false,
   },
@@ -200,7 +203,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   roleOn: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     shadowColor: '#000',
     shadowOpacity: 0.08,
     shadowRadius: 4,
@@ -252,4 +255,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

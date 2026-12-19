@@ -13,7 +13,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { Ionicons } from '@expo/vector-icons';
 import { checkEmailExists } from '../services';
 import useGoogleAuth from '../hooks/useGoogleAuth';
@@ -33,6 +34,8 @@ import { showAppToast } from '../components/AppToast';
  */
 
 export default function WelcomeScreen({ navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   const { height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const compact = screenHeight < 720; // short phones
@@ -174,7 +177,7 @@ export default function WelcomeScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
 
       <WelcomeScene style={styles.scene} paused={showAuthSheet} compact={compact} />
 
@@ -367,7 +370,7 @@ export default function WelcomeScreen({ navigation }) {
 
 const GOOGLE_DARK = '#272B2D';
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm,
@@ -445,7 +448,7 @@ const styles = StyleSheet.create({
     borderRadius: 25,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   secondaryButtonText: {
     color: COLORS.primary,
@@ -488,7 +491,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: SIZES.spacing_xl,
@@ -597,6 +600,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: GOOGLE_DARK,
+    // Dark mode: Google's outline, so the button doesn't sink into the page.
+    borderWidth: isDark ? 1 : 0,
+    borderColor: '#8E918F',
     borderRadius: SIZES.radius_full,
     paddingVertical: SIZES.spacing_base,
     marginBottom: SIZES.spacing_md,
@@ -627,4 +633,4 @@ const styles = StyleSheet.create({
   dim: {
     opacity: 0.55,
   },
-});
+}));

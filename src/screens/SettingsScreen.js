@@ -19,7 +19,8 @@ import UpiIdSheet from '../components/UpiIdSheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { ScreenHeader, SignInPrompt } from '../components';
 import useAuth from '../hooks/useAuth';
 import useKeyboardHeight from '../hooks/useKeyboardHeight';
@@ -42,6 +43,8 @@ import { showSignIn } from '../components/SignInHost';
 
 /** One row in a settings-style group. */
 function Row({ icon, label, value, onPress, danger, last, busy }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const content = (
     <View style={[styles.row, !last && styles.rowDivider]}>
       <View style={[styles.rowIcon, danger && styles.rowIconDanger]}>
@@ -58,6 +61,40 @@ function Row({ icon, label, value, onPress, danger, last, busy }) {
     <TouchableOpacity onPress={onPress} disabled={busy} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy: !!busy }}>
       {content}
     </TouchableOpacity>
+  );
+}
+
+// Appearance: follow the phone, or always light / dark.
+const APPEARANCE = [
+  { key: 'system', label: 'System', icon: 'phone-portrait-outline' },
+  { key: 'light', label: 'Light', icon: 'sunny-outline' },
+  { key: 'dark', label: 'Dark', icon: 'moon-outline' },
+];
+
+/** Three tiles; the new look spreads from the tile you tap. */
+function AppearancePicker() {
+  const styles = useStyles();
+  const { colors: COLORS, mode, revealMode } = useTheme();
+  return (
+    <View style={styles.appearance} accessibilityRole="radiogroup">
+      {APPEARANCE.map((o) => {
+        const on = mode === o.key;
+        return (
+          <TouchableOpacity
+            key={o.key}
+            style={[styles.appearanceTile, on && styles.appearanceTileOn]}
+            activeOpacity={0.8}
+            onPress={(e) => { if (!on) revealMode(o.key, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }); }}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={o.key === 'system' ? 'Match the phone' : `${o.label} mode`}
+          >
+            <Ionicons name={o.icon} size={22} color={on ? COLORS.accentText : COLORS.textSecondary} />
+            <Text style={[styles.appearanceLabel, on && styles.appearanceLabelOn]}>{o.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
   );
 }
 
@@ -79,6 +116,8 @@ const LEAVE_REASONS = [
 ];
 
 export default function SettingsScreen({ navigation }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
   const insets = useSafeAreaInsets();
@@ -238,7 +277,7 @@ export default function SettingsScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
       <ScrollView
         onScroll={onBarScroll}
         {...onBarScroll.drag}
@@ -321,6 +360,13 @@ export default function SettingsScreen({ navigation }) {
             </View>
           </>
         )}
+
+        {/* Appearance: light, dark, or as the phone is set. */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Appearance</Text>
+          <AppearancePicker />
+          <Text style={styles.appearanceNote}>System follows your phone's dark mode setting. You can also pull the light bulb on Home.</Text>
+        </View>
 
         {/* Help and feedback */}
         <View style={styles.section}>
@@ -500,7 +546,7 @@ export default function SettingsScreen({ navigation }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm, // alpine frost (60%)
@@ -508,6 +554,44 @@ const styles = StyleSheet.create({
   section: {
     marginTop: SIZES.spacing_lg,
     marginHorizontal: SIZES.spacing_base,
+  },
+  appearance: {
+    flexDirection: 'row',
+    gap: SIZES.spacing_sm,
+  },
+  appearanceTile: {
+    flex: 1,
+    height: 78,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: SIZES.radius_lg,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1.5,
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
+  },
+  appearanceTileOn: {
+    borderColor: COLORS.accent,
+    backgroundColor: isDark ? '#2A2522' : '#FEF6F4',
+  },
+  appearanceLabel: {
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
+  },
+  appearanceLabelOn: {
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.accentText,
+  },
+  appearanceNote: {
+    marginTop: SIZES.spacing_sm,
+    marginHorizontal: SIZES.spacing_xs,
+    fontSize: SIZES.xs,
+    lineHeight: 17,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
   },
   sectionTitle: {
     marginLeft: SIZES.spacing_xs,
@@ -530,9 +614,9 @@ const styles = StyleSheet.create({
   },
   group: {
     borderRadius: SIZES.radius_lg,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
     overflow: 'hidden',
   },
   row: {
@@ -552,10 +636,10 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_sm,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#ECF1F5',
+    backgroundColor: isDark ? '#1F2B36' : '#ECF1F5',
   },
   rowIconDanger: {
-    backgroundColor: '#FBEEEC',
+    backgroundColor: isDark ? '#3A1E1C' : '#FBEEEC',
   },
   rowLabel: {
     flex: 1,
@@ -592,7 +676,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#FBEEEC',
+    backgroundColor: isDark ? '#3A1E1C' : '#FBEEEC',
     marginBottom: SIZES.spacing_md,
   },
   deletePoint: {
@@ -649,7 +733,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: SIZES.radius_md,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     overflow: 'hidden',
   },
   reasonOption: {
@@ -719,7 +803,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
   sheet: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -779,4 +863,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

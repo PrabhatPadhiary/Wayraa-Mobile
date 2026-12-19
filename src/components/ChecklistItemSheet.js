@@ -14,7 +14,8 @@ import SheetModal from './SheetModal';
 import { SaveLabel, useSaveConfirm } from './Motion';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { isoToDay, dayToIso } from './DateRangeCalendar';
 import { AppDialogHost } from './AppDialog';
 import Avatar from './PersonAvatar';
@@ -44,6 +45,8 @@ const firstName = (name) => (name || '').trim().split(/\s+/)[0] || 'Traveller';
 export default function ChecklistItemSheet({
   item, categories, people, myUserId, items = [], tripStartDate, tripEndDate, onSave, onDelete, onClose,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
   const { height: windowH } = useWindowDimensions();
@@ -268,7 +271,7 @@ export default function ChecklistItemSheet({
 // Kept here too for older imports.
 export { Avatar };
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -283,7 +286,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     maxHeight: '90%',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
     paddingHorizontal: SIZES.spacing_lg,
@@ -346,7 +349,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_full,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   chipText: {
     flexShrink: 1,
@@ -414,7 +417,7 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: '#FBEFEE',
+    backgroundColor: isDark ? '#3A1E1C' : '#FBEFEE',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -433,4 +436,4 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
-});
+}));

@@ -14,7 +14,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import PlaceGridCard, { CardCornerButton } from '../components/PlaceGridCard';
 import { placeIconFor } from '../components/PlaceSearchField';
 import PickToggle from '../components/PickToggle';
@@ -76,6 +77,8 @@ const SUGGEST_RADIUS = 50000; // metres around the destination
  * of results, Text Search), then matching places that open directly.
  */
 export default function DestinationPlacesScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // The bottom bar slides away while scrolling down, back on scroll up.
   const {
     placeId,
@@ -478,7 +481,7 @@ export default function DestinationPlacesScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={statusBar} />
 
       <View style={styles.header}>
         <View style={styles.titleRow}>
@@ -526,7 +529,7 @@ export default function DestinationPlacesScreen({ navigation, route }) {
 
         {!!pickForTrip && (
           <View style={styles.addingTo}>
-            <Feather name="plus-circle" size={13} color={COLORS.accentDeep} />
+            <Feather name="plus-circle" size={13} color={COLORS.accentText} />
             <Text style={styles.addingToText} numberOfLines={1}>
               Adding to {destinationName} · {pickForTrip.tripName}
             </Text>
@@ -684,7 +687,7 @@ export default function DestinationPlacesScreen({ navigation, route }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   photoArea: {
     flex: 1,
   },
@@ -779,7 +782,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   chipOn: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
     borderColor: COLORS.primary,
   },
   chipText: {
@@ -802,7 +805,7 @@ const styles = StyleSheet.create({
   suggestPanel: {
     ...StyleSheet.absoluteFill,
     zIndex: 5,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   suggestRow: {
     flexDirection: 'row',
@@ -810,7 +813,7 @@ const styles = StyleSheet.create({
     gap: SIZES.spacing_md,
     minHeight: 56,
     paddingHorizontal: SIZES.spacing_base,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   suggestDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -822,7 +825,7 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#ECF1F5',
+    backgroundColor: isDark ? '#1F2B36' : '#ECF1F5',
   },
   suggestIconSearch: {
     backgroundColor: COLORS.accentDeep,
@@ -831,7 +834,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   suggestAdd: {
@@ -856,13 +859,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: 4,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   addingToText: {
     flexShrink: 1,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   suggestText: {
@@ -912,7 +915,7 @@ const styles = StyleSheet.create({
   footerRetryText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   loader: {
@@ -949,12 +952,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: 8,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   ideaText: {
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   retry: {
@@ -970,4 +973,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));

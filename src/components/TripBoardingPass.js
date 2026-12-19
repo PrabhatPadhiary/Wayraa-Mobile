@@ -6,15 +6,17 @@ import TicketShadow from './TicketShadow';
 import useHoldPress, { HOLD_MS } from '../hooks/useHoldPress';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { dayCount, daysUntil } from '../utils/tripDates';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { formatMoney } from '../utils/money';
-import { ticketColours } from '../utils/ticketColours';
+import { ticketColours, nightTicket } from '../utils/ticketColours';
 
 // The stub's text: the ticket's own ink, green while you're on the trip,
 // grey once it's over.
 const LIVE_INK = '#2E7D4F';
+const LIVE_INK_DARK = '#6FCF97';
 
 // Your part in the trip, as the Travellers sheet names it.
 const ROLES = {
@@ -23,6 +25,7 @@ const ROLES = {
   viewer: { label: 'Viewer' },
 };
 const DONE_INK = '#5E6B77';
+const DONE_INK_DARK = '#9AA7B3';
 
 export const PASS_HEIGHT = 174;
 // The card's thickness: its face sits this much above a darker edge, so
@@ -66,6 +69,7 @@ const PLANE = 16;
 
 /** A stretch of the dotted route: `share` of the line's room, dots spread evenly. */
 function RouteDots({ share, total, ink }) {
+  const styles = useStyles();
   const n = Math.max(1, Math.round(total * share));
   return (
     <View style={[styles.routeLine, { flex: share }]}>
@@ -144,12 +148,12 @@ export function tripPhase(trip) {
   return until > 0 ? 'upcoming' : 'now';
 }
 
-const TONES = {
-  todo: COLORS.accentDeep,
+const tonesFor = (COLORS, isDark) => ({
+  todo: COLORS.accentText,
   info: COLORS.primaryLight,
-  done: '#2F7A52',
+  done: isDark ? COLORS.success : '#2F7A52',
   over: COLORS.error,
-};
+});
 
 /**
  * What still needs doing on an upcoming or ongoing trip, from the list's
@@ -268,6 +272,9 @@ export default function TripBoardingPass({
   flatBottom = false,
   role,
 }) {
+  const styles = useStyles();
+  const { colors: COLORS, isDark } = useTheme();
+  const TONES = tonesFor(COLORS, isDark);
   const H = PASS_HEIGHT;
   const { notches } = PASS_TIP_SHAPE;
   // Presses in while held, with a tick when the menu opens.
@@ -287,9 +294,11 @@ export default function TripBoardingPass({
   const days = dayCount(trip.startDate, trip.endDate);
   const stub = stubInfo(trip);
   // The place's ticket colour (the same on Create and the trip page).
-  const { front } = ticketColours(place);
+  // Dark mode: the same ticket at night (deep card, pastel ink).
+  const day = ticketColours(place).front;
+  const front = isDark ? nightTicket(day) : day;
   const ink = front.ink;
-  const stubInk = stub.done ? DONE_INK : stub.live ? LIVE_INK : ink;
+  const stubInk = stub.done ? (isDark ? DONE_INK_DARK : DONE_INK) : stub.live ? (isDark ? LIVE_INK_DARK : LIVE_INK) : ink;
 
   const members = Array.isArray(trip.members) ? trip.members.slice(0, MAX_AVATARS) : [];
   const memberCount = typeof trip.memberCount === 'number' ? trip.memberCount : members.length;
@@ -345,13 +354,13 @@ export default function TripBoardingPass({
             <Defs>
               {/* Light falling on the top of the card, fading out by the middle. */}
               <SvgGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.42" />
+                <Stop offset="0" stopColor="#FFFFFF" stopOpacity={isDark ? 0.08 : 0.42} />
                 <Stop offset="0.45" stopColor="#FFFFFF" stopOpacity="0" />
               </SvgGradient>
             </Defs>
             {/* The edge (the card's thickness), peeking out under the face. */}
             {!flatBottom && (
-              <Path d={ticketPath(passW, H, { radius: RADIUS, notches })} fill={mix(front.bg, ink, 0.28)} />
+              <Path d={ticketPath(passW, H, { radius: RADIUS, notches })} fill={isDark ? mix(front.bg, '#000000', 0.4) : mix(front.bg, ink, 0.28)} />
             )}
             {[front.bg, 'url(#sheen)'].map((fill) => (
               <Path
@@ -487,7 +496,7 @@ export default function TripBoardingPass({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   // Layered for depth: a soft shadow far below (lifted off the page) and a
   // tight, darker one right under the edge (where it meets it).
   // iOS: the shadows follow what's drawn, notches included. Android can't
@@ -497,7 +506,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS,
     ...Platform.select({
       ios: {
-        shadowColor: '#1C2833',
+        shadowColor: COLORS.shadow,
         shadowOffset: { width: 0, height: 14 },
         shadowOpacity: 0.2,
         shadowRadius: 18,
@@ -509,7 +518,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS,
     ...Platform.select({
       ios: {
-        shadowColor: '#1C2833',
+        shadowColor: COLORS.shadow,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.2,
         shadowRadius: 3,
@@ -651,7 +660,7 @@ const styles = StyleSheet.create({
     fontSize: SIZES.xs,
     lineHeight: 15,
     fontFamily: 'DMMono_400Regular',
-    color: 'rgba(20,23,26,0.6)',
+    color: isDark ? 'rgba(230,236,241,0.65)' : 'rgba(20,23,26,0.6)',
     includeFontPadding: false,
   },
   fields: {
@@ -701,7 +710,7 @@ const styles = StyleSheet.create({
     marginLeft: 4,
     fontSize: SIZES.xs,
     fontFamily: 'DMMono_500Medium',
-    color: 'rgba(20,23,26,0.6)',
+    color: isDark ? 'rgba(230,236,241,0.65)' : 'rgba(20,23,26,0.6)',
     includeFontPadding: false,
   },
   tear: {
@@ -722,7 +731,7 @@ const styles = StyleSheet.create({
     marginVertical: STUB_INSET,
     marginRight: STUB_INSET,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.4)',
+    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.4)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: SIZES.spacing_sm,
@@ -736,7 +745,7 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: LIVE_INK,
+    backgroundColor: isDark ? LIVE_INK_DARK : LIVE_INK,
   },
   stubLabel: {
     fontSize: 9,
@@ -772,7 +781,7 @@ const styles = StyleSheet.create({
   progressFill: {
     height: 4,
     borderRadius: 2,
-    backgroundColor: LIVE_INK,
+    backgroundColor: isDark ? LIVE_INK_DARK : LIVE_INK,
   },
   // Semicircle cut-outs where the stub tears off (page colour, so they read as holes).
-});
+}));

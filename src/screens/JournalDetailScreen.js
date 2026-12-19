@@ -22,7 +22,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import Reanimated, { FadeIn, FadeInDown, Easing as REasing } from 'react-native-reanimated';
 import { SwapIcon, RevealImage, HeartPop } from '../components/Motion';
-import { COLORS, SIZES } from '../constants';
+import { SIZES } from '../constants';
+import { useTheme, themedStyles } from '../context/ThemeContext';
 import { fallbackGradientFor } from '../components/PlaceTile';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { timeAgo, tripWhen } from '../components/JournalCard';
@@ -45,7 +46,8 @@ import {
 } from '../services';
 import { showAlert } from '../components/AppDialog';
 import { useFocusEffect } from '@react-navigation/native';
-import { openStoryMenu, isMyStory, confirmBlock, openTraveller, shareStory } from '../utils/storyActions';
+import { storyMenuItems, isMyStory, confirmBlock, openTraveller, shareStory } from '../utils/storyActions';
+import { useMorphMenu } from '../components/MorphMenu';
 import LikesSheet from '../components/LikesSheet';
 import { JournalDetailSkeleton } from '../components/skeletons';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
@@ -77,6 +79,7 @@ const REPLIES_SHOWN = 2;
 const firstNameOf = (name) => (name || '').trim().split(/\s+/)[0] || '';
 
 function Avatar({ name, photoUrl, size = 36 }) {
+  const styles = useStyles();
   return (
     <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: avatarColorFor(name) }]}>
       {photoUrl
@@ -97,6 +100,7 @@ function Avatar({ name, photoUrl, size = 36 }) {
  */
 /** Placeholder lines for the story's text while it loads. */
 function StoryTextLoading() {
+  const styles = useStyles();
   return (
     <View style={styles.ghostText} accessibilityLabel="Loading the story">
       {[1, 0.92, 0.97, 0.6].map((w, i) => (
@@ -108,6 +112,7 @@ function StoryTextLoading() {
 
 /** Two placeholder comments while the real ones load (shaped like them). */
 function CommentsLoading() {
+  const styles = useStyles();
   return (
     <View accessibilityLabel="Loading comments">
       {[0.7, 0.45].map((w) => (
@@ -121,6 +126,8 @@ function CommentsLoading() {
 }
 
 export default function JournalDetailScreen({ navigation, route }) {
+  const styles = useStyles();
+  const { colors: COLORS, statusBar } = useTheme();
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
   // `photo` / `photoIndex`: the card photo it was opened from (Community),
@@ -129,6 +136,9 @@ export default function JournalDetailScreen({ navigation, route }) {
   const arrivedIndex = fromPhoto ? (fromIndex || 0) : null;
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  // The ⋯ over the photo grows into the story's menu.
+  const moreMenu = useMorphMenu();
+  const moreRef = useRef(null);
 
   // What we already have of it (the Community card's copy, or a story opened
   // before) draws at once; the whole story replaces it when it arrives.
@@ -534,7 +544,7 @@ export default function JournalDetailScreen({ navigation, route }) {
   if (!journal || (error && !partial)) {
     return (
       <View style={[styles.container, styles.center]}>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle={statusBar} />
         {error === 'offline' ? (
           <>
             <Ionicons name="cloud-offline-outline" size={44} color={COLORS.textMuted} />
@@ -691,7 +701,7 @@ export default function JournalDetailScreen({ navigation, route }) {
 
   return (
     <View style={[styles.container, styles.storyContainer]}>
-      <StatusBar barStyle={pastPhoto ? 'dark-content' : 'light-content'} />
+      <StatusBar barStyle={pastPhoto ? statusBar : 'light-content'} />
       {/* Keyboard: on iPhone the scroll view makes room itself and scrolls the
           comment box into view (the wrapper would only shrink the screen and
           leave the box under the keyboard); Android keeps the wrapper. */}
@@ -887,7 +897,7 @@ export default function JournalDetailScreen({ navigation, route }) {
                         } : {})}
                       >
                         <View style={styles.placeIcon}>
-                          <Feather name={PLACE_ICONS[p.category] || 'map-pin'} size={15} color={COLORS.accentDeep} />
+                          <Feather name={PLACE_ICONS[p.category] || 'map-pin'} size={15} color={COLORS.accentText} />
                         </View>
                         <View style={styles.placeBody}>
                           <Text style={styles.placeText} numberOfLines={1}>{p.placeName}</Text>
@@ -920,7 +930,7 @@ export default function JournalDetailScreen({ navigation, route }) {
                       : 'Dates, places and who\'s coming'}
                   </Text>
                 </View>
-                <Feather name="chevron-right" size={20} color={COLORS.accentDeep} />
+                <Feather name="chevron-right" size={20} color={COLORS.accentText} />
               </TouchableOpacity>
             )}
 
@@ -1116,16 +1126,25 @@ export default function JournalDetailScreen({ navigation, route }) {
         <Feather name="chevron-left" size={22} color={pastPhoto ? COLORS.textPrimary : COLORS.white} />
       </TouchableOpacity>
       <TouchableOpacity
-        style={[styles.roundButton, pastPhoto && styles.roundButtonPlain, { top: insets.top + SIZES.spacing_sm, right: SIZES.spacing_base }]}
-        onPress={() => openStoryMenu({
-          journal,
-          isMine: isMyStory(journal, myUserId),
-          signedIn: !!myUserId,
-          navigation,
-          onChanged: (j) => setJournal((prev) => ({ ...prev, ...j })),
-          onDeleted: () => navigation.goBack(),
-          onRemoved: () => navigation.goBack(),
-          onBlocked: () => navigation.goBack(),
+        ref={moreRef}
+        style={[styles.roundButton, pastPhoto && styles.roundButtonPlain, { top: insets.top + SIZES.spacing_sm, right: SIZES.spacing_base }, moreMenu.isHidden('story') && { opacity: 0 }]}
+        // The ⋯ grows into its menu (components/MorphMenu).
+        onPress={() => moreMenu.open(moreRef, {
+          key: 'story',
+          look: pastPhoto
+            ? { bg: 'rgba(0,0,0,0)', icon: 'ellipsis-horizontal', iconColor: COLORS.textPrimary }
+            : { bg: 'rgba(0,0,0,0.45)', icon: 'ellipsis-horizontal', iconColor: COLORS.white },
+          title: 'STORY',
+          items: storyMenuItems({
+            journal,
+            isMine: isMyStory(journal, myUserId),
+            signedIn: !!myUserId,
+            navigation,
+            onChanged: (j) => setJournal((prev) => ({ ...prev, ...j })),
+            onDeleted: () => navigation.goBack(),
+            onRemoved: () => navigation.goBack(),
+            onBlocked: () => navigation.goBack(),
+          }),
         })}
         accessibilityRole="button"
         accessibilityLabel="More options for this story"
@@ -1148,11 +1167,13 @@ export default function JournalDetailScreen({ navigation, route }) {
       />
       {/* iPhone: the refresh spinner, below the status bar (see RefreshSpinner). */}
       <RefreshSpinner refreshing={refreshing} top={insets.top} />
+      {/* The story's menu, grown out of the ⋯. */}
+      {moreMenu.element}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.backgroundWarm, // alpine frost (60%)
@@ -1184,7 +1205,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#EEF1F4',
+    backgroundColor: isDark ? '#1F2B36' : '#EEF1F4',
   },
   hiddenNoteText: {
     fontSize: SIZES.sm,
@@ -1203,7 +1224,7 @@ const styles = StyleSheet.create({
     right: 0,
     justifyContent: 'center',
     paddingHorizontal: 64, // clear of back and ⋯
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
@@ -1218,7 +1239,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   roundButtonDark: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.primaryFill,
   },
   topShade: {
     position: 'absolute',
@@ -1238,11 +1259,11 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.55)',
+    backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255,255,255,0.55)',
   },
   dotOn: {
     width: 16,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
 
   // The white sheet runs to the bottom of the screen (and past it when
@@ -1251,7 +1272,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   storyContainer: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   sheet: {
     flexGrow: 1,
@@ -1261,7 +1282,7 @@ const styles = StyleSheet.create({
     paddingTop: SIZES.spacing_lg,
     borderTopLeftRadius: SIZES.radius_xl,
     borderTopRightRadius: SIZES.radius_xl,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.surface,
   },
   destPill: {
     flexDirection: 'row',
@@ -1272,13 +1293,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_sm,
     paddingVertical: 4,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   destText: {
     flexShrink: 1, // a long route wraps inside the pill
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   title: {
@@ -1329,7 +1350,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SIZES.spacing_md,
     paddingVertical: 6,
     borderRadius: SIZES.radius_full,
-    backgroundColor: '#ECF1F5',
+    backgroundColor: isDark ? '#1F2B36' : '#ECF1F5',
   },
   factText: {
     fontSize: SIZES.sm,
@@ -1348,12 +1369,12 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: SIZES.radius_full,
     borderWidth: 1,
-    borderColor: '#F9D3C8',
+    borderColor: isDark ? '#4A2A1F' : '#F9D3C8',
   },
   vibeText: {
     fontSize: SIZES.xs,
     fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentDeep,
+    color: COLORS.accentText,
     includeFontPadding: false,
   },
   paragraph: {
@@ -1368,7 +1389,7 @@ const styles = StyleSheet.create({
     marginTop: SIZES.spacing_lg,
     padding: SIZES.spacing_base,
     borderRadius: SIZES.radius_lg,
-    backgroundColor: '#FCEDE8',
+    backgroundColor: isDark ? '#3A2119' : '#FCEDE8',
   },
   tipsHead: {
     flexDirection: 'row',
@@ -1417,7 +1438,7 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius_md,
     backgroundColor: COLORS.cardBackground,
     borderWidth: 1,
-    borderColor: '#E9EDF1',
+    borderColor: isDark ? '#1F2B36' : '#E9EDF1',
   },
   placeIcon: {
     width: 32,
@@ -1425,7 +1446,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FDEFEA',
+    backgroundColor: isDark ? '#3A2119' : '#FDEFEA',
   },
   placeBody: {
     flex: 1,
@@ -1504,9 +1525,9 @@ const styles = StyleSheet.create({
     marginTop: SIZES.spacing_xl,
     padding: SIZES.spacing_base,
     borderRadius: SIZES.radius_lg,
-    backgroundColor: '#FDF1EE',
+    backgroundColor: isDark ? '#3A2119' : '#FDF1EE',
     borderWidth: 1,
-    borderColor: '#F9D6CC',
+    borderColor: isDark ? '#6A3424' : '#F9D6CC',
   },
   planIcon: {
     width: 40,
@@ -1724,4 +1745,4 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     includeFontPadding: false,
   },
-});
+}));
