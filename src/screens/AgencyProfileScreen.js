@@ -279,7 +279,6 @@ export default function AgencyProfileScreen({ navigation, route }) {
         placeholder="e.g. Himalayan Trails"
         maxLength={80}
         autoCapitalize="words"
-        autoFocus={registering}
         returnKeyType="next"
         submitBehavior="submit"
         onSubmitEditing={() => refs.city.current?.focus()}
@@ -465,9 +464,10 @@ export default function AgencyProfileScreen({ navigation, route }) {
                 city={form.city}
                 logoUri={logoUri}
                 contacts={contactsOf(form)}
-                onPickLogo={registering ? undefined : onLogoPress}
+                onPickLogo={onLogoPress}
                 logoBusy={logoBusy}
               />
+              {!logoUri && <Text style={styles.logoHint}>Tap the square to add your logo.</Text>}
 
               <View style={styles.formArea}>
                 {registering ? renderStep() : (
@@ -569,6 +569,14 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   sectionGap: { marginTop: SIZES.spacing_lg },
+  logoHint: {
+    marginTop: SIZES.spacing_sm,
+    marginLeft: SIZES.spacing_xs,
+    fontSize: SIZES.xs,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
   formArea: { marginTop: SIZES.spacing_xl },
   stepTitle: {
     fontSize: 24,
