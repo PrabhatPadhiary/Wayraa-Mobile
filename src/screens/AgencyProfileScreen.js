@@ -33,7 +33,7 @@ import {
 import { localDigits, prettyLocal, isFullNumber, phoneForSave, whatsAppForSave, numbersFrom } from '../utils/agencyPhone';
 
 const ALL_INDIA = 'All of India';
-const STEPS = 3;
+const STEPS = 4;
 
 const formFrom = (a) => ({
   name: a?.name || '',
@@ -394,6 +394,7 @@ export default function AgencyProfileScreen({ navigation, route }) {
     { title: 'What\'s your agency called?', text: 'This is the name customers see on every trip you send.' },
     { title: 'Add your logo', text: 'It sits on your trips next to your name. A square logo looks best.' },
     { title: 'How do customers reach you?', text: 'Each one becomes a button on your trips. Most customers will tap WhatsApp.' },
+    { title: 'Here\'s how customers will see you', text: 'On every trip you send. Go back to change anything, or edit it later.' },
   ];
   const enter = (dir > 0 ? FadeInRight : FadeInLeft).duration(260);
 
@@ -432,6 +433,9 @@ export default function AgencyProfileScreen({ navigation, route }) {
         </View>
       )}
       {step === 2 && contactFields}
+      {step === 3 && (
+        <AgencyPreview name={form.name} city={form.city} logoUri={logoUri} contacts={contactsOf(form)} />
+      )}
     </Animated.View>
   );
 
@@ -457,21 +461,27 @@ export default function AgencyProfileScreen({ navigation, route }) {
                 </View>
               )}
 
-              {/* How customers see you, live */}
-              <Text style={styles.sectionTitle}>How customers see you</Text>
-              <AgencyPreview
-                name={form.name}
-                city={form.city}
-                logoUri={logoUri}
-                contacts={contactsOf(form)}
-                onPickLogo={onLogoPress}
-                logoBusy={logoBusy}
-              />
-              {!logoUri && <Text style={styles.logoHint}>Tap the square to add your logo.</Text>}
-
               <View style={styles.formArea}>
                 {registering ? renderStep() : (
                   <Animated.View entering={FadeInDown.duration(320)}>
+                    {/* Logo: tap to change */}
+                    <View style={styles.logoRow}>
+                      <Pressable
+                        onPress={onLogoPress}
+                        disabled={logoBusy}
+                        style={({ pressed }) => [styles.logoTile, pressed && styles.pressed]}
+                        accessibilityRole="button"
+                        accessibilityLabel={logoUri ? 'Change your logo' : 'Add your logo'}
+                      >
+                        {logoUri
+                          ? <Image source={{ uri: logoUri }} style={styles.logoTileImage} contentFit="cover" />
+                          : <Ionicons name="image-outline" size={24} color={COLORS.accent} />}
+                        {logoBusy && <View style={styles.logoTileBusy}><ActivityIndicator color={COLORS.white} /></View>}
+                      </Pressable>
+                      <TouchableOpacity onPress={onLogoPress} disabled={logoBusy} accessibilityRole="button">
+                        <Text style={styles.linkText}>{logoUri ? 'Change logo' : 'Add your logo'}</Text>
+                      </TouchableOpacity>
+                    </View>
                     <Text style={styles.sectionTitle}>Your agency</Text>
                     {nameFields}
                     <Text style={[styles.sectionTitle, styles.sectionGap]}>How customers reach you</Text>
@@ -569,15 +579,28 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   sectionGap: { marginTop: SIZES.spacing_lg },
-  logoHint: {
-    marginTop: SIZES.spacing_sm,
-    marginLeft: SIZES.spacing_xs,
-    fontSize: SIZES.xs,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textMuted,
-    includeFontPadding: false,
+  formArea: {},
+  logoRow: { flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_md, marginBottom: SIZES.spacing_lg },
+  logoTile: {
+    width: 64,
+    height: 64,
+    borderRadius: 18,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: PALETTE.orangeTint,
   },
-  formArea: { marginTop: SIZES.spacing_xl },
+  logoTileImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  logoTileBusy: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(28,40,51,0.45)',
+  },
   stepTitle: {
     fontSize: 24,
     lineHeight: 30,
