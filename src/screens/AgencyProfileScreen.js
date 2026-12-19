@@ -21,6 +21,7 @@ import { ScreenHeader } from '../components';
 import { showAlert } from '../components/AppDialog';
 import AgencyPreview from '../components/AgencyPreview';
 import AgencyWelcome from '../components/AgencyWelcome';
+import RegionPickerSheet from '../components/RegionPickerSheet';
 import { SaveLabel, useSaveConfirm, useShake } from '../components/Motion';
 import {
   getMyAgency,
@@ -32,7 +33,6 @@ import {
 } from '../services';
 import { localDigits, prettyLocal, isFullNumber, phoneForSave, whatsAppForSave, numbersFrom } from '../utils/agencyPhone';
 
-const ALL_INDIA = 'All of India';
 const STEPS = 4;
 
 const formFrom = (a) => ({
@@ -112,11 +112,11 @@ export default function AgencyProfileScreen({ navigation, route }) {
   const [pendingLogo, setPendingLogo] = useState(null);
   const [error, setError] = useState('');
   const [welcome, setWelcome] = useState(false);
+  const [regionOpen, setRegionOpen] = useState(false);
   const [saved, confirmSaved] = useSaveConfirm();
   const [shakeStyle, shake] = useShake();
   const refs = {
     name: useRef(null),
-    city: useRef(null),
     phone: useRef(null),
     whatsApp: useRef(null),
     email: useRef(null),
@@ -260,18 +260,6 @@ export default function AgencyProfileScreen({ navigation, route }) {
   const logoUri = registering ? pendingLogo?.uri : agency?.logoUrl;
 
   // ── Pieces shared by the steps and the edit form ──
-  const cityChip = form.city.trim() !== ALL_INDIA && (
-    <TouchableOpacity
-      style={styles.suggest}
-      onPress={() => set('city')(ALL_INDIA)}
-      accessibilityRole="button"
-      accessibilityLabel="Operate across India"
-    >
-      <Ionicons name="flag-outline" size={13} color={COLORS.accentDeep} />
-      <Text style={styles.suggestText}>{ALL_INDIA}</Text>
-    </TouchableOpacity>
-  );
-
   const nameFields = (
     <View style={styles.group}>
       <Field
@@ -284,27 +272,28 @@ export default function AgencyProfileScreen({ navigation, route }) {
         placeholder="e.g. Himalayan Trails"
         maxLength={80}
         autoCapitalize="words"
-        returnKeyType="next"
-        submitBehavior="submit"
-        onSubmitEditing={() => refs.city.current?.focus()}
-      />
-      <Field
-        icon="location-outline"
-        label="Based in"
-        optional
-        last
-        {...focusProps('city')}
-        value={form.city}
-        onChangeText={set('city')}
-        placeholder="A city, a state, or all of India"
-        maxLength={80}
-        autoCapitalize="words"
         returnKeyType={registering ? 'done' : 'next'}
         submitBehavior={registering ? 'blurAndSubmit' : 'submit'}
         onSubmitEditing={() => (registering ? next() : refs.phone.current?.focus())}
+      />
+      {/* Based in: picked from a list (All of India, a state or UT) */}
+      <Pressable
+        onPress={() => { setFocused(null); setRegionOpen(true); }}
+        style={({ pressed }) => [styles.field, pressed && styles.fieldPressed]}
+        accessibilityRole="button"
+        accessibilityLabel={form.city ? `Based in ${form.city}. Change` : 'Choose where you are based'}
       >
-        {cityChip}
-      </Field>
+        <View style={styles.fieldIcon}>
+          <Ionicons name="location-outline" size={17} color={COLORS.textSecondary} />
+        </View>
+        <View style={styles.fieldBody}>
+          <Text style={styles.label}>Based in<Text style={styles.labelHint}>  Optional</Text></Text>
+          <Text style={[styles.pickValue, !form.city && styles.pickPlaceholder]} numberOfLines={1}>
+            {form.city || 'All of India, or a state'}
+          </Text>
+        </View>
+        <Ionicons name="chevron-down" size={18} color={COLORS.textMuted} style={styles.pickChevron} />
+      </Pressable>
     </View>
   );
 
@@ -546,6 +535,12 @@ export default function AgencyProfileScreen({ navigation, route }) {
           </TouchableOpacity>
         )}
       />
+      <RegionPickerSheet
+        visible={regionOpen}
+        value={form.city}
+        onPick={(r) => { set('city')(r); setRegionOpen(false); }}
+        onClose={() => setRegionOpen(false)}
+      />
       <AgencyWelcome
         visible={welcome}
         agency={agency}
@@ -644,6 +639,10 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.backgroundWarm,
   },
   fieldIconOn: { backgroundColor: PALETTE.orangeTint },
+  fieldPressed: { backgroundColor: '#FBFCFD' },
+  pickValue: { paddingVertical: 6, fontSize: SIZES.md, fontFamily: 'Poppins_500Medium', color: COLORS.textPrimary, includeFontPadding: false },
+  pickPlaceholder: { color: COLORS.textLight },
+  pickChevron: { alignSelf: 'center' },
   waIcon: { marginTop: 0, backgroundColor: '#1FA855' },
   fieldBody: { flex: 1, minWidth: 0 },
   label: { fontSize: SIZES.xs, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMuted, includeFontPadding: false },
@@ -660,19 +659,6 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     includeFontPadding: false,
   },
-  suggest: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 5,
-    marginTop: 4,
-    marginBottom: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: PALETTE.orangeTint,
-  },
-  suggestText: { fontSize: SIZES.xs, fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep, includeFontPadding: false },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
