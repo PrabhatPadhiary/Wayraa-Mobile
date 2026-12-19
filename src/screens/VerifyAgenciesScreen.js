@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import { ScreenHeader } from '../components';
 import { showAlert } from '../components/AppDialog';
-import { initialsOf } from '../components/AgencyPreview';
+import { initialsOf, VerifiedTick } from '../components/AgencyPreview';
 import { getAllAgencies, setAgencyVerified } from '../services';
 
 /**
@@ -62,7 +62,7 @@ export default function VerifyAgenciesScreen({ navigation }) {
         <View style={styles.text}>
           <View style={styles.nameRow}>
             <Text style={styles.name} numberOfLines={1}>{a.name}</Text>
-            {a.verified && <Ionicons name="checkmark-circle" size={16} color={COLORS.success} />}
+            {a.verified && <VerifiedTick />}
           </View>
           <Text style={styles.meta} numberOfLines={1}>{[a.city, a.ownerName].filter(Boolean).join(' · ')}</Text>
           {!!a.ownerEmail && <Text style={styles.meta} numberOfLines={1}>{a.ownerEmail}</Text>}

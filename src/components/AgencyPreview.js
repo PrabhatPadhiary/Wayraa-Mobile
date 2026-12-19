@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 
 export const initialsOf = (name) => String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
@@ -13,10 +13,31 @@ const TILES = [
   { key: 'website', label: 'Website', icon: 'globe-outline' },
 ];
 
-/** "Verified" tick next to an agency's name (Wayraa checked it). */
-export function VerifiedTick({ size = 16 }) {
-  return <Ionicons name="checkmark-circle" size={size} color={COLORS.success} accessibilityLabel="Verified agency" />;
+/** "Verified" next to an agency's name (Wayraa checked it): a seal and the word. */
+export function VerifiedTick({ size = 14 }) {
+  return (
+    <View style={badge.wrap} accessible accessibilityLabel="Verified agency">
+      <MaterialCommunityIcons name="check-decagram" size={size} color={VERIFIED_GREEN} />
+      <Text style={badge.text}>Verified</Text>
+    </View>
+  );
 }
+
+const VERIFIED_GREEN = '#237A4B';
+const badge = StyleSheet.create({
+  wrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    flexShrink: 0,
+    paddingLeft: 5,
+    paddingRight: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#E6F4EC',
+  },
+  text: { fontSize: 11, fontFamily: 'Poppins_600SemiBold', color: VERIFIED_GREEN, includeFontPadding: false },
+});
 
 /**
  * The agency as customers see it on a trip, centred: "Trip planned by", the
@@ -104,7 +125,7 @@ export default function AgencyPreview({ name, city, logoUri, verified, contacts 
         <Text style={[styles.name, !name?.trim() && styles.placeholder]} numberOfLines={1}>
           {name?.trim() || 'Your agency name'}
         </Text>
-        {verified && <VerifiedTick size={17} />}
+        {verified && <VerifiedTick />}
       </View>
       {!!city?.trim() && (
         <View style={styles.metaRow}>
@@ -172,7 +193,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.white,
   },
   initials: { fontSize: 22, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: SIZES.spacing_md, maxWidth: '100%' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: SIZES.spacing_md, maxWidth: '100%' },
   name: { flexShrink: 1, fontSize: SIZES.lg + 1, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   placeholder: { color: COLORS.textLight },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 3, maxWidth: '100%' },
