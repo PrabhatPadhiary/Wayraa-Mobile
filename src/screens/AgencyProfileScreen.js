@@ -563,7 +563,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: SIZES.spacing_base, paddingBottom: 140 },
   loading: { marginTop: 60 },
   backButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontSize: SIZES.lg + 2 },
+  headerTitle: { fontSize: SIZES.lg + 2, lineHeight: 26 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
   progress: { flexDirection: 'row', gap: 6, marginBottom: SIZES.spacing_lg },
   progressBar: {
