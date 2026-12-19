@@ -128,8 +128,13 @@ export default function AgencyProfileScreen({ navigation, route }) {
   const dirty = !!agency && JSON.stringify(payloadOf(formFrom(agency))) !== JSON.stringify(payloadOf(form));
 
   useEffect(() => {
+    // The fresh answer can land after typing has started: only refill the
+    // form when it brings a saved agency (never wipe what's being typed).
     getMyAgency()
-      .then((a) => { setAgency(a); setForm(formFrom(a)); })
+      .then((a) => {
+        setAgency(a);
+        if (a) setForm(formFrom(a));
+      })
       .catch(() => setAgency((prev) => (prev === undefined ? null : prev)));
   }, []);
 
