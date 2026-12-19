@@ -173,6 +173,8 @@ export {
   uploadAgencyLogo,
   removeAgencyLogo,
   setAgencyTrip,
+  getAllAgencies,
+  setAgencyVerified,
   getPublicTrip,
   getMyTripFromLink,
   joinFromPublicLink,

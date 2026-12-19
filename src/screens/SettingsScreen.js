@@ -312,7 +312,10 @@ export default function SettingsScreen({ navigation }) {
                   last={!profile?.isModerator}
                 />
                 {profile?.isModerator && (
-                  <Row icon="flag" label="Reports to review" onPress={() => navigation.navigate('Reports')} last />
+                  <Row icon="flag" label="Reports to review" onPress={() => navigation.navigate('Reports')} />
+                )}
+                {profile?.isModerator && (
+                  <Row icon="check-circle" label="Agencies to verify" onPress={() => navigation.navigate('VerifyAgencies')} last />
                 )}
               </View>
             </View>

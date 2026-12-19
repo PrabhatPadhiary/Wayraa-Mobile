@@ -91,6 +91,25 @@ export async function removeAgencyLogo() {
   return remember((await response.json())?.agency);
 }
 
+// ── Verifying agencies (moderators only) ──
+
+/** Every agency, newest first: [{ userId, name, logoUrl, city, phone, whatsApp, email, website, verified, ownerName, ownerEmail, createdAt }] */
+export async function getAllAgencies() {
+  const response = await authed('/agencies');
+  if (!response.ok) throw await errorFrom(response, 'Could not load agencies');
+  return response.json();
+}
+
+/** Mark an agency verified (it shows on its trips) or not. */
+export async function setAgencyVerified(userId, verified) {
+  const response = await authed(`/agencies/${encodeURIComponent(userId)}/verified`, {
+    method: 'PUT',
+    body: JSON.stringify({ verified }),
+  });
+  if (!response.ok) throw await errorFrom(response, 'Could not change it');
+  return response.json();
+}
+
 /** Make a trip an agency trip (its public link turns on) or a personal one. Owner only. */
 export async function setAgencyTrip(tripId, isAgencyTrip) {
   const response = await authed(`/trips/${encodeURIComponent(tripId)}/agency`, {

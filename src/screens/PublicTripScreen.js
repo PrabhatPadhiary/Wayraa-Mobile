@@ -7,18 +7,17 @@ import {
   ScrollView,
   StatusBar,
   ActivityIndicator,
-  Linking,
 } from 'react-native';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import PlaceImage from '../components/PlaceImage';
+import AgencyTripCard from '../components/AgencyTripCard';
 import { COLORS, SIZES } from '../constants';
 import useAuth from '../hooks/useAuth';
 import { showSignIn } from '../components/SignInHost';
 import { showAlert } from '../components/AppDialog';
-import { getPublicTrip, getMyTripFromLink, joinFromPublicLink, agencyContactLinks } from '../services';
+import { getPublicTrip, getMyTripFromLink, joinFromPublicLink } from '../services';
 
 const DAY = 86400000;
 const CATEGORY = {
@@ -51,7 +50,6 @@ function timeLabel(item) {
   const s = slotOf(item);
   return s === 'anytime' ? 'Any time' : s[0].toUpperCase() + s.slice(1);
 }
-const initialsOf = (name) => String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
 /** Every day of the trip with its plans (as the website's /t/<id> page). */
 function buildDays(trip) {
@@ -143,8 +141,6 @@ export default function PublicTripScreen({ navigation, route }) {
 
   const days = useMemo(() => (trip ? buildDays(trip) : []), [trip]);
   const stays = useMemo(() => (trip?.destinations || []).flatMap((d) => (d.stays || []).map((s) => ({ ...s, stopName: d.name }))), [trip]);
-  const contacts = agencyContactLinks(trip?.agency, trip?.name);
-  const open = (url) => url && Linking.openURL(url).catch(() => {});
 
   const back = (
     <TouchableOpacity
@@ -222,40 +218,7 @@ export default function PublicTripScreen({ navigation, route }) {
 
           {/* The agency */}
           {!!agency && (
-            <View style={styles.card}>
-              <View style={styles.agencyRow}>
-                <View style={styles.agencyLogo}>
-                  {agency.logoUrl
-                    ? <Image source={{ uri: agency.logoUrl }} style={styles.agencyLogoImage} contentFit="cover" />
-                    : <Text style={styles.agencyInitials}>{initialsOf(agency.name)}</Text>}
-                </View>
-                <View style={styles.flex}>
-                  <Text style={styles.kicker}>YOUR TRAVEL AGENCY</Text>
-                  <Text style={styles.agencyName}>{agency.name}</Text>
-                  {!!agency.city && <Text style={styles.agencyCity}>{agency.city}</Text>}
-                </View>
-              </View>
-              <View style={styles.chips}>
-                {!!contacts.whatsApp && (
-                  <TouchableOpacity style={[styles.chip, styles.chipWa]} onPress={() => open(contacts.whatsApp)} accessibilityRole="button">
-                    <Ionicons name="logo-whatsapp" size={16} color={COLORS.white} />
-                    <Text style={[styles.chipText, styles.chipTextWa]}>WhatsApp</Text>
-                  </TouchableOpacity>
-                )}
-                {!!contacts.call && (
-                  <TouchableOpacity style={styles.chip} onPress={() => open(contacts.call)} accessibilityRole="button">
-                    <Ionicons name="call-outline" size={15} color={COLORS.textPrimary} />
-                    <Text style={styles.chipText}>Call</Text>
-                  </TouchableOpacity>
-                )}
-                {!!contacts.email && (
-                  <TouchableOpacity style={styles.chip} onPress={() => open(contacts.email)} accessibilityRole="button">
-                    <Ionicons name="mail-outline" size={15} color={COLORS.textPrimary} />
-                    <Text style={styles.chipText}>Email</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
+            <AgencyTripCard agency={agency} tripName={trip.name} style={styles.agencyCard} />
           )}
 
           {/* Live updates (agency trips) */}
@@ -350,19 +313,9 @@ const styles = StyleSheet.create({
   routeName: { flexShrink: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_500Medium', color: COLORS.textPrimary, includeFontPadding: false },
   description: { marginTop: SIZES.spacing_base, fontSize: SIZES.sm, lineHeight: 21, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary },
   card: { marginTop: SIZES.spacing_md, padding: SIZES.spacing_base, borderRadius: SIZES.radius_lg, backgroundColor: COLORS.white },
-  agencyRow: { flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_md },
-  agencyLogo: { width: 48, height: 48, borderRadius: 14, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.primary },
   // The logo fills its rounded square.
-  agencyLogoImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  agencyInitials: { fontSize: SIZES.base, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
   kicker: { fontSize: 10, letterSpacing: 0.6, fontFamily: 'Poppins_700Bold', color: COLORS.textMuted, includeFontPadding: false },
-  agencyName: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
-  agencyCity: { fontSize: SIZES.xs, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SIZES.spacing_sm, marginTop: SIZES.spacing_md },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, backgroundColor: '#EEF2F4' },
-  chipWa: { backgroundColor: '#1FA855' },
-  chipText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
-  chipTextWa: { color: COLORS.white },
+  agencyCard: { marginTop: SIZES.spacing_md, marginBottom: 0 },
   updates: { backgroundColor: '#FDEFEA' },
   updatesTitle: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   updatesText: { marginTop: 4, fontSize: SIZES.sm, lineHeight: 20, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },

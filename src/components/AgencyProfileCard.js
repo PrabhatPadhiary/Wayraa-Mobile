@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import { PressScale } from './Motion';
-import { initialsOf } from './AgencyPreview';
+import { initialsOf, VerifiedTick } from './AgencyPreview';
 
 /**
  * On Profile. A personal account: "Run a travel agency?", the way in to
@@ -27,7 +27,10 @@ export default function AgencyProfileCard({ agency, onPress }) {
         </View>
         <View style={styles.text}>
           <Text style={styles.kicker}>YOUR AGENCY</Text>
-          <Text style={styles.mineName} numberOfLines={1}>{agency.name}</Text>
+          <View style={styles.nameRow}>
+            <Text style={styles.mineName} numberOfLines={1}>{agency.name}</Text>
+            {!!agency.verified && <VerifiedTick size={15} />}
+          </View>
           <Text style={styles.mineSub} numberOfLines={1}>{agency.city ? `${agency.city} · ` : ''}On every trip you send</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
@@ -160,6 +163,7 @@ const styles = StyleSheet.create({
   logoImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   initials: { fontSize: SIZES.base, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
   kicker: { fontSize: 10, letterSpacing: 0.6, fontFamily: 'Poppins_700Bold', color: COLORS.accentDeep, includeFontPadding: false },
-  mineName: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  mineName: { flexShrink: 1, fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   mineSub: { fontSize: SIZES.xs, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
 });

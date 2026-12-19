@@ -2,32 +2,34 @@ import React from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS, SIZES, PALETTE } from '../constants';
+import { COLORS, SIZES } from '../constants';
 
 export const initialsOf = (name) => String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
-const CHIPS = [
+const ACTIONS = [
   { key: 'whatsApp', label: 'WhatsApp', icon: 'logo-whatsapp', wa: true },
-  { key: 'phone', label: 'Call', icon: 'call-outline' },
-  { key: 'email', label: 'Email', icon: 'mail-outline' },
+  { key: 'phone', label: 'Call', icon: 'call' },
+  { key: 'email', label: 'Email', icon: 'mail' },
   { key: 'website', label: 'Website', icon: 'globe-outline' },
 ];
-const chipIn = FadeIn.duration(200);
-const chipOut = FadeOut.duration(120);
-const move = LinearTransition.duration(220);
+
+/** "Verified" tick next to an agency's name (Wayraa checked it). */
+export function VerifiedTick({ size = 16 }) {
+  return <Ionicons name="checkmark-circle" size={size} color={COLORS.success} accessibilityLabel="Verified agency" />;
+}
 
 /**
- * The agency as customers see it on a trip (logo, name, city, contact
- * buttons), drawn from what's typed so far. Used live above the agency form
- * and in the "You're an agency now" moment.
+ * The agency as customers see it on a trip: logo, name (with the verified
+ * tick), "Travel agency · where", then its contact actions. Minimal: white,
+ * a hairline, no decoration.
  *
- * @param {{ whatsApp?, phone?, email?, website? }} contacts  truthy = filled
- * @param {() => void} [onPickLogo]  makes the logo a button (with a camera badge)
+ * @param {{ whatsApp?, phone?, email?, website? }} contacts  truthy = shown
+ * @param {(key) => void} [onAction]  makes the actions buttons (on a trip)
+ * @param {React.ReactNode} [footer]  replaces the actions (e.g. "Send to customers")
+ * @param {() => void} [onPickLogo]   makes the logo a button (with a camera badge)
  */
-export default function AgencyPreview({ name, city, logoUri, contacts = {}, onPickLogo, logoBusy, style }) {
-  const shown = CHIPS.filter((c) => !!contacts[c.key]);
+export default function AgencyPreview({ name, city, logoUri, verified, contacts = {}, onAction, footer, onPickLogo, logoBusy, style }) {
+  const shown = ACTIONS.filter((a) => !!contacts[a.key]);
   const logo = (
     <View style={styles.logo}>
       {logoUri ? (
@@ -35,7 +37,7 @@ export default function AgencyPreview({ name, city, logoUri, contacts = {}, onPi
       ) : name?.trim() ? (
         <Text style={styles.initials}>{initialsOf(name)}</Text>
       ) : (
-        <Ionicons name="briefcase" size={24} color="rgba(255,255,255,0.85)" />
+        <Ionicons name="briefcase" size={22} color="rgba(255,255,255,0.85)" />
       )}
       {logoBusy && (
         <View style={styles.logoBusy}>
@@ -45,96 +47,88 @@ export default function AgencyPreview({ name, city, logoUri, contacts = {}, onPi
     </View>
   );
 
+  const action = (a) => {
+    const body = (
+      <>
+        <View style={[styles.actionIcon, a.wa && styles.actionIconWa]}>
+          <Ionicons name={a.icon} size={18} color={a.wa ? COLORS.white : COLORS.textPrimary} />
+        </View>
+        <Text style={styles.actionLabel}>{a.label}</Text>
+      </>
+    );
+    return onAction ? (
+      <Pressable
+        key={a.key}
+        onPress={() => onAction(a.key)}
+        style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityLabel={a.label}
+      >
+        {body}
+      </Pressable>
+    ) : <View key={a.key} style={styles.action}>{body}</View>;
+  };
+
   return (
     <View style={[styles.card, style]}>
-      {/* A business card: a slate band on top, the logo over its edge */}
-      <LinearGradient colors={[PALETTE.slateDark, PALETTE.slate]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.band}>
-        <View style={[styles.bandRing, styles.bandRingA]} />
-        <View style={[styles.bandRing, styles.bandRingB]} />
-        <Text style={styles.bandKicker}>YOUR TRAVEL AGENCY</Text>
-      </LinearGradient>
-      <View style={styles.body}>
-        <View style={styles.logoWrap}>
-          {onPickLogo ? (
-            <Pressable
-              onPress={onPickLogo}
-              disabled={logoBusy}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel={logoUri ? 'Change your logo' : 'Add your logo'}
-              style={({ pressed }) => [pressed && styles.pressed]}
-            >
-              {logo}
-              <View style={styles.cameraBadge}>
-                <Ionicons name={logoUri ? 'pencil' : 'camera'} size={12} color={COLORS.white} />
-              </View>
-            </Pressable>
-          ) : logo}
-        </View>
-        <Text style={[styles.name, !name?.trim() && styles.placeholder]} numberOfLines={2}>
-          {name?.trim() || 'Your agency name'}
-        </Text>
-        {!!city?.trim() && (
-          <View style={styles.cityRow}>
-            <Ionicons name="location-sharp" size={13} color={COLORS.accent} />
-            <Text style={styles.city} numberOfLines={1}>{city.trim()}</Text>
-          </View>
-        )}
-      <Animated.View style={styles.chips} layout={move}>
-        {shown.length ? shown.map((c) => (
-          <Animated.View
-            key={c.key}
-            entering={chipIn}
-            exiting={chipOut}
-            layout={move}
-            style={[styles.chip, c.wa && styles.chipWa]}
+      <View style={styles.row}>
+        {onPickLogo ? (
+          <Pressable
+            onPress={onPickLogo}
+            disabled={logoBusy}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={logoUri ? 'Change your logo' : 'Add your logo'}
+            style={({ pressed }) => [pressed && styles.pressed]}
           >
-            <Ionicons name={c.icon} size={14} color={c.wa ? COLORS.white : COLORS.textPrimary} />
-            <Text style={[styles.chipText, c.wa && styles.chipTextWa]}>{c.label}</Text>
-          </Animated.View>
-        )) : (
-          <Animated.View key="empty" entering={chipIn} exiting={chipOut} style={styles.chipEmpty}>
-            <Text style={styles.chipEmptyText}>Your contact buttons show here</Text>
-          </Animated.View>
-        )}
-      </Animated.View>
+            {logo}
+            <View style={styles.cameraBadge}>
+              <Ionicons name={logoUri ? 'pencil' : 'camera'} size={11} color={COLORS.white} />
+            </View>
+          </Pressable>
+        ) : logo}
+        <View style={styles.text}>
+          <View style={styles.nameRow}>
+            <Text style={[styles.name, !name?.trim() && styles.placeholder]} numberOfLines={1}>
+              {name?.trim() || 'Your agency name'}
+            </Text>
+            {verified && <VerifiedTick />}
+          </View>
+          <Text style={styles.meta} numberOfLines={1}>
+            {verified ? 'Verified travel agency' : 'Travel agency'}{city?.trim() ? ` · ${city.trim()}` : ''}
+          </Text>
+        </View>
       </View>
+
+      <View style={styles.divider} />
+      {footer || (shown.length ? (
+        <View style={styles.actions}>{shown.map(action)}</View>
+      ) : (
+        <Text style={styles.noActions}>Your contact buttons show here</Text>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    overflow: 'hidden',
-    borderRadius: SIZES.radius_lg,
+    padding: SIZES.spacing_base + 2,
+    borderRadius: 22,
     backgroundColor: COLORS.white,
-    shadowColor: '#2B3F51',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.1,
-    shadowRadius: 24,
-    elevation: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#DDE3E8',
   },
-  band: { height: 64, paddingHorizontal: SIZES.spacing_base, paddingTop: 14, overflow: 'hidden' },
-  bandKicker: { alignSelf: 'flex-end', fontSize: 10, letterSpacing: 0.8, fontFamily: 'Poppins_700Bold', color: 'rgba(255,255,255,0.75)', includeFontPadding: false },
-  bandRing: { position: 'absolute', borderRadius: 999, borderWidth: 18, borderColor: 'rgba(255,255,255,0.05)' },
-  bandRingA: { width: 160, height: 160, right: -50, top: -70 },
-  bandRingB: { width: 90, height: 90, right: 70, top: 20, borderColor: 'rgba(217,72,28,0.18)', borderWidth: 12 },
-  body: { paddingHorizontal: SIZES.spacing_base, paddingBottom: SIZES.spacing_base },
-  logoWrap: { alignSelf: 'flex-start', marginTop: -32 },
-  cityRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-  pressed: { opacity: 0.8, transform: [{ scale: 0.96 }] },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  pressed: { opacity: 0.75 },
   logo: {
-    width: 64,
-    height: 64,
-    borderRadius: 18,
-    borderWidth: 3,
-    borderColor: COLORS.white,
+    width: 52,
+    height: 52,
+    borderRadius: 15,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: COLORS.primary,
   },
-  // The logo fills its rounded square.
   logoImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   logoBusy: {
     position: 'absolute',
@@ -148,42 +142,35 @@ const styles = StyleSheet.create({
   },
   cameraBadge: {
     position: 'absolute',
-    right: -5,
-    bottom: -5,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    right: -4,
+    bottom: -4,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: COLORS.accent,
     borderWidth: 2,
     borderColor: COLORS.white,
   },
-  initials: { fontSize: 20, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
-  name: { marginTop: SIZES.spacing_sm, fontSize: SIZES.lg + 2, lineHeight: 26, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  initials: { fontSize: 18, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
+  text: { flex: 1, minWidth: 0 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  name: { flexShrink: 1, fontSize: 17, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   placeholder: { color: COLORS.textLight },
-  city: { flexShrink: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SIZES.spacing_sm, marginTop: SIZES.spacing_md, minHeight: 34 },
-  chip: {
-    flexDirection: 'row',
+  meta: { marginTop: 2, fontSize: 13, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, includeFontPadding: false },
+  divider: { height: StyleSheet.hairlineWidth, marginVertical: SIZES.spacing_base, backgroundColor: '#E3E9ED' },
+  actions: { flexDirection: 'row' },
+  action: { flex: 1, alignItems: 'center', gap: 6 },
+  actionIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center',
-    gap: 6,
-    height: 34,
-    paddingHorizontal: 13,
-    borderRadius: 999,
+    justifyContent: 'center',
     backgroundColor: COLORS.backgroundWarm,
   },
-  chipWa: { backgroundColor: '#1FA855' },
-  chipText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
-  chipTextWa: { color: COLORS.white },
-  chipEmpty: {
-    height: 34,
-    paddingHorizontal: 13,
-    borderRadius: 999,
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: COLORS.border,
-  },
-  chipEmptyText: { fontSize: SIZES.xs, fontFamily: 'Poppins_500Medium', color: COLORS.textMuted, includeFontPadding: false },
+  actionIconWa: { backgroundColor: '#1FA855' },
+  actionLabel: { fontSize: 12, fontFamily: 'Poppins_500Medium', color: COLORS.textSecondary, includeFontPadding: false },
+  noActions: { textAlign: 'center', fontSize: SIZES.xs, fontFamily: 'Poppins_400Regular', color: COLORS.textLight, includeFontPadding: false },
 });

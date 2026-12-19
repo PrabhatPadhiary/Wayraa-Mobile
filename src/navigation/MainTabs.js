@@ -25,6 +25,7 @@ import {
   ReportsScreen,
   SettingsScreen,
   AgencyProfileScreen,
+  VerifyAgenciesScreen,
   PublicTripScreen,
   NotificationsScreen,
 } from '../screens';
@@ -125,6 +126,7 @@ function ProfileStack() {
       {/* From Settings: blocked people, and reports to review (admins). */}
       <Stack.Screen name="BlockedPeople" component={BlockedPeopleScreen} />
       <Stack.Screen name="Reports" component={ReportsScreen} />
+      <Stack.Screen name="VerifyAgencies" component={VerifyAgenciesScreen} />
       {/* Your stories on the profile, and what a report points at. */}
       <Stack.Screen name="JournalDetail" component={JournalDetailScreen} />
       <Stack.Screen name="UserProfile" component={UserProfileScreen} />
