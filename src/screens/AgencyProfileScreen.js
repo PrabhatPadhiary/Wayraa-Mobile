@@ -668,8 +668,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     overflow: 'hidden',
   },
-  logoDropFilled: { borderStyle: 'solid', borderColor: COLORS.white },
-  logoDropImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  logoDropFilled: { borderStyle: 'solid', borderWidth: 1, borderColor: '#E3E9ED', backgroundColor: '#F6F8F9' },
+  logoDropImage: { position: 'absolute', top: 18, left: 18, right: 18, bottom: 18 },
   logoDropIcon: {
     width: 52,
     height: 52,

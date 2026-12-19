@@ -224,7 +224,7 @@ export default function PublicTripScreen({ navigation, route }) {
           {!!agency && (
             <View style={styles.card}>
               <View style={styles.agencyRow}>
-                <View style={styles.agencyLogo}>
+                <View style={[styles.agencyLogo, !!agency.logoUrl && styles.agencyLogoFramed]}>
                   {agency.logoUrl
                     ? <Image source={{ uri: agency.logoUrl }} style={styles.agencyLogoImage} contentFit="contain" />
                     : <Text style={styles.agencyInitials}>{initialsOf(agency.name)}</Text>}
@@ -352,7 +352,9 @@ const styles = StyleSheet.create({
   card: { marginTop: SIZES.spacing_md, padding: SIZES.spacing_base, borderRadius: SIZES.radius_lg, backgroundColor: COLORS.white },
   agencyRow: { flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_md },
   agencyLogo: { width: 48, height: 48, borderRadius: 14, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.primary },
-  agencyLogoImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: COLORS.white },
+  // A logo sits inside a clear rounded square (pale, thin border), whatever its shape.
+  agencyLogoFramed: { backgroundColor: '#F6F8F9', borderWidth: 1, borderColor: '#E3E9ED' },
+  agencyLogoImage: { position: 'absolute', top: 5, left: 5, right: 5, bottom: 5 },
   agencyInitials: { fontSize: SIZES.base, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
   kicker: { fontSize: 10, letterSpacing: 0.6, fontFamily: 'Poppins_700Bold', color: COLORS.textMuted, includeFontPadding: false },
   agencyName: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },

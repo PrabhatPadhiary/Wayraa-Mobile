@@ -21,7 +21,7 @@ export default function AgencyTripCard({ agency, tripName, isOwner, onSend }) {
   return (
     <View style={styles.card}>
       <View style={styles.row}>
-        <View style={styles.logo}>
+        <View style={[styles.logo, !!agency.logoUrl && styles.logoFramed]}>
           {agency.logoUrl
             ? <Image source={{ uri: agency.logoUrl }} style={styles.logoImage} contentFit="contain" />
             : <Text style={styles.initials}>{initialsOf(agency.name)}</Text>}
@@ -85,7 +85,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: COLORS.primary,
   },
-  logoImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: COLORS.white },
+  // A logo sits inside a clear rounded square (pale, thin border), whatever its shape.
+  logoFramed: { backgroundColor: '#F6F8F9', borderWidth: 1, borderColor: '#E3E9ED' },
+  logoImage: { position: 'absolute', top: 5, left: 5, right: 5, bottom: 5 },
   initials: { fontSize: SIZES.base, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
   text: { flex: 1, minWidth: 0 },
   kicker: { fontSize: 10, letterSpacing: 0.6, fontFamily: 'Poppins_700Bold', color: COLORS.textMuted, includeFontPadding: false },
