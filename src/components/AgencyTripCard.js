@@ -39,12 +39,12 @@ export default function AgencyTripCard({ agency, tripName, isOwner, onSend, styl
 const styles = StyleSheet.create({
   card: { marginBottom: SIZES.spacing_md },
   send: {
-    height: 46,
+    height: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    borderRadius: 999,
+    borderRadius: 14,
     backgroundColor: COLORS.textPrimary,
   },
   sendText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
