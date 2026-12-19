@@ -28,9 +28,9 @@ const move = LinearTransition.duration(220);
 export default function AgencyPreview({ name, city, logoUri, contacts = {}, onPickLogo, logoBusy, style }) {
   const shown = CHIPS.filter((c) => !!contacts[c.key]);
   const logo = (
-    <View style={[styles.logo, !!logoUri && styles.logoFramed]}>
+    <View style={styles.logo}>
       {logoUri ? (
-        <Image source={{ uri: logoUri }} style={styles.logoImage} contentFit="contain" transition={150} />
+        <Image source={{ uri: logoUri }} style={styles.logoImage} contentFit="cover" transition={150} />
       ) : name?.trim() ? (
         <Text style={styles.initials}>{initialsOf(name)}</Text>
       ) : (
@@ -114,9 +114,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: COLORS.primary,
   },
-  // A logo sits inside a clear rounded square (pale, thin border), whatever its shape.
-  logoFramed: { backgroundColor: '#F6F8F9', borderWidth: 1, borderColor: '#E3E9ED' },
-  logoImage: { position: 'absolute', top: 7, left: 7, right: 7, bottom: 7 },
+  // The logo fills its rounded square.
+  logoImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   logoBusy: {
     position: 'absolute',
     top: 0,

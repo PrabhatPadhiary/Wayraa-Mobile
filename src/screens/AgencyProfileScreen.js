@@ -411,7 +411,7 @@ export default function AgencyProfileScreen({ navigation, route }) {
             accessibilityLabel={logoUri ? 'Change your logo' : 'Add your logo'}
           >
             {logoUri ? (
-              <Image source={{ uri: logoUri }} style={styles.logoDropImage} contentFit="contain" transition={150} />
+              <Image source={{ uri: logoUri }} style={styles.logoDropImage} contentFit="cover" transition={150} />
             ) : (
               <>
                 <View style={styles.logoDropIcon}>
@@ -668,8 +668,8 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.white,
     overflow: 'hidden',
   },
-  logoDropFilled: { borderStyle: 'solid', borderWidth: 1, borderColor: '#E3E9ED', backgroundColor: '#F6F8F9' },
-  logoDropImage: { position: 'absolute', top: 18, left: 18, right: 18, bottom: 18 },
+  logoDropFilled: { borderWidth: 0 },
+  logoDropImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   logoDropIcon: {
     width: 52,
     height: 52,
