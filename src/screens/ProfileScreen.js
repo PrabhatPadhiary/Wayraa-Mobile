@@ -380,15 +380,15 @@ export default function ProfileScreen({ navigation }) {
     initial: false, // keep My Trips underneath, so back lands there
   });
 
-  if (needsAuth) {
-    // Travel agency: register (anyone), or your agency once you have one.
+  // Travel agency: register (anyone), or your agency once you have one.
   const agencyCard = (
     <View style={styles.section}>
       <AgencyProfileCard agency={agency} onPress={() => navigation.navigate('AgencyProfile')} />
     </View>
   );
 
-  return (
+  if (needsAuth) {
+    return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <StatusBar barStyle="dark-content" />
         <SignInPrompt
