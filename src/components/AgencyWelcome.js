@@ -67,9 +67,9 @@ export default function AgencyWelcome({ agency, contacts, visible, onClose, clos
           <View style={styles.stage}>
             <Animated.View pointerEvents="none" style={[styles.ring, ringA]} />
             <Animated.View pointerEvents="none" style={[styles.ring, ringB]} />
-            <Animated.View entering={reduceMotion ? FadeIn : ZoomIn.springify().damping(14).stiffness(140).delay(80)} style={styles.cardWrap}>
+            <Animated.View entering={reduceMotion ? FadeIn : FadeInDown.duration(360).delay(80)} style={styles.cardWrap}>
               <AgencyPreview name={agency.name} city={agency.city} logoUri={agency.logoUrl} contacts={contacts} />
-              <Animated.View entering={reduceMotion ? FadeIn.delay(200) : ZoomIn.springify().damping(10).stiffness(220).delay(380)} style={styles.tick}>
+              <Animated.View entering={reduceMotion ? FadeIn.delay(200) : ZoomIn.duration(280).delay(360)} style={styles.tick}>
                 <Ionicons name="checkmark" size={22} color={COLORS.white} />
               </Animated.View>
             </Animated.View>
