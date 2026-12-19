@@ -20,8 +20,8 @@ export function VerifiedTick({ size = 16 }) {
 
 /**
  * The agency as customers see it on a trip: logo, name (with the verified
- * tick), "Travel agency · where", then its contact actions. Minimal: white,
- * a hairline, no decoration.
+ * tick) and where, then its contact buttons. White, lifted off the page by
+ * a soft layered shadow.
  *
  * @param {{ whatsApp?, phone?, email?, website? }} contacts  truthy = shown
  * @param {(key) => void} [onAction]  makes the actions buttons (on a trip)
@@ -50,23 +50,21 @@ export default function AgencyPreview({ name, city, logoUri, verified, contacts 
   const action = (a) => {
     const body = (
       <>
-        <View style={[styles.actionIcon, a.wa && styles.actionIconWa]}>
-          <Ionicons name={a.icon} size={18} color={a.wa ? COLORS.white : COLORS.textPrimary} />
-        </View>
-        <Text style={styles.actionLabel}>{a.label}</Text>
+        <Ionicons name={a.icon} size={15} color={a.wa ? COLORS.white : COLORS.textPrimary} />
+        <Text style={[styles.chipText, a.wa && styles.chipTextWa]}>{a.label}</Text>
       </>
     );
     return onAction ? (
       <Pressable
         key={a.key}
         onPress={() => onAction(a.key)}
-        style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.chip, a.wa && styles.chipWa, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel={a.label}
       >
         {body}
       </Pressable>
-    ) : <View key={a.key} style={styles.action}>{body}</View>;
+    ) : <View key={a.key} style={[styles.chip, a.wa && styles.chipWa]}>{body}</View>;
   };
 
   return (
@@ -88,46 +86,58 @@ export default function AgencyPreview({ name, city, logoUri, verified, contacts 
           </Pressable>
         ) : logo}
         <View style={styles.text}>
+          <Text style={styles.kicker}>{verified ? 'VERIFIED TRAVEL AGENCY' : 'YOUR TRAVEL AGENCY'}</Text>
           <View style={styles.nameRow}>
             <Text style={[styles.name, !name?.trim() && styles.placeholder]} numberOfLines={1}>
               {name?.trim() || 'Your agency name'}
             </Text>
             {verified && <VerifiedTick />}
           </View>
-          <Text style={styles.meta} numberOfLines={1}>
-            {verified ? 'Verified travel agency' : 'Travel agency'}{city?.trim() ? ` · ${city.trim()}` : ''}
-          </Text>
+          {!!city?.trim() && <Text style={styles.meta} numberOfLines={1}>{city.trim()}</Text>}
         </View>
       </View>
 
-      <View style={styles.divider} />
-      {footer || (shown.length ? (
-        <View style={styles.actions}>{shown.map(action)}</View>
-      ) : (
-        <Text style={styles.noActions}>Your contact buttons show here</Text>
-      ))}
+      <View style={styles.footer}>
+        {footer || (shown.length ? (
+          <View style={styles.chips}>{shown.map(action)}</View>
+        ) : (
+          <View style={styles.chipEmpty}><Text style={styles.chipEmptyText}>Your contact buttons show here</Text></View>
+        ))}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Lifted: a wide soft shadow plus a tight one under the edge (3D), and a
+  // faint top highlight.
   card: {
     padding: SIZES.spacing_base + 2,
     borderRadius: 22,
     backgroundColor: COLORS.white,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#DDE3E8',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.9)',
+    borderBottomColor: '#E6EBEF',
+    shadowColor: '#1C2833',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.12,
+    shadowRadius: 26,
+    elevation: 8,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  pressed: { opacity: 0.75 },
+  pressed: { opacity: 0.8, transform: [{ scale: 0.97 }] },
   logo: {
-    width: 52,
-    height: 52,
-    borderRadius: 15,
+    width: 58,
+    height: 58,
+    borderRadius: 16,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: COLORS.primary,
+    shadowColor: '#1C2833',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
   },
   logoImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   logoBusy: {
@@ -153,24 +163,43 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: COLORS.white,
   },
-  initials: { fontSize: 18, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
+  initials: { fontSize: 19, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
   text: { flex: 1, minWidth: 0 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  name: { flexShrink: 1, fontSize: 17, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  kicker: { fontSize: 10, letterSpacing: 0.7, fontFamily: 'Poppins_700Bold', color: COLORS.textMuted, includeFontPadding: false },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
+  name: { flexShrink: 1, fontSize: SIZES.lg, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   placeholder: { color: COLORS.textLight },
-  meta: { marginTop: 2, fontSize: 13, fontFamily: 'Poppins_400Regular', color: COLORS.textMuted, includeFontPadding: false },
-  divider: { height: StyleSheet.hairlineWidth, marginVertical: SIZES.spacing_base, backgroundColor: '#E3E9ED' },
-  actions: { flexDirection: 'row' },
-  action: { flex: 1, alignItems: 'center', gap: 6 },
-  actionIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+  meta: { marginTop: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
+  footer: { marginTop: SIZES.spacing_base },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SIZES.spacing_sm },
+  chip: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 6,
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 999,
     backgroundColor: COLORS.backgroundWarm,
   },
-  actionIconWa: { backgroundColor: '#1FA855' },
-  actionLabel: { fontSize: 12, fontFamily: 'Poppins_500Medium', color: COLORS.textSecondary, includeFontPadding: false },
-  noActions: { textAlign: 'center', fontSize: SIZES.xs, fontFamily: 'Poppins_400Regular', color: COLORS.textLight, includeFontPadding: false },
+  chipWa: {
+    backgroundColor: '#1FA855',
+    shadowColor: '#1FA855',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  chipText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  chipTextWa: { color: COLORS.white },
+  chipEmpty: {
+    alignSelf: 'flex-start',
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.border,
+  },
+  chipEmptyText: { fontSize: SIZES.xs, fontFamily: 'Poppins_500Medium', color: COLORS.textMuted, includeFontPadding: false },
 });
