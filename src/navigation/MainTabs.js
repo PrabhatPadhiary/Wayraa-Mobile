@@ -65,6 +65,7 @@ function ExploreStack({ route }) {
           here too, on top of them: back returns to the notifications. */}
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="TripDetail" component={TripDetailScreen} />
+      <Stack.Screen name="AgencyProfile" component={AgencyProfileScreen} />
       {/* Reports to review: from the bell's notifications (and their push). */}
       <Stack.Screen name="Reports" component={ReportsScreen} />
     </Stack.Navigator>
@@ -92,6 +93,8 @@ function MyTripsStack() {
       <Stack.Screen name="JoinTrip" component={JoinTripScreen} />
       {/* A trip's public link (wayraa.com/t/<id>): the plan, or the trip if you're on it. */}
       <Stack.Screen name="PublicTrip" component={PublicTripScreen} />
+      {/* From a trip's share sheet: "Register as an agency". */}
+      <Stack.Screen name="AgencyProfile" component={AgencyProfileScreen} />
     </Stack.Navigator>
   );
 }

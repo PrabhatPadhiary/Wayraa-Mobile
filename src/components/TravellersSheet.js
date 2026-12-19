@@ -24,6 +24,8 @@ import {
   revokeInvitation,
   changeMemberRole,
   removeMember,
+  getMyAgency,
+  peekMyAgency,
 } from '../services';
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { showAlert, AppDialogHost } from './AppDialog';
@@ -76,7 +78,7 @@ export async function shareInvite(tripName, invite) {
  * @param {() => void} onClose
  * @param {() => void} onChanged  called after members change (reload the trip)
  */
-export default function TravellersSheet({ visible, trip, onClose, onChanged, onLeave }) {
+export default function TravellersSheet({ visible, trip, onClose, onChanged, onLeave, onRegisterAgency }) {
   const insets = useSafeAreaInsets();
   const myRole = (trip?.myRole || '').toLowerCase();
   const isOwner = myRole === 'owner';
@@ -84,6 +86,16 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
   // An agency trip: customers get the web page link (first); the invite
   // below is for colleagues who edit the trip.
   const isAgencyTrip = !!trip?.isAgencyTrip;
+  // A personal account's owner: a nudge to register as an agency (for
+  // people sending this plan to customers). Only once we know they aren't one.
+  const [personal, setPersonal] = useState(() => peekMyAgency() === null);
+  const canRegister = !!onRegisterAgency;
+  useEffect(() => {
+    if (!visible || !isOwner || isAgencyTrip || !canRegister) return undefined;
+    let cancelled = false;
+    getMyAgency().then((a) => { if (!cancelled) setPersonal(a === null); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [visible, isOwner, isAgencyTrip, canRegister]);
 
   const [myUserId, setMyUserId] = useState(null);
   const [inviteRole, setInviteRole] = useState('member');
@@ -410,6 +422,21 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
 
           {/* The plan as a web page, for people who aren't joining (no sign-in). */}
           {canInvite && !isAgencyTrip && !!trip?.id && <PublicLinkCard trip={trip} isOwner={isOwner} />}
+          {isOwner && !isAgencyTrip && personal && !!onRegisterAgency && (
+            <TouchableOpacity
+              style={styles.agencyNudge}
+              onPress={onRegisterAgency}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Sending this to customers? Register as an agency"
+            >
+              <Ionicons name="briefcase-outline" size={16} color={COLORS.accentDeep} />
+              <Text style={styles.agencyNudgeText}>
+                Sending this to customers? <Text style={styles.agencyNudgeLink}>Register as an agency</Text>
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color={COLORS.textMuted} />
+            </TouchableOpacity>
+          )}
 
           {/* Members */}
           <Text style={styles.sectionLabel}>
@@ -892,4 +919,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: COLORS.cardBackground,
   },
+  agencyNudge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_sm,
+    marginTop: SIZES.spacing_sm,
+    marginBottom: SIZES.spacing_md,
+    paddingVertical: SIZES.spacing_sm,
+    paddingHorizontal: SIZES.spacing_md,
+    borderRadius: SIZES.radius_md,
+    backgroundColor: COLORS.white,
+  },
+  agencyNudgeText: {
+    flex: 1,
+    fontSize: SIZES.sm,
+    lineHeight: 19,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
+  },
+  agencyNudgeLink: { fontFamily: 'Poppins_600SemiBold', color: COLORS.accentDeep },
 });

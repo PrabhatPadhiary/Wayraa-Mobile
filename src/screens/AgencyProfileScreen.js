@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -10,72 +10,118 @@ import {
   TextInput,
   KeyboardAvoidingView,
 } from 'react-native';
-import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SIZES } from '../constants';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { COLORS, SIZES, PALETTE } from '../constants';
 import { ScreenHeader } from '../components';
 import { showAlert } from '../components/AppDialog';
-import { getMyAgency, saveMyAgency, deleteMyAgency, uploadAgencyLogo, removeAgencyLogo } from '../services';
+import AgencyPreview from '../components/AgencyPreview';
+import AgencyWelcome from '../components/AgencyWelcome';
+import { SaveLabel, useSaveConfirm, useShake } from '../components/Motion';
+import {
+  getMyAgency,
+  peekMyAgency,
+  saveMyAgency,
+  deleteMyAgency,
+  uploadAgencyLogo,
+  removeAgencyLogo,
+} from '../services';
 
 const EMPTY = { name: '', city: '', phone: '', whatsApp: '', email: '', website: '' };
 
-const FIELDS = [
-  { key: 'name', label: 'Agency name', placeholder: 'e.g. Himalayan Trails', max: 80, required: true },
-  { key: 'city', label: 'Based in', placeholder: 'e.g. Manali, Himachal Pradesh', max: 80 },
-  { key: 'phone', label: 'Phone', placeholder: '+91 98765 43210', max: 30, keyboard: 'phone-pad' },
-  { key: 'whatsApp', label: 'WhatsApp', placeholder: '+91 98765 43210', max: 20, keyboard: 'phone-pad' },
-  { key: 'email', label: 'Email', placeholder: 'hello@agency.com', max: 120, keyboard: 'email-address' },
-  { key: 'website', label: 'Website', placeholder: 'agency.com', max: 200, keyboard: 'url' },
+const GROUPS = [
+  {
+    title: 'Your agency',
+    fields: [
+      { key: 'name', label: 'Agency name', icon: 'briefcase-outline', placeholder: 'e.g. Himalayan Trails', max: 80, required: true, capitalize: 'words' },
+      { key: 'city', label: 'Based in', icon: 'location-outline', placeholder: 'e.g. Manali, Himachal Pradesh', max: 80, capitalize: 'words' },
+    ],
+  },
+  {
+    title: 'How customers reach you',
+    note: 'Each one becomes a button on your trips.',
+    fields: [
+      { key: 'whatsApp', label: 'WhatsApp', icon: 'logo-whatsapp', placeholder: '+91 98765 43210', max: 20, keyboard: 'phone-pad' },
+      { key: 'phone', label: 'Phone', icon: 'call-outline', placeholder: '+91 98765 43210', max: 30, keyboard: 'phone-pad' },
+      { key: 'email', label: 'Email', icon: 'mail-outline', placeholder: 'hello@agency.com', max: 120, keyboard: 'email-address' },
+      { key: 'website', label: 'Website', icon: 'globe-outline', placeholder: 'agency.com', max: 200, keyboard: 'url' },
+    ],
+  },
 ];
 
-function initialsOf(name) {
-  return String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
-}
+const formFrom = (a) => (a ? {
+  name: a.name || '',
+  city: a.city || '',
+  phone: a.phone || '',
+  whatsApp: a.whatsApp ? `+${a.whatsApp}` : '',
+  email: a.email || '',
+  website: a.website || '',
+} : EMPTY);
+
+const contactsOf = (f) => ({
+  whatsApp: !!f.whatsApp?.trim(),
+  phone: !!f.phone?.trim(),
+  email: !!f.email?.trim(),
+  website: !!f.website?.trim(),
+});
 
 /**
- * Travel agency (from Settings): the business profile that makes this an
- * agency account. Its trips then show the agency (logo, WhatsApp, call) on
- * their link and to customers on the trip, and new trips are agency trips.
+ * Register as a travel agency, or edit it (from Profile, a trip's share
+ * sheet, or a wayraa.com/agency link). A live card on top shows how
+ * customers will see the agency as it's filled in; the logo is tapped on
+ * that card. Registering ends on "You're an agency now".
  */
-export default function AgencyProfileScreen({ navigation }) {
+export default function AgencyProfileScreen({ navigation, route }) {
+  const fromTrip = route?.params?.from === 'trip';
   const [headerHeight, setHeaderHeight] = useState(0);
-  const [agency, setAgency] = useState(undefined); // undefined = loading
-  const [form, setForm] = useState(EMPTY);
+  const [agency, setAgency] = useState(() => peekMyAgency()); // undefined = loading
+  const [form, setForm] = useState(() => formFrom(peekMyAgency()));
+  const [focused, setFocused] = useState(null);
   const [saving, setSaving] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
+  // A logo picked before registering: shown at once, uploaded on register.
+  const [pendingLogo, setPendingLogo] = useState(null);
   const [error, setError] = useState('');
+  const [welcome, setWelcome] = useState(false);
+  const [saved, confirmSaved] = useSaveConfirm();
+  const [shakeStyle, shake] = useShake();
+  const inputs = useRef({});
 
-  const fill = (a) => setForm(a ? {
-    name: a.name || '',
-    city: a.city || '',
-    phone: a.phone || '',
-    whatsApp: a.whatsApp ? `+${a.whatsApp}` : '',
-    email: a.email || '',
-    website: a.website || '',
-  } : EMPTY);
+  const registering = !agency;
+  const dirty = !!agency && JSON.stringify(formFrom(agency)) !== JSON.stringify(form);
 
   useEffect(() => {
     getMyAgency()
-      .then((a) => { setAgency(a); fill(a); })
-      .catch(() => { setAgency(null); });
+      .then((a) => { setAgency(a); setForm(formFrom(a)); })
+      .catch(() => setAgency((prev) => (prev === undefined ? null : prev)));
   }, []);
 
+  const set = (key) => (v) => setForm((prev) => ({ ...prev, [key]: v }));
+
   const save = async () => {
-    if (saving || !form.name.trim()) return;
+    if (saving) return;
+    if (!form.name.trim()) {
+      setError('Add your agency\'s name.');
+      shake();
+      inputs.current.name?.focus();
+      return;
+    }
     setSaving(true);
     setError('');
-    const first = !agency;
     try {
-      const a = await saveMyAgency(form);
+      let a = await saveMyAgency(form);
+      if (registering && pendingLogo) {
+        try { a = await uploadAgencyLogo(pendingLogo); } catch { /* the logo can be added again later */ }
+      }
       setAgency(a);
-      fill(a);
-      showAlert(
-        first ? 'You\'re set up as an agency' : 'Saved',
-        first ? 'Add your logo, then new trips you create will carry your name and contact.' : 'Your trips show the new details.',
-      );
+      setForm(formFrom(a));
+      setPendingLogo(null);
+      if (registering) setWelcome(true);
+      else confirmSaved();
     } catch (e) {
       setError(e?.message || 'Couldn\'t save. Please try again.');
+      shake();
     } finally {
       setSaving(false);
     }
@@ -84,10 +130,12 @@ export default function AgencyProfileScreen({ navigation }) {
   const pickLogo = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
     if (result.canceled || !result.assets?.length) return;
+    const asset = result.assets[0];
+    if (registering) { setPendingLogo(asset); return; }
     setLogoBusy(true);
     setError('');
     try {
-      setAgency(await uploadAgencyLogo(result.assets[0]));
+      setAgency(await uploadAgencyLogo(asset));
     } catch (e) {
       setError(e?.message || 'Couldn\'t upload the logo.');
     } finally {
@@ -95,17 +143,24 @@ export default function AgencyProfileScreen({ navigation }) {
     }
   };
 
-  const askRemoveLogo = () => showAlert('Remove the logo?', 'Your initials show instead.', [
-    { text: 'Cancel', style: 'cancel' },
-    {
-      text: 'Remove',
-      style: 'destructive',
-      onPress: async () => {
-        setLogoBusy(true);
-        try { setAgency(await removeAgencyLogo()); } catch (e) { setError(e?.message || 'Couldn\'t remove the logo.'); } finally { setLogoBusy(false); }
+  const onLogoPress = () => {
+    const has = registering ? !!pendingLogo : !!agency?.logoUrl;
+    if (!has) { pickLogo(); return; }
+    showAlert('Your logo', undefined, [
+      { text: 'Choose another', icon: 'image-outline', onPress: pickLogo },
+      {
+        text: 'Remove',
+        icon: 'trash-outline',
+        style: 'destructive',
+        onPress: async () => {
+          if (registering) { setPendingLogo(null); return; }
+          setLogoBusy(true);
+          try { setAgency(await removeAgencyLogo()); } catch (e) { setError(e?.message || 'Couldn\'t remove the logo.'); } finally { setLogoBusy(false); }
+        },
       },
-    },
-  ]);
+      { text: 'Cancel', style: 'cancel' },
+    ], { sheet: true });
+  };
 
   const askSwitchBack = () => showAlert(
     'Switch back to a personal account?',
@@ -129,6 +184,14 @@ export default function AgencyProfileScreen({ navigation }) {
     ],
   );
 
+  const closeWelcome = () => {
+    setWelcome(false);
+    navigation.goBack();
+  };
+
+  const allFields = GROUPS.flatMap((g) => g.fields);
+  const logoUri = registering ? pendingLogo?.uri : agency?.logoUrl;
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
@@ -142,86 +205,108 @@ export default function AgencyProfileScreen({ navigation }) {
             <ActivityIndicator color={COLORS.accent} style={styles.loading} />
           ) : (
             <>
-              <Text style={styles.intro}>
-                Send customers a link instead of a PDF: your logo and contact on the plan, live updates, and no app needed for them.
-              </Text>
-
-              {/* Logo: after the first save */}
-              {agency ? (
-                <View style={styles.logoRow}>
-                  <View style={styles.logo}>
-                    {agency.logoUrl
-                      ? <Image source={{ uri: agency.logoUrl }} style={styles.logoImage} contentFit="contain" />
-                      : <Text style={styles.logoInitials}>{initialsOf(agency.name)}</Text>}
-                  </View>
-                  {logoBusy ? (
-                    <ActivityIndicator color={COLORS.accent} />
-                  ) : (
-                    <View style={styles.logoActions}>
-                      <TouchableOpacity style={styles.pill} onPress={pickLogo} accessibilityRole="button">
-                        <Text style={styles.pillText}>{agency.logoUrl ? 'Change logo' : 'Add logo'}</Text>
-                      </TouchableOpacity>
-                      {!!agency.logoUrl && (
-                        <TouchableOpacity onPress={askRemoveLogo} accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                          <Text style={styles.linkText}>Remove</Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  )}
-                </View>
-              ) : (
-                <Text style={styles.hint}>You can add your logo after saving.</Text>
+              {registering && (
+                <Animated.View entering={FadeInDown.duration(320)}>
+                  <Text style={styles.lead}>Send trips, not PDFs.</Text>
+                  <Text style={styles.intro}>
+                    Customers get one link with the plan, your logo and your WhatsApp. No app needed, and they can follow changes live.
+                  </Text>
+                </Animated.View>
               )}
 
-              <View style={styles.group}>
-                {FIELDS.map((f, i) => (
-                  <View key={f.key} style={[styles.field, i < FIELDS.length - 1 && styles.fieldDivider]}>
-                    <Text style={styles.label}>{f.label}{f.required ? ' *' : ''}</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={form[f.key]}
-                      onChangeText={(v) => setForm((prev) => ({ ...prev, [f.key]: v }))}
-                      placeholder={f.placeholder}
-                      placeholderTextColor={COLORS.textMuted}
-                      maxLength={f.max}
-                      keyboardType={f.keyboard || 'default'}
-                      autoCapitalize={f.keyboard ? 'none' : 'words'}
-                      autoCorrect={false}
-                      accessibilityLabel={f.label}
-                    />
+              {/* How customers see you, live */}
+              <Animated.View entering={FadeInDown.duration(360).delay(60)}>
+                <Text style={styles.sectionTitle}>How customers see you</Text>
+                <AgencyPreview
+                  name={form.name}
+                  city={form.city}
+                  logoUri={logoUri}
+                  contacts={contactsOf(form)}
+                  onPickLogo={onLogoPress}
+                  logoBusy={logoBusy}
+                />
+                {!logoUri && <Text style={styles.logoHint}>Tap the square to add your logo.</Text>}
+              </Animated.View>
+
+              {GROUPS.map((g, gi) => (
+                <Animated.View key={g.title} entering={FadeInDown.duration(360).delay(120 + gi * 60)} style={styles.groupWrap}>
+                  <Text style={styles.sectionTitle}>{g.title}</Text>
+                  <View style={styles.group}>
+                    {g.fields.map((f, i) => {
+                      const on = focused === f.key;
+                      const next = allFields[allFields.indexOf(f) + 1];
+                      return (
+                        <TouchableOpacity
+                          key={f.key}
+                          activeOpacity={1}
+                          onPress={() => inputs.current[f.key]?.focus()}
+                          style={[styles.field, i < g.fields.length - 1 && styles.fieldDivider]}
+                        >
+                          <View style={[styles.fieldIcon, on && styles.fieldIconOn]}>
+                            <Ionicons name={f.icon} size={17} color={on ? COLORS.accent : COLORS.textSecondary} />
+                          </View>
+                          <View style={styles.fieldBody}>
+                            <Text style={[styles.label, on && styles.labelOn]}>
+                              {f.label}{f.required ? <Text style={styles.required}>  Required</Text> : null}
+                            </Text>
+                            <TextInput
+                              ref={(r) => { inputs.current[f.key] = r; }}
+                              style={styles.input}
+                              value={form[f.key]}
+                              onChangeText={set(f.key)}
+                              onFocus={() => setFocused(f.key)}
+                              onBlur={() => setFocused((k) => (k === f.key ? null : k))}
+                              placeholder={f.placeholder}
+                              placeholderTextColor={COLORS.textLight}
+                              maxLength={f.max}
+                              keyboardType={f.keyboard || 'default'}
+                              autoCapitalize={f.capitalize || 'none'}
+                              autoCorrect={false}
+                              returnKeyType={next ? 'next' : 'done'}
+                              onSubmitEditing={() => (next ? inputs.current[next.key]?.focus() : save())}
+                              submitBehavior={next ? 'submit' : 'blurAndSubmit'}
+                              accessibilityLabel={f.label}
+                            />
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
-                ))}
-              </View>
+                  {!!g.note && <Text style={styles.note}>{g.note}</Text>}
+                </Animated.View>
+              ))}
 
               {!!error && <Text style={styles.error}>{error}</Text>}
 
-              <TouchableOpacity
-                style={[styles.save, (!form.name.trim() || saving) && styles.saveOff]}
-                onPress={save}
-                disabled={!form.name.trim() || saving}
-                activeOpacity={0.9}
-                accessibilityRole="button"
-              >
-                {saving ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.saveText}>{agency ? 'Save' : 'Set up agency profile'}</Text>}
-              </TouchableOpacity>
+              <Animated.View style={shakeStyle}>
+                <TouchableOpacity
+                  style={[styles.save, !registering && !dirty && !saved && styles.saveIdle]}
+                  onPress={save}
+                  disabled={saving || (!registering && !dirty)}
+                  activeOpacity={0.9}
+                  accessibilityRole="button"
+                >
+                  <SaveLabel
+                    saving={saving}
+                    saved={saved}
+                    label={registering ? 'Register my agency' : 'Save changes'}
+                    textStyle={styles.saveText}
+                  />
+                </TouchableOpacity>
+              </Animated.View>
 
-              {!!agency && (
-                <>
-                  <Text style={styles.hint}>
-                    New trips you create are agency trips: no budget or polls, the checklist becomes "Things to carry", and customers can join from the trip's link for live updates.
-                  </Text>
-                  <TouchableOpacity style={styles.switchBack} onPress={askSwitchBack} disabled={saving} accessibilityRole="button">
-                    <Text style={styles.switchBackText}>Switch back to a personal account</Text>
-                  </TouchableOpacity>
-                </>
+              {!registering && (
+                <TouchableOpacity style={styles.switchBack} onPress={askSwitchBack} disabled={saving} accessibilityRole="button">
+                  <Text style={styles.switchBackText}>Switch back to a personal account</Text>
+                </TouchableOpacity>
               )}
             </>
           )}
         </ScrollView>
       </KeyboardAvoidingView>
       <ScreenHeader
-        title="Travel agency"
-        subtitle="Your business on the trips you send"
+        title={registering ? 'Register your agency' : 'Your agency'}
+        subtitle={registering ? 'Takes a minute' : 'On every trip you send'}
         onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
         left={(
           <TouchableOpacity
@@ -235,6 +320,13 @@ export default function AgencyProfileScreen({ navigation }) {
           </TouchableOpacity>
         )}
       />
+      <AgencyWelcome
+        visible={welcome}
+        agency={agency}
+        contacts={contactsOf(form)}
+        onClose={closeWelcome}
+        closeLabel={fromTrip ? 'Back to my trip' : 'Start sending trips'}
+      />
     </View>
   );
 }
@@ -245,65 +337,85 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: SIZES.spacing_base, paddingBottom: 140 },
   loading: { marginTop: 60 },
   backButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  lead: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontFamily: 'Poppins_700Bold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
   intro: {
-    marginBottom: SIZES.spacing_base,
+    marginTop: 6,
+    marginBottom: SIZES.spacing_lg,
     fontSize: SIZES.sm,
-    lineHeight: 20,
+    lineHeight: 21,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
     includeFontPadding: false,
   },
-  logoRow: { flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_md, marginBottom: SIZES.spacing_base },
-  logo: {
-    width: 64,
-    height: 64,
-    borderRadius: 16,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.primary,
-  },
-  logoImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: COLORS.white },
-  logoInitials: { fontSize: 20, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
-  logoActions: { flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_md },
-  pill: {
-    paddingHorizontal: SIZES.spacing_base,
-    paddingVertical: 9,
-    borderRadius: SIZES.radius_full,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
-  },
-  pillText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
-  linkText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.primary, includeFontPadding: false },
-  hint: {
-    marginVertical: SIZES.spacing_sm,
+  sectionTitle: {
+    marginLeft: SIZES.spacing_xs,
+    marginBottom: SIZES.spacing_sm,
     fontSize: SIZES.xs,
-    lineHeight: 17,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
+  },
+  logoHint: {
+    marginTop: SIZES.spacing_sm,
+    marginLeft: SIZES.spacing_xs,
+    fontSize: SIZES.xs,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textMuted,
     includeFontPadding: false,
   },
+  groupWrap: { marginTop: SIZES.spacing_lg },
   group: {
     borderRadius: SIZES.radius_lg,
     backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: '#E9EDF1',
     overflow: 'hidden',
   },
-  field: { paddingHorizontal: SIZES.spacing_base, paddingTop: SIZES.spacing_md, paddingBottom: SIZES.spacing_sm },
+  field: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    paddingHorizontal: SIZES.spacing_base,
+    paddingVertical: SIZES.spacing_sm + 2,
+  },
   fieldDivider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.border },
-  label: { fontSize: SIZES.xs, fontFamily: 'Poppins_600SemiBold', color: COLORS.textSecondary, includeFontPadding: false },
+  fieldIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.backgroundWarm,
+  },
+  fieldIconOn: { backgroundColor: PALETTE.orangeTint },
+  fieldBody: { flex: 1, minWidth: 0 },
+  label: { fontSize: SIZES.xs, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMuted, includeFontPadding: false },
+  labelOn: { color: COLORS.accentDeep },
+  required: { fontFamily: 'Poppins_400Regular', color: COLORS.textLight },
   input: {
-    minHeight: 40,
+    minHeight: 34,
+    paddingVertical: 4,
     fontSize: SIZES.md,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.textPrimary,
-    paddingVertical: 6,
+    includeFontPadding: false,
+  },
+  note: {
+    marginTop: SIZES.spacing_sm,
+    marginLeft: SIZES.spacing_xs,
+    fontSize: SIZES.xs,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textMuted,
     includeFontPadding: false,
   },
   error: {
-    marginTop: SIZES.spacing_md,
+    marginTop: SIZES.spacing_base,
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_500Medium',
     color: COLORS.error,
@@ -311,15 +423,16 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   save: {
-    height: 50,
+    height: 54,
     marginTop: SIZES.spacing_lg,
-    borderRadius: SIZES.radius_full,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.textPrimary,
+    overflow: 'hidden',
+    backgroundColor: COLORS.accent,
   },
-  saveOff: { opacity: 0.45 },
+  saveIdle: { backgroundColor: COLORS.textLight },
   saveText: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
-  switchBack: { alignSelf: 'center', marginTop: SIZES.spacing_lg, padding: SIZES.spacing_sm },
+  switchBack: { alignSelf: 'center', marginTop: SIZES.spacing_xl, padding: SIZES.spacing_sm },
   switchBackText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.error, includeFontPadding: false },
 });

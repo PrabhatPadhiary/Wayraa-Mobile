@@ -19,6 +19,7 @@ import { SaveLabel, useSaveConfirm } from '../components/Motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import Image from '../components/PlaceImage';
+import AgencyProfileCard from '../components/AgencyProfileCard';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ProfileSceneBack, ProfileSceneFront, SCENE_W, SCENE_H } from '../components/ProfileScene';
@@ -45,6 +46,8 @@ import {
   peekMyProfile,
   peekMyTrips,
   primeJournal,
+  getMyAgency,
+  peekMyAgency,
 } from '../services';
 import { pickNextTrip, formatDateRange, daysUntil } from '../utils/tripDates';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
@@ -88,6 +91,8 @@ export default function ProfileScreen({ navigation }) {
   // On both platforms: Android is drawn edge to edge, so its window isn't
   // resized for the keyboard and the sheet has to make room itself.
   const keyboardHeight = useKeyboardHeight();
+  // Your travel agency (null = personal account, undefined = not known yet).
+  const [agency, setAgency] = useState(() => peekMyAgency());
 
   // Profile and next trip as last loaded, at once; fresh ones load behind them.
   const [profile, setProfile] = useState(() => peekMyProfile() || null);
@@ -136,6 +141,7 @@ export default function ProfileScreen({ navigation }) {
       ]);
       setProfile(me);
       setNextTrip(pickNextTrip(trips));
+      getMyAgency().then(setAgency).catch(() => {});
       if (me?.id) getTravellerProfile(me.id).then((p) => { if (p) setPublicMe(p); }).catch(() => {});
     } catch (e) {
       if (e instanceof AuthRequiredError) setNeedsAuth(true);
@@ -572,6 +578,13 @@ export default function ProfileScreen({ navigation }) {
           )}
         </View>
         </View>
+
+        {/* Travel agency: register (anyone), or your agency once you have one. */}
+        {agency !== undefined && !needsAuth && (
+          <View style={styles.section}>
+            <AgencyProfileCard agency={agency} onPress={() => navigation.navigate('AgencyProfile')} />
+          </View>
+        )}
 
         {!!error && <Text style={styles.error}>{error}</Text>}
 

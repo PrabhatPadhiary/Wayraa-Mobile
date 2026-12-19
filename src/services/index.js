@@ -167,6 +167,7 @@ export {
 export { getTripWeather, peekTripWeather } from './weatherService';
 export {
   getMyAgency,
+  peekMyAgency,
   saveMyAgency,
   deleteMyAgency,
   uploadAgencyLogo,

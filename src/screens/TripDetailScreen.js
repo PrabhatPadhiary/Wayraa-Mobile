@@ -2451,6 +2451,7 @@ export default function TripDetailScreen({ navigation, route }) {
         onClose={() => setTravellersOpen(false)}
         onChanged={loadTrip}
         onLeave={() => { setTravellersOpen(false); askToLeave(); }}
+        onRegisterAgency={() => { setTravellersOpen(false); navigation.navigate('AgencyProfile', { from: 'trip' }); }}
       />
       {/* Waiting: the animated logo over the page (which can't be touched meanwhile). */}
     </View>

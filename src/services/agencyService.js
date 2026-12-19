@@ -1,6 +1,6 @@
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { API_URL } from '../config';
+import { API_URL, auth } from '../config';
 import { getAuthToken } from './authService';
 import { AuthRequiredError } from './errors';
 
@@ -41,25 +41,37 @@ async function errorFrom(response, fallback) {
 
 // ── Your agency profile ──
 
+// The last one seen, for the signed-in account only, so screens can show the
+// right card at once and refresh behind it.
+let mine;
+let mineFor = null;
+const uid = () => auth.currentUser?.uid || null;
+const remember = (a) => { mine = a || null; mineFor = uid(); return mine; };
+
+/** The agency last loaded: the profile, null (personal) or undefined (not known yet). */
+export function peekMyAgency() {
+  return mineFor && mineFor === uid() ? mine : undefined;
+}
+
 /** Your agency profile, or null for a personal account. */
 export async function getMyAgency() {
   const response = await authed('/users/me/agency');
   if (!response.ok) throw await errorFrom(response, 'Could not load your agency');
-  return (await response.json())?.agency || null;
+  return remember((await response.json())?.agency);
 }
 
 /** Create or update it. { name, city, phone, whatsApp, email, website } */
 export async function saveMyAgency(form) {
   const response = await authed('/users/me/agency', { method: 'PUT', body: JSON.stringify(form) });
   if (!response.ok) throw await errorFrom(response, 'Could not save your agency');
-  return (await response.json())?.agency || null;
+  return remember((await response.json())?.agency);
 }
 
 /** Back to a personal account (trips stay, without the agency on them). */
 export async function deleteMyAgency() {
   const response = await authed('/users/me/agency', { method: 'DELETE' });
   if (!response.ok) throw await errorFrom(response, 'Could not switch back');
-  return null;
+  return remember(null);
 }
 
 /** Upload a picked logo (resized to 512 px, PNG keeps transparency). */
@@ -72,13 +84,13 @@ export async function uploadAgencyLogo(asset) {
   form.append('file', new File(saved.uri), 'logo.png');
   const response = await authed('/users/me/agency/logo', { method: 'POST', body: form });
   if (!response.ok) throw await errorFrom(response, 'Could not upload the logo');
-  return (await response.json())?.agency || null;
+  return remember((await response.json())?.agency);
 }
 
 export async function removeAgencyLogo() {
   const response = await authed('/users/me/agency/logo', { method: 'DELETE' });
   if (!response.ok) throw await errorFrom(response, 'Could not remove the logo');
-  return (await response.json())?.agency || null;
+  return remember((await response.json())?.agency);
 }
 
 /** Make a trip an agency trip (its public link turns on) or a personal one. Owner only. */

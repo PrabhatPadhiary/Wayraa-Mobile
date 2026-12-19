@@ -32,7 +32,6 @@ import {
   getNotificationPermission,
   registerForPushNotifications,
   peekMyProfile,
-  getMyAgency,
 } from '../services';
 import appConfig from '../../app.json';
 import { showAlert } from '../components/AppDialog';
@@ -87,8 +86,6 @@ export default function SettingsScreen({ navigation }) {
   const keyboardHeight = useKeyboardHeight();
   const [headerHeight, setHeaderHeight] = useState(0);
   const [profile, setProfile] = useState(() => peekMyProfile() || null);
-  // Your travel agency profile: undefined = not loaded, null = personal account.
-  const [agency, setAgency] = useState(undefined);
   // 'granted' | 'denied' | 'undetermined', null while checking.
   const [notifications, setNotifications] = useState(null);
 
@@ -108,7 +105,6 @@ export default function SettingsScreen({ navigation }) {
   useFocusEffect(useCallback(() => {
     if (!isAuthReady || !isAuthenticated) return;
     getMyProfile().then(setProfile).catch(() => {});
-    getMyAgency().then(setAgency).catch(() => {});
     // Fresh each visit: you may have just changed it in the phone's settings.
     getNotificationPermission().then(setNotifications);
   }, [isAuthReady, isAuthenticated]));
@@ -302,23 +298,6 @@ export default function SettingsScreen({ navigation }) {
               </View>
               <Text style={styles.sectionHint}>
                 People on your trips can pay you back from the Budget tab with their UPI app.
-              </Text>
-            </View>
-
-            {/* Travel agency: a business profile on this account. */}
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Travel agency</Text>
-              <View style={styles.group}>
-                <Row
-                  icon="briefcase"
-                  label={agency ? agency.name : 'Travel agency profile'}
-                  value={agency === undefined ? '' : agency ? 'Edit' : 'Set up'}
-                  onPress={() => navigation.navigate('AgencyProfile')}
-                  last
-                />
-              </View>
-              <Text style={styles.sectionHint}>
-                Run a travel agency? Send customers a link instead of a PDF, with your logo and contact on it.
               </Text>
             </View>
 
