@@ -381,7 +381,14 @@ export default function ProfileScreen({ navigation }) {
   });
 
   if (needsAuth) {
-    return (
+    // Travel agency: register (anyone), or your agency once you have one.
+  const agencyCard = (
+    <View style={styles.section}>
+      <AgencyProfileCard agency={agency} onPress={() => navigation.navigate('AgencyProfile')} />
+    </View>
+  );
+
+  return (
       <View style={[styles.container, { paddingTop: insets.top }]}>
         <StatusBar barStyle="dark-content" />
         <SignInPrompt
@@ -559,6 +566,9 @@ export default function ProfileScreen({ navigation }) {
           </View>
         </View>
 
+        {/* Your agency comes first, before the stats. */}
+        {!!agency && !needsAuth && agencyCard}
+
         {/* Stats */}
         <View style={styles.section}>
         <Text style={styles.sectionTitle}>Travel stats</Text>
@@ -582,12 +592,8 @@ export default function ProfileScreen({ navigation }) {
         </View>
         </View>
 
-        {/* Travel agency: register (anyone), or your agency once you have one. */}
-        {agency !== undefined && !needsAuth && (
-          <View style={styles.section}>
-            <AgencyProfileCard agency={agency} onPress={() => navigation.navigate('AgencyProfile')} />
-          </View>
-        )}
+        {/* Personal account: "Run a travel agency?" (after the stats). */}
+        {agency === null && !needsAuth && agencyCard}
 
         {!!error && <Text style={styles.error}>{error}</Text>}
 
