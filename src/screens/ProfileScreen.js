@@ -165,6 +165,9 @@ export default function ProfileScreen({ navigation }) {
       }
       // Signed in (maybe just now, on the sheet): the prompt goes.
       setNeedsAuth(false);
+      // The agency as last saved on this phone (e.g. just registered): at once.
+      const known = peekMyAgency();
+      if (known !== undefined) setAgency(known);
       load();
     }, [isAuthReady, isAuthenticated, load])
   );

@@ -1,39 +1,35 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SIZES } from '../constants';
 import { PressScale } from './Motion';
-import { initialsOf, VerifiedTick } from './AgencyPreview';
+import AgencyPreview from './AgencyPreview';
 
 /**
  * On Profile. A personal account: "Run a travel agency?", the way in to
- * registering. An agency: its logo and name, to edit it.
+ * registering. An agency: its full card, as customers see it, to edit it.
  */
 export default function AgencyProfileCard({ agency, onPress }) {
   if (agency) {
+    // The whole card, as customers see it on a trip. Tap to edit.
     return (
       <PressScale
-        style={styles.mine}
         onPress={onPress}
         haptic
         accessibilityRole="button"
         accessibilityLabel={`Your agency, ${agency.name}. Edit`}
       >
-        <View style={styles.logo}>
-          {agency.logoUrl
-            ? <Image source={{ uri: agency.logoUrl }} style={styles.logoImage} contentFit="cover" />
-            : <Text style={styles.initials}>{initialsOf(agency.name)}</Text>}
+        <AgencyPreview
+          name={agency.name}
+          city={agency.city}
+          logoUri={agency.logoUrl}
+          verified={!!agency.verified}
+          contacts={{ whatsApp: !!agency.whatsApp, phone: !!agency.phone, email: !!agency.email, website: !!agency.website }}
+        />
+        <View style={styles.edit} pointerEvents="none">
+          <Ionicons name="pencil" size={12} color={COLORS.textPrimary} />
+          <Text style={styles.editText}>Edit</Text>
         </View>
-        <View style={styles.text}>
-          <Text style={styles.kicker}>YOUR AGENCY</Text>
-          <View style={styles.nameRow}>
-            <Text style={styles.mineName} numberOfLines={1}>{agency.name}</Text>
-            {!!agency.verified && <VerifiedTick size={15} />}
-          </View>
-          <Text style={styles.mineSub} numberOfLines={1}>{agency.city ? `${agency.city} · ` : ''}On every trip you send</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
       </PressScale>
     );
   }
@@ -139,31 +135,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: COLORS.accent,
   },
-  // Agency: your agency
-  mine: {
+  // Agency: Edit, on the card's corner
+  edit: {
+    position: 'absolute',
+    top: SIZES.spacing_md,
+    right: SIZES.spacing_md,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SIZES.spacing_md,
-    padding: SIZES.spacing_md,
-    borderRadius: SIZES.radius_lg,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    gap: 4,
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: COLORS.backgroundWarm,
   },
-  logo: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.primary,
-  },
-  // The logo fills its rounded square.
-  logoImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  initials: { fontSize: SIZES.base, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
-  kicker: { fontSize: 10, letterSpacing: 0.6, fontFamily: 'Poppins_700Bold', color: COLORS.accentDeep, includeFontPadding: false },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  mineName: { flexShrink: 1, fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
-  mineSub: { fontSize: SIZES.xs, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
+  editText: { fontSize: SIZES.xs, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
 });
