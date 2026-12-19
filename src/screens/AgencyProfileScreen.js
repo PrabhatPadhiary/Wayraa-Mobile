@@ -314,7 +314,7 @@ export default function AgencyProfileScreen({ navigation, route }) {
           {...focusProps('phone')}
           value={prettyLocal(form.phone)}
           onChangeText={setNumber('phone')}
-          placeholder="98765 43210"
+          placeholder="10-digit mobile number"
           maxLength={11}
           keyboardType="number-pad"
           textContentType="telephoneNumber"
@@ -345,7 +345,7 @@ export default function AgencyProfileScreen({ navigation, route }) {
               {...focusProps('whatsApp')}
               value={prettyLocal(form.whatsApp)}
               onChangeText={setNumber('whatsApp')}
-              placeholder="98765 43210"
+              placeholder="10-digit mobile number"
               maxLength={11}
               keyboardType="number-pad"
             />
