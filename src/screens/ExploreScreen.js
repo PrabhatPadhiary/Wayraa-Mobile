@@ -95,6 +95,7 @@ import {
 import RefreshSpinner from '../components/RefreshSpinner';
 import { useOnReconnect } from '../hooks/useNetwork';
 import { tripsForSide } from '../services/agencyMode';
+import { useBottomBar } from '../context/BottomBarContext';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 // Home's background, top to bottom: a light slate tint, alpine frost, then
@@ -372,6 +373,8 @@ export default function ExploreScreen({ route, navigation }) {
   // Tab bar: slides away while you scroll down, back when you scroll up a
   // little (same rules as every other page: useHideTabBarOnScroll).
   const onBarScroll = useHideTabBarOnScroll();
+  // The bar's hidden state also takes the light bulb away (see LightBulbCord).
+  const { hidden: bottomBarHidden } = useBottomBar();
   // Where Home is scrolled to (for loading sections as they come near).
   const scrollYNow = useRef(0);
 
@@ -1745,6 +1748,9 @@ export default function ExploreScreen({ route, navigation }) {
             (or tap) for dark / light mode. Stays as the header collapses. */}
         <LightBulbCord
           cord={insets.top + 20}
+          // Up out of sight while you scroll down, back when you scroll up
+          // (with the tab bar).
+          hidden={bottomBarHidden}
           style={{ right: isAuthenticated ? SIZES.spacing_lg + 36 + 4 : SIZES.spacing_lg - 6 }}
         />
 

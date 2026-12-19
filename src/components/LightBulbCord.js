@@ -42,8 +42,10 @@ const AnimatedPath = Reanimated.createAnimatedComponent(Path);
  *
  * @param {number} cord  cord length from the top edge to the bulb, at rest
  * @param {object} style where it hangs (position it absolutely)
+ * @param {boolean} [hidden] pulled up out of sight (Home: while you scroll
+ *   down, with the tab bar), and back down when it turns false
  */
-export default function LightBulbCord({ cord = 60, style }) {
+export default function LightBulbCord({ cord = 60, style, hidden = false }) {
   const { isDark, revealMode } = useTheme();
   const reduced = useReducedMotion();
   const bulbRef = useRef(null);
@@ -211,8 +213,24 @@ export default function LightBulbCord({ cord = 60, style }) {
     opacity: lit ? 1 : interpolate(drag.get(), [0, PULL], [0, 1], Extrapolation.CLAMP),
   }));
 
+  // Pulled up out of sight while hidden: an ease out (no swing), and back
+  // down with a soft spring, so it settles like it's on its cord.
+  const away = useSharedValue(hidden ? 1 : 0);
+  useEffect(() => {
+    if (reduced) { away.set(withTiming(hidden ? 1 : 0, { duration: 150 })); return; }
+    away.set(hidden
+      ? withTiming(1, { duration: 260 })
+      : withSpring(0, { damping: 14, stiffness: 180, mass: 0.8 }));
+  }, [hidden, reduced, away]);
+  const awayStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -away.get() * (cord + BULB_H + 24) }],
+  }));
+
   return (
-    <View style={[styles.wrap, { height: cord + BULB_H + 16 }, style]} pointerEvents="box-none">
+    <Reanimated.View
+      style={[styles.wrap, { height: cord + BULB_H + 16 }, style, awayStyle]}
+      pointerEvents={hidden ? 'none' : 'box-none'}
+    >
       <Svg
         style={[styles.cordCanvas, { height: cord + MAX + 24 }]}
         width={CANVAS}
@@ -259,7 +277,7 @@ export default function LightBulbCord({ cord = 60, style }) {
           </Reanimated.View>
         </Reanimated.View>
       </GestureDetector>
-    </View>
+    </Reanimated.View>
   );
 }
 
