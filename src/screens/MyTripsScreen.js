@@ -31,7 +31,7 @@ import { useTip } from '../components/Tips';
 import { showPassFlip } from '../components/PassFlipOverlay';
 import DuplicateTripSheet from '../components/DuplicateTripSheet';
 import { confirmDeleteTrip, confirmLeaveTrip, tripRole } from '../utils/tripActions';
-import { getMyTrips, peekMyTrips, getTripById, deleteTripInBackground, onMyTripsChanged, getStoredUser, AuthRequiredError, leaveTrip, forgetTrip, emitTripsChanged } from '../services';
+import { getMyTrips, peekMyTrips, getTripById, deleteTripInBackground, onMyTripsChanged, getStoredUser, AuthRequiredError, leaveTrip, forgetTrip, emitTripsChanged, useAgencyMode, homeTabName, tripsForSide } from '../services';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import { sortTripsForList, dayCount } from '../utils/tripDates';
 import useAuth from '../hooks/useAuth';
@@ -329,7 +329,11 @@ export default function MyTripsScreen({ navigation }) {
   const retryHint = useRetryHint();
   const { isAuthenticated, isAuthReady } = useAuth();
   // Your trips as last loaded, at once; fresh ones load behind them.
-  const [trips, setTrips] = useState(() => peekMyTrips() || []);
+  const [allTrips, setTrips] = useState(() => peekMyTrips() || []);
+  // Each side its own trips (services/agencyMode): agency mode shows the
+  // trips your agency runs, personal mode everything else.
+  const agencyMode = useAgencyMode();
+  const trips = useMemo(() => tripsForSide(allTrips, agencyMode), [allTrips, agencyMode]);
   const [loading, setLoading] = useState(() => !peekMyTrips());
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
@@ -627,7 +631,7 @@ export default function MyTripsScreen({ navigation }) {
       showAlert(`Could not delete "${item.name}"`, e?.message || 'It\'s back in your trips. Please try again.');
     });
     // That was the only trip: back to Home.
-    if (left.length === 0) navigation.getParent()?.navigate('Explore');
+    if (left.length === 0) navigation.getParent()?.navigate(homeTabName());
   };
   const confirmDelete = (item) => confirmDeleteTrip(item.name, () => {
     // Its row fades and closes, then it's deleted (in the background).
@@ -660,7 +664,7 @@ export default function MyTripsScreen({ navigation }) {
         setTrips((cur) => cur.filter((t) => t.id !== item.id));
         forgetTrip(item.id);
         emitTripsChanged();
-        if (left.length === 0) navigation.getParent()?.navigate('Explore');
+        if (left.length === 0) navigation.getParent()?.navigate(homeTabName());
       }, Math.max(0, removeAfterFade - (Date.now() - started)));
     }).catch((e) => {
       showRow();
@@ -763,6 +767,18 @@ export default function MyTripsScreen({ navigation }) {
             <Text style={styles.retryText}>Retry</Text>
           </TouchableOpacity>
         </View>
+      );
+    }
+    if (trips.length === 0 && agencyMode) {
+      return (
+        <EmptyState
+          style={styles.stateContainer}
+          icon="briefcase-outline"
+          title="No customer trips yet"
+          text="Plan the days, stays and things to carry, then send customers the link on WhatsApp."
+          actionLabel="Plan a trip"
+          onAction={goCreate}
+        />
       );
     }
     if (trips.length === 0) {
@@ -985,7 +1001,7 @@ export default function MyTripsScreen({ navigation }) {
       {/* iPhone: the refresh spinner, below the header and the unfinished-trip card. */}
       <RefreshSpinner refreshing={refreshing} top={topInset} />
       <ScreenHeader
-        title={searchOpen ? '' : 'My trips'}
+        title={searchOpen ? '' : agencyMode ? 'Trips' : 'My trips'}
         collapsed={headerCollapsed}
         onCollapseDistance={setCollapseDistance}
         // Left: search (an icon; opens over the title row). Right: + (menu).
@@ -1067,7 +1083,8 @@ export default function MyTripsScreen({ navigation }) {
               ref={addRef}
               style={[styles.roundButton, styles.addButton, addMenu.isHidden('add') && { opacity: 0 }]}
               activeOpacity={0.85}
-              onPress={() => addMenu.open(addRef, {
+              // Agencies don't join trips: + plans one straight away.
+              onPress={agencyMode ? goCreate : () => addMenu.open(addRef, {
                 key: 'add',
                 look: { bg: COLORS.accent, border: COLORS.accent, icon: 'add', iconColor: COLORS.white },
                 title: 'ADD A TRIP',
@@ -1077,7 +1094,7 @@ export default function MyTripsScreen({ navigation }) {
                 ],
               })}
               accessibilityRole="button"
-              accessibilityLabel="New trip or join a trip"
+              accessibilityLabel={agencyMode ? 'Plan a new trip' : 'New trip or join a trip'}
               hitSlop={4}
             >
               <Ionicons name="add" size={24} color={COLORS.white} />

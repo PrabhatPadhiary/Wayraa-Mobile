@@ -32,6 +32,7 @@ import {
 import { avatarColorFor, initialsFor } from '../utils/avatars';
 import { showAlert, AppDialogHost } from './AppDialog';
 import PublicLinkCard from './PublicLinkCard';
+import { AgencyLogo } from './AccountSwitch';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
 import QRCode from 'react-native-qrcode-svg';
 
@@ -46,6 +47,11 @@ export const ROLE_INFO = {
 /** A role's colours in the current theme (ROLE_INFO itself holds the light ones). */
 export const themedRole = (info, { colors, isDark }) => ({ ...info, color: colors[info.colorKey], bg: isDark ? info.bgDark : info.bg });
 const roleInfo = (role) => ROLE_INFO[(role || '').toLowerCase()] || ROLE_INFO.member;
+// An agency trip: the agency is the owner, and viewers are its customers.
+const AGENCY_ROLE_INFO = {
+  owner: { ...ROLE_INFO.owner, label: 'Agency' },
+  viewer: { ...ROLE_INFO.viewer, label: 'Customer' },
+};
 
 /** "in 2 days", "in 5 hours", "in 20 min" until an ISO time. */
 function timeLeft(iso) {
@@ -451,21 +457,30 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
           </Text>
           {members.map((m) => {
             const role = (m.role || '').toLowerCase();
-            const info = themedRole(roleInfo(role), theme);
+            const info = themedRole((isAgencyTrip && AGENCY_ROLE_INFO[role]) || roleInfo(role), theme);
             const isMe = myUserId && m.userId === myUserId;
             const manageable = isOwner && role !== 'owner' && !isMe;
+            // An agency trip's owner is shown as the agency: its logo and
+            // name. Colleagues also see who runs it.
+            const asAgency = isAgencyTrip && role === 'owner' && trip?.agency?.name;
             return (
               <View key={m.userId} style={styles.memberRow}>
-                <View style={[styles.avatar, { backgroundColor: avatarColorFor(m.name) }]}>
-                  {m.photoUrl
-                    ? <Image source={{ uri: cloudinarySized(m.photoUrl, IMAGE_WIDTH.AVATAR) }} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} contentFit="cover" />
-                    : <Text style={styles.avatarText}>{initialsFor(m.name)}</Text>}
-                </View>
+                {asAgency ? (
+                  <AgencyLogo name={trip.agency.name} logoUrl={trip.agency.logoUrl} size={40} />
+                ) : (
+                  <View style={[styles.avatar, { backgroundColor: avatarColorFor(m.name) }]}>
+                    {m.photoUrl
+                      ? <Image source={{ uri: cloudinarySized(m.photoUrl, IMAGE_WIDTH.AVATAR) }} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} contentFit="cover" />
+                      : <Text style={styles.avatarText}>{initialsFor(m.name)}</Text>}
+                  </View>
+                )}
                 <View style={styles.memberText}>
                   <Text style={styles.memberName} numberOfLines={1}>
-                    {m.name || 'Traveller'}{isMe ? ' (you)' : ''}
+                    {asAgency ? trip.agency.name : (m.name || 'Traveller')}{isMe ? ' (you)' : ''}
                   </Text>
-                  {!!m.email && <Text style={styles.memberEmail} numberOfLines={1}>{m.email}</Text>}
+                  {asAgency
+                    ? (canInvite && !!m.name && <Text style={styles.memberEmail} numberOfLines={1}>Run by {m.name}</Text>)
+                    : (!!m.email && <Text style={styles.memberEmail} numberOfLines={1}>{m.email}</Text>)}
                 </View>
                 <View style={[styles.roleBadge, { backgroundColor: info.bg }]}>
                   <Text style={[styles.roleBadgeText, { color: info.color }]}>{info.label}</Text>

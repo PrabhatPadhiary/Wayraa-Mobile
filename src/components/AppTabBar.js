@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import useFloatingBarBottom from '../hooks/useFloatingBarBottom';
-import { SIZES, MAIN_TABS } from '../constants';
+import { SIZES, MAIN_TABS, AGENCY_TABS } from '../constants';
 import { useTheme, themedStyles } from '../context/ThemeContext';
 import GlassSurface from './GlassSurface';
 import { useBlurTarget } from '../context/BlurTargetContext';
@@ -23,6 +23,10 @@ import { useGlassMode } from '../utils/glass';
 import { Image } from 'expo-image';
 import useAuth from '../hooks/useAuth';
 import { useMyPhoto } from '../services/profileService';
+import { peekMyAgency } from '../services/agencyService';
+import { peekMyProfile } from '../services/profileService';
+import { useAgencyMode, switchAccount } from '../services/agencyMode';
+import * as Haptics from 'expo-haptics';
 import { initialsFor } from '../utils/avatars';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
 
@@ -54,7 +58,35 @@ const CIRCLE = 66; // collapsed circle diameter (matches the pill outer height)
  *    the pill just before it landed.
  */
 // The app's tabs as pill-row items (filled icons, so they read clearly on glass).
-const APP_TAB_ITEMS = MAIN_TABS.map((t) => ({ key: t.key, label: t.label, icon: t.activeIcon || t.icon, avatar: !!t.avatar }));
+// Both modes' tabs (personal and agency, see services/agencyMode): the bar
+// shows the ones the navigator has.
+// Both sides have a Profile tab, so look in the list for the side you're on.
+const tabFor = (key, agencyMode) => (agencyMode ? AGENCY_TABS : MAIN_TABS).find((t) => t.key === key);
+const toItem = (t) => ({ key: t.key, label: t.label, icon: t.activeIcon || t.icon, avatar: !!t.avatar, logo: !!t.logo });
+
+/**
+ * Agency mode's Profile tab: the agency's logo (a briefcase without one),
+ * ringed in orange while the tab is on.
+ */
+function TabLogo({ active, size = 20 }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
+  const logo = peekMyAgency()?.logoUrl;
+  const color = active ? COLORS.accent : COLORS.textPrimary;
+  if (!logo) return <Ionicons name={active ? 'briefcase' : 'briefcase-outline'} size={size + 4} color={color} />;
+  const ring = size + 4;
+  return (
+    <View style={[styles.avatarRing, { width: ring, height: ring, borderRadius: ring / 2 }, active && styles.avatarRingOn]}>
+      <Image
+        source={{ uri: cloudinarySized(logo, IMAGE_WIDTH.AVATAR) }}
+        style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: COLORS.white }}
+        contentFit="cover"
+        cachePolicy="memory-disk"
+        transition={0}
+      />
+    </View>
+  );
+}
 
 /**
  * The Profile tab's icon: your photo (your initials without one), ringed in
@@ -291,13 +323,19 @@ function SectionTabs({ tabs, width }) {
               if (tab.key !== selected) tick();
               choose(tab.key);
             }}
+            // Profile, for people with an agency: hold to switch account.
+            onLongPress={tabs.canLongPress?.(tab.key) ? () => tabs.onLongPress(tab.key) : undefined}
+            delayLongPress={400}
             activeOpacity={0.8}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={tab.label}
+            accessibilityHint={tabs.canLongPress?.(tab.key) ? 'Long press to switch account' : undefined}
           >
             {tab.avatar ? (
               <TabAvatar active={isActive} />
+            ) : tab.logo ? (
+              <TabLogo active={isActive} />
             ) : tab.iconFamily === 'feather' ? (
               // Line icon in both states; the active one is just orange.
               <Feather
@@ -380,7 +418,30 @@ export default function AppTabBar({ state, navigation }) {
   }, [tabs, tabsAnim]);
 
   const activeKey = state.routes[state.index].name;
-  const activeTab = MAIN_TABS.find((t) => t.key === activeKey) || MAIN_TABS[0];
+  const agencyMode = useAgencyMode();
+  const activeTab = tabFor(activeKey, agencyMode) || MAIN_TABS[0];
+  // The navigator's tabs (personal or agency mode), in its order.
+  const routeNames = state.routes.map((r) => r.name).join('|');
+  const appTabItems = React.useMemo(
+    () => routeNames.split('|').map((k) => tabFor(k, agencyMode)).filter(Boolean).map(toItem),
+    [routeNames, agencyMode]
+  );
+
+  // Hold the Profile tab to switch account, like Instagram, but only for
+  // people who have both (a registered agency). Straight to the other side.
+  const { user: authUser } = useAuth();
+  const myPhoto = useMyPhoto(authUser?.photoURL);
+  const canLongPress = (key) => key === 'Profile' && !!peekMyAgency();
+  const onLongPressTab = (key) => {
+    const agency = peekMyAgency();
+    if (key !== 'Profile' || !agency) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    if (agencyMode) {
+      switchAccount(false, { name: peekMyProfile()?.name || authUser?.displayName || 'You', image: { photo: myPhoto || null } });
+    } else {
+      switchAccount(true, { name: agency.name, image: agency.logoUrl ? { logo: agency.logoUrl } : null });
+    }
+  };
 
   // Android: blur the screen of the tab that's showing (see BlurTargetContext).
   const blur = useBlurTarget(activeKey);
@@ -424,7 +485,7 @@ export default function AppTabBar({ state, navigation }) {
   };
   // The app tabs use the same pill row as a trip's sections: the pill
   // slides on the UI thread and the screen switches as it lands.
-  const appTabs = { items: APP_TAB_ITEMS, activeKey, onChange: goToTab, onReselect: goToTab };
+  const appTabs = { items: appTabItems, activeKey, onChange: goToTab, onReselect: goToTab, canLongPress, onLongPress: onLongPressTab };
 
   return (
     <Animated.View
@@ -496,7 +557,9 @@ export default function AppTabBar({ state, navigation }) {
               >
                 {activeTab.avatar
                   ? <TabAvatar active size={26} />
-                  : <Ionicons name={activeTab.activeIcon || activeTab.icon} size={26} color={COLORS.accent} />}
+                  : activeTab.logo
+                    ? <TabLogo active size={26} />
+                    : <Ionicons name={activeTab.activeIcon || activeTab.icon} size={26} color={COLORS.accent} />}
               </TouchableOpacity>
             </Animated.View>
           </GlassSurface>

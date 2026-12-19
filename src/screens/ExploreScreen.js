@@ -94,6 +94,7 @@ import {
 } from '../services/recentSearches';
 import RefreshSpinner from '../components/RefreshSpinner';
 import { useOnReconnect } from '../hooks/useNetwork';
+import { tripsForSide } from '../services/agencyMode';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 // Home's background, top to bottom: a light slate tint, alpine frost, then
@@ -521,7 +522,7 @@ export default function ExploreScreen({ route, navigation }) {
   // Any failure just hides the section, since both are optional extras.
   const [activeTrips, setActiveTrips] = useState(() => {
     const trips = peekPreloaded('trips');
-    return trips ? pickActiveTrips(trips) : [];
+    return trips ? pickActiveTrips(tripsForSide(trips)) : [];
   });
 
   // Your next trip, for the row after the unfinished trips: "3 days to
@@ -667,7 +668,7 @@ export default function ExploreScreen({ route, navigation }) {
           // First load uses the startup preload when it worked.
           const trips = (await takePreloaded('trips')) || await getMyTrips();
           if (cancelled) return;
-          setActiveTrips(pickActiveTrips(trips));
+          setActiveTrips(pickActiveTrips(tripsForSide(trips)));
           setTripsLoaded(true);
         } catch (e) {
           if (!cancelled) setActiveTrips([]);
@@ -867,7 +868,7 @@ export default function ExploreScreen({ route, navigation }) {
       getJournalFeed().then((feed) => setJournals(feed.slice(0, 6))).catch(() => {}),
     ];
     if (isAuthenticated) {
-      jobs.push(getMyTrips().then((trips) => setActiveTrips(pickActiveTrips(trips))).catch(() => {}));
+      jobs.push(getMyTrips().then((trips) => setActiveTrips(pickActiveTrips(tripsForSide(trips)))).catch(() => {}));
       jobs.push(getFavourites().then((favs) => setFavourites(favs.slice(0, HOME_FAVOURITES))).catch(() => {}));
     }
     // Near you: around the city you're exploring, else where you are now.

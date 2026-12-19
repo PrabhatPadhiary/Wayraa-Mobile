@@ -59,6 +59,7 @@ import PlaceSearchField from '../components/PlaceSearchField';
 import { startStoryUpload, isStoryUploading, prepareForUpload } from '../services/storyUpload';
 import { showAlert } from '../components/AppDialog';
 import { groupDigits, formatAmountInput } from '../utils/money';
+import { isAgencyMode, setAgencyMode } from '../services/agencyMode';
 
 const MAX_PHOTOS = 10;
 const MAX_PLACES = 20;
@@ -860,7 +861,13 @@ export default function WriteJournalScreen({ navigation, route }) {
     }, photos);
     finished.current = true; // no more draft saves
     deleteStoryDraft(draftId);
-    // Back to the feed at once; it shows the upload's progress.
+    // Back to the feed at once; it shows the upload's progress. Stories are
+    // personal: in agency mode, the app switches to the personal side first.
+    if (isAgencyMode()) {
+      setAgencyMode(false);
+      setTimeout(() => navigation.navigate('Main', { screen: 'Community', params: { screen: 'CommunityHome' } }), 60);
+      return;
+    }
     navigation.navigate('Main', { screen: 'Community', params: { screen: 'CommunityHome' } });
   };
 

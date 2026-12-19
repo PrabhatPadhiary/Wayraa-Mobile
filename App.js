@@ -21,7 +21,7 @@ import * as Linking from 'expo-linking';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './src/config';
-import { getStoredUser, setupNotificationHandler, onNotificationOpened, likesAccountChanged, seedMyPhoto } from './src/services';
+import { getStoredUser, setupNotificationHandler, onNotificationOpened, likesAccountChanged, seedMyPhoto, homeTabName, isAgencyMode } from './src/services';
 import { hydrateCache } from './src/services/cache';
 import { clearSavedPlacePhotos } from './src/services/placePhotoStore';
 import OfflineBanner from './src/components/OfflineBanner';
@@ -138,18 +138,19 @@ function openTripFromNotification(data) {
   pendingOpen = null;
   // Moderators: a new report opens Reports.
   if (data.type === 'report') {
-    navigationRef.navigate('Main', { screen: 'Explore', params: { screen: 'Reports', initial: false } });
+    navigationRef.navigate('Main', { screen: homeTabName(), params: { screen: 'Reports', initial: false } });
     return;
   }
   // Moderators: a new agency opens Agencies to verify.
   if (data.type === 'agency_new') {
-    navigationRef.navigate('Main', { screen: 'Explore', params: { screen: 'VerifyAgencies', initial: false } });
+    navigationRef.navigate('Main', { screen: homeTabName(), params: { screen: 'VerifyAgencies', initial: false } });
     return;
   }
   if (data.journalId) {
     if (openJournalId() === data.journalId) return;
     navigationRef.navigate('Main', {
-      screen: 'Community',
+      // Agency mode has no Community tab: the story opens on the Dashboard.
+      screen: isAgencyMode() ? 'Dashboard' : 'Community',
       params: {
         screen: 'JournalDetail',
         // A story from your trip opens at the top; likes and comments at the comments.

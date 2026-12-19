@@ -31,6 +31,7 @@ import { formatDateRange } from '../utils/tripDates';
 import { FAR_FROM_TRIP_KM, placePoint, nearestStop, formatFarKm } from '../utils/tripDistance';
 import { RowListSkeleton } from './skeletons';
 import { useRetryHint } from '../hooks/useNetwork';
+import { tripsForSide } from '../services/agencyMode';
 
 const MAX_SHEET_HEIGHT = Dimensions.get('window').height * 0.86;
 
@@ -167,7 +168,8 @@ export default function AddToTripSheet({
           setTrips([{ id: full.id, name: full.name }]);
           applyTrip(full, preDestId);
         } else {
-          const pick = (all) => sortNearbyFirst(all.filter((t) => (t.status || '').toLowerCase() !== 'completed'));
+          // The side you're on only (personal or agency, services/agencyMode).
+          const pick = (all) => sortNearbyFirst(tripsForSide(all).filter((t) => (t.status || '').toLowerCase() !== 'completed'));
           // Your trips as last loaded, at once; the fresh list replaces them.
           const cached = peekMyTrips();
           if (cached) {

@@ -306,12 +306,15 @@ export default function TripBoardingPass({
 
   const roleInfo = role ? ROLES[String(role).toLowerCase()] || null : null;
   const attention = tripAttention(trip);
-  const subline = !isOwner && hostName ? `Hosted by ${hostName.split(' ')[0]}` : trip.primaryDestination || '';
+  // An agency trip is hosted by the agency (its whole name), not the person.
+  const agencyHost = trip.isAgencyTrip ? (trip.agencyName || trip.agency?.name || null) : null;
+  const subline = !isOwner && agencyHost ? `By ${agencyHost}`
+    : !isOwner && hostName ? `Hosted by ${hostName.split(' ')[0]}` : trip.primaryDestination || '';
 
   const a11y = [
     trip.name,
     place !== trip.name ? place : null,
-    isOwner ? 'Your trip' : `Joined${hostName ? `, hosted by ${hostName}` : ''}`,
+    isOwner ? 'Your trip' : `Joined${agencyHost || hostName ? `, hosted by ${agencyHost || hostName}` : ''}`,
     shortRange(trip, true),
     days ? `${days} ${days === 1 ? 'day' : 'days'}` : null,
     roleInfo ? `Your role: ${roleInfo.label}` : memberCount ? `${memberCount} ${memberCount === 1 ? 'traveller' : 'travellers'}` : null,

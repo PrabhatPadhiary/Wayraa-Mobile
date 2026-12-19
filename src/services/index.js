@@ -182,3 +182,4 @@ export {
   joinFromPublicLink,
   agencyContactLinks,
 } from './agencyService';
+export { isAgencyMode, setAgencyMode, useAgencyMode, homeTabName, switchAccount, useAccountSwitching, isAgencySideTrip, tripsForSide } from './agencyMode';

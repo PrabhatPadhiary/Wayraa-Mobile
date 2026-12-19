@@ -27,3 +27,5 @@ export { default as UserProfileScreen } from './UserProfileScreen';
 export { default as AgencyProfileScreen } from './AgencyProfileScreen';
 export { default as PublicTripScreen } from './PublicTripScreen';
 export { default as VerifyAgenciesScreen } from './VerifyAgenciesScreen';
+export { default as AgencyDashboardScreen } from './AgencyDashboardScreen';
+export { default as AgencyAccountScreen } from './AgencyAccountScreen';

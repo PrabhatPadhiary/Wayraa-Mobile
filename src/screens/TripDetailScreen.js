@@ -66,6 +66,7 @@ import {
   peekTrip,
   getMyAgency,
   setAgencyTrip,
+  homeTabName,
 } from '../services';
 import { setCache, CacheKeys } from '../services/cache';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
@@ -768,7 +769,7 @@ export default function TripDetailScreen({ navigation, route }) {
     // the only one: Home (My Trips shows its empty state next time).
     const left = (peekMyTrips() || []).length;
     navigation.popToTop();
-    if (left === 0) navigation.getParent()?.navigate('Explore');
+    if (left === 0) navigation.getParent()?.navigate(homeTabName());
   };
 
   // Leaving: wait for the server (it refuses while you owe or are owed
@@ -794,7 +795,7 @@ export default function TripDetailScreen({ navigation, route }) {
     emitTripsChanged();
     const left = (peekMyTrips() || []).length;
     navigation.popToTop();
-    if (left === 0) navigation.getParent()?.navigate('Explore');
+    if (left === 0) navigation.getParent()?.navigate(homeTabName());
   };
   // The latest balances, fetched as soon as "Leave trip" comes into view
   // (the ⋯ menu or the Travellers sheet opens), so they're in by the time

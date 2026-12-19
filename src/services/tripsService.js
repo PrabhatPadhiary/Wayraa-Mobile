@@ -4,6 +4,7 @@ import { getAuthToken } from './authService';
 import { AuthRequiredError, ForbiddenError } from './errors';
 import { syncTripReminders } from './notificationsService';
 import { cachedFetch, peekCache, setCache, dropCache, CacheKeys } from './cache';
+import { isAgencyMode } from './agencyMode';
 
 /**
  * Fetch all trips for the signed-in user (owned or member of).
@@ -98,6 +99,8 @@ export async function createTrip(trip) {
       coverPhotoUrl: storablePhotoUrl(trip.coverPhotoUrl),
       travelersCount: trip.travelersCount ?? 1,
       primaryDestination: trip.primaryDestination || null,
+      // Agency accounts: an agency trip in agency mode, a personal one otherwise.
+      isAgencyTrip: isAgencyMode(),
       destination: {
         googlePlaceId: trip.destination?.googlePlaceId,
         name: trip.destination?.name,
@@ -150,7 +153,7 @@ export async function duplicateTrip(tripId, { name, startDate } = {}) {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ name: name || null, startDate: startDate || null }),
+    body: JSON.stringify({ name: name || null, startDate: startDate || null, isAgencyTrip: isAgencyMode() }),
   });
 
   if (response.status === 401) throw new AuthRequiredError();

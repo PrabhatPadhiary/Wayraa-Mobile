@@ -21,7 +21,7 @@ import AgencyPreview from './AgencyPreview';
 
 const POINTS = [
   { icon: 'link-outline', text: 'Send customers one link: your logo and WhatsApp on the plan, no PDF.' },
-  { icon: 'bag-handle-outline', text: 'New trips are customer trips: no budget, and a "Things to carry" list.' },
+  { icon: 'swap-horizontal', text: 'Your agency has its own side: a Dashboard and customer trips. Switch account on Profile anytime.' },
   { icon: 'notifications-outline', text: 'Customers tap "Get updates" to follow changes live.' },
 ];
 

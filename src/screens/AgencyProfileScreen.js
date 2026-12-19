@@ -32,6 +32,7 @@ import {
   uploadAgencyLogo,
   removeAgencyLogo,
 } from '../services';
+import { isAgencyMode, switchAccount } from '../services/agencyMode';
 import { localDigits, prettyLocal, isFullNumber, phoneForSave, whatsAppForSave, numbersFrom } from '../utils/agencyPhone';
 
 const STEPS = 4;
@@ -254,9 +255,12 @@ export default function AgencyProfileScreen({ navigation, route }) {
         style: 'destructive',
         onPress: async () => {
           setSaving(true);
+          // In agency mode, deleting switches the app to the personal side
+          // (new tabs), so this screen is gone: nothing to go back from.
+          const wasAgencyMode = isAgencyMode();
           try {
             await deleteMyAgency();
-            navigation.goBack();
+            if (!wasAgencyMode) navigation.goBack();
           } catch (e) {
             setError(e?.message || 'Couldn\'t delete the agency.');
             setSaving(false);
@@ -559,7 +563,15 @@ export default function AgencyProfileScreen({ navigation, route }) {
         visible={welcome}
         agency={agency}
         contacts={contactsOf(form)}
-        onClose={() => { setWelcome(false); navigation.goBack(); }}
+        onClose={() => {
+          setWelcome(false);
+          navigation.goBack();
+          // Registered from Profile: straight to the agency side (Dashboard).
+          // From a trip: back to that trip; the switch is on Profile.
+          if (!fromTrip && agency) {
+            setTimeout(() => switchAccount(true, { name: agency.name, image: agency.logoUrl ? { logo: agency.logoUrl } : null }), 350);
+          }
+        }}
         closeLabel={fromTrip ? 'Back to my trip' : 'Start sending trips'}
       />
     </View>

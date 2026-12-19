@@ -4,6 +4,7 @@ import { API_URL } from '../config';
 import { CacheKeys, peekCache, setCache } from './cache';
 import { getAuthToken } from './authService';
 import { AuthRequiredError } from './errors';
+import { agencyModeChanged, setAgencyMode } from './agencyMode';
 
 /**
  * Agency accounts and trips' public links.
@@ -63,7 +64,13 @@ export async function reportAgency({ tripId, shareId }, reason, details) {
 
 // The last one seen, saved on the phone for this account (like the profile),
 // so Profile shows the right card at once and refreshes it behind.
-const remember = (a) => { setCache(CacheKeys.agency, a || null); return a || null; };
+// No agency any more (deleted, or removed by a moderator): agency mode goes off.
+const remember = (a) => {
+  setCache(CacheKeys.agency, a || null);
+  if (!a && peekCache(CacheKeys.agencyMode)) setAgencyMode(false);
+  else agencyModeChanged();
+  return a || null;
+};
 
 /** The agency last loaded: the profile, null (personal) or undefined (not known yet). */
 export function peekMyAgency() {
@@ -84,10 +91,10 @@ export async function saveMyAgency(form) {
   return remember((await response.json())?.agency);
 }
 
-/** Back to a personal account (trips stay, without the agency on them). */
+/** Delete the agency profile: a personal account again (trips stay, without the agency on them). */
 export async function deleteMyAgency() {
   const response = await authed('/users/me/agency', { method: 'DELETE' });
-  if (!response.ok) throw await errorFrom(response, 'Could not switch back');
+  if (!response.ok) throw await errorFrom(response, 'Could not delete the agency');
   return remember(null);
 }
 

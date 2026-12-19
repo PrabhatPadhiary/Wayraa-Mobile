@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import Image from '../components/PlaceImage';
 import AgencyProfileCard from '../components/AgencyProfileCard';
+import { AccountSwitchSheet, SwitchAccountButton } from '../components/AccountSwitch';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ProfileSceneBack, ProfileSceneFront, SCENE_W, SCENE_H } from '../components/ProfileScene';
@@ -66,6 +67,7 @@ import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { useOnReconnect } from '../hooks/useNetwork';
 import { useStoryPlaces, TravelStyle, WhereBeen, StoryGrid, placesOf } from '../components/TravellerSections';
 import { showSignIn } from '../components/SignInHost';
+import { tripsForSide } from '../services/agencyMode';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
   'August', 'September', 'October', 'November', 'December'];
@@ -96,10 +98,12 @@ export default function ProfileScreen({ navigation }) {
   const keyboardHeight = useKeyboardHeight();
   // Your travel agency (null = personal account, undefined = not known yet).
   const [agency, setAgency] = useState(() => peekMyAgency());
+  // Registered agencies: Switch account (to the agency side).
+  const [switchOpen, setSwitchOpen] = useState(false);
 
   // Profile and next trip as last loaded, at once; fresh ones load behind them.
   const [profile, setProfile] = useState(() => peekMyProfile() || null);
-  const [nextTrip, setNextTrip] = useState(() => pickNextTrip(peekMyTrips() || []));
+  const [nextTrip, setNextTrip] = useState(() => pickNextTrip(tripsForSide(peekMyTrips() || [])));
   const [loading, setLoading] = useState(() => !peekMyProfile());
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -143,7 +147,7 @@ export default function ProfileScreen({ navigation }) {
         getMyTrips().catch(() => []),
       ]);
       setProfile(me);
-      setNextTrip(pickNextTrip(trips));
+      setNextTrip(pickNextTrip(tripsForSide(trips)));
       getMyAgency().then(setAgency).catch(() => {});
       if (me?.id) getTravellerProfile(me.id).then((p) => { if (p) setPublicMe(p); }).catch(() => {});
     } catch (e) {
@@ -569,6 +573,12 @@ export default function ProfileScreen({ navigation }) {
           </View>
         </View>
 
+        {/* An agency: switch to its side (Dashboard, agency trips), like
+            switching accounts on Instagram. */}
+        {!!agency && !needsAuth && (
+          <SwitchAccountButton label="Switch to agency" onPress={() => setSwitchOpen(true)} style={styles.switchAccount} />
+        )}
+
         {/* Your agency comes first, before the stats. */}
         {!!agency && !needsAuth && agencyCard}
 
@@ -723,6 +733,12 @@ export default function ProfileScreen({ navigation }) {
         onClose={dismissCelebration}
         onSeeJourney={() => { dismissCelebration(); setTimeout(scrollToJourney, 300); }}
       />
+      <AccountSwitchSheet
+        visible={switchOpen}
+        onClose={() => setSwitchOpen(false)}
+        agency={agency}
+        person={{ name, photo }}
+      />
 
       {/* Edit name */}
       <PhotoCropper
@@ -817,6 +833,7 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: isDark ? '#22385A' : '#D9F0FA',
   },
+  switchAccount: { marginTop: SIZES.spacing_base },
   settingsButton: {
     left: undefined,
     right: SIZES.spacing_lg,

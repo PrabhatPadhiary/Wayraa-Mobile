@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AppTabBar } from '../components';
-import { MAIN_TABS } from '../constants';
+import { MAIN_TABS, AGENCY_TABS } from '../constants';
 import {
   ExploreScreen,
   MyTripsScreen,
@@ -28,8 +28,11 @@ import {
   VerifyAgenciesScreen,
   PublicTripScreen,
   NotificationsScreen,
+  AgencyDashboardScreen,
+  AgencyAccountScreen,
 } from '../screens';
-import { registerForPushNotifications, watchPushToken } from '../services';
+import { registerForPushNotifications, watchPushToken, useAgencyMode } from '../services';
+import { AccountSwitchCover } from '../components/AccountSwitch';
 import useAuth from '../hooks/useAuth';
 import { StyleSheet } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
@@ -157,6 +160,47 @@ function CommunityStack() {
   );
 }
 
+// ── Agency mode (services/agencyMode): Dashboard, Trips, Profile ──
+
+/** The agency's first tab: trips going on and coming up, the bell. */
+function DashboardStack() {
+  return (
+    <Stack.Navigator screenOptions={commonStackOptions}>
+      <Stack.Screen name="DashboardHome" component={AgencyDashboardScreen} />
+      <Stack.Screen name="TripDetail" component={TripDetailScreen} />
+      <Stack.Screen name="PlaceDetail" component={PlaceDetailScreen} />
+      <Stack.Screen name="ActivityDetail" component={ActivityDetailScreen} />
+      <Stack.Screen name="DestinationDetail" component={DestinationDetailScreen} />
+      <Stack.Screen name="DestinationPlaces" component={DestinationPlacesScreen} />
+      {/* The bell, and what its notifications open (as on Home). */}
+      <Stack.Screen name="Notifications" component={NotificationsScreen} />
+      <Stack.Screen name="JournalDetail" component={JournalDetailScreen} />
+      <Stack.Screen name="UserProfile" component={UserProfileScreen} />
+      <Stack.Screen name="AgencyProfile" component={AgencyProfileScreen} />
+      <Stack.Screen name="Reports" component={ReportsScreen} />
+      <Stack.Screen name="VerifyAgencies" component={VerifyAgenciesScreen} />
+    </Stack.Navigator>
+  );
+}
+
+/** The agency's Profile tab: the agency, the switch, Settings. */
+function AgencyAccountStack() {
+  return (
+    <Stack.Navigator screenOptions={commonStackOptions}>
+      <Stack.Screen name="ProfileHome" component={AgencyAccountScreen} />
+      <Stack.Screen name="AgencyProfile" component={AgencyProfileScreen} />
+      <Stack.Screen name="Settings" component={SettingsScreen} />
+      <Stack.Screen name="BlockedPeople" component={BlockedPeopleScreen} />
+      <Stack.Screen name="Reports" component={ReportsScreen} />
+      <Stack.Screen name="VerifyAgencies" component={VerifyAgenciesScreen} />
+      <Stack.Screen name="JournalDetail" component={JournalDetailScreen} />
+      <Stack.Screen name="UserProfile" component={UserProfileScreen} />
+      <Stack.Screen name="PlaceDetail" component={PlaceDetailScreen} />
+      <Stack.Screen name="ActivityDetail" component={ActivityDetailScreen} />
+    </Stack.Navigator>
+  );
+}
+
 const STACKS = {
   Explore: ExploreStack,
   MyTrips: MyTripsStack,
@@ -186,6 +230,12 @@ function withBlurTarget(name, StackComponent) {
 const TAB_SCREENS = Object.fromEntries(
   Object.entries(STACKS).map(([name, Stack]) => [name, withBlurTarget(name, Stack)])
 );
+// Agency mode: Trips is the same stack (My Trips shows agency trips there).
+const AGENCY_TAB_SCREENS = {
+  Dashboard: withBlurTarget('Dashboard', DashboardStack),
+  MyTrips: TAB_SCREENS.MyTrips,
+  Profile: withBlurTarget('Profile', AgencyAccountStack),
+};
 
 const styles = StyleSheet.create({
   tabContent: { flex: 1 },
@@ -209,24 +259,32 @@ export default function MainTabs({ route }) {
     return watchPushToken();
   }, [uid]);
 
+  // Agency mode switches the whole set of tabs (Profile → Switch account):
+  // a new navigator, so each side starts at its first tab.
+  const agencyMode = useAgencyMode();
+  const tabs = agencyMode ? AGENCY_TABS : MAIN_TABS;
+  const screens = agencyMode ? AGENCY_TAB_SCREENS : TAB_SCREENS;
+
   return (
     <BlurTargetProvider>
     <Tab.Navigator
+      key={agencyMode ? 'agency' : 'personal'}
       tabBar={(props) => <AppTabBar {...props} />}
       screenOptions={{
         headerShown: false,
         tabBarStyle: { position: 'absolute', backgroundColor: 'transparent', borderTopWidth: 0, elevation: 0 },
       }}
     >
-      {MAIN_TABS.map((tab) => (
+      {tabs.map((tab) => (
         <Tab.Screen
           key={tab.key}
           name={tab.key}
-          component={TAB_SCREENS[tab.key]}
+          component={screens[tab.key]}
           initialParams={tab.key === 'Explore' ? { user } : undefined}
         />
       ))}
     </Tab.Navigator>
+    <AccountSwitchCover />
     </BlurTargetProvider>
   );
 }

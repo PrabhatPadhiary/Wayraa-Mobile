@@ -24,3 +24,12 @@ export const MAIN_TABS = [
   // Your photo as the icon (a person outline for guests): see AppTabBar.
   { key: 'Profile', label: 'Profile', icon: 'person-outline', activeIcon: 'person', route: 'Profile', avatar: true },
 ];
+
+// Agency mode (services/agencyMode): the agency's tabs. Trips and Profile keep
+// the same keys as above, so links into them work in both modes.
+export const AGENCY_TABS = [
+  { key: 'Dashboard', label: 'Dashboard', icon: 'grid-outline', activeIcon: 'grid', route: 'Dashboard' },
+  { key: 'MyTrips', label: 'Trips', icon: 'map-outline', activeIcon: 'map', route: 'MyTrips' },
+  // The agency's logo as the icon: see AppTabBar.
+  { key: 'Profile', label: 'Agency', icon: 'briefcase-outline', activeIcon: 'briefcase', route: 'Profile', logo: true },
+];
