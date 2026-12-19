@@ -45,6 +45,7 @@ import {
   getMyTrips,
   getFavourites,
   getMyProfile,
+  getMyAgency,
 } from '../services';
 import GoogleMapsLogo, { GoogleMapsText } from '../components/GoogleMapsLogo';
 import RankCelebration from '../components/RankCelebration';
@@ -712,7 +713,11 @@ export default function ExploreScreen({ route, navigation }) {
   const [rankProfile, setRankProfile] = useState(null);
   useEffect(() => {
     if (!isAuthReady || !isAuthenticated) return undefined;
-    const t = setTimeout(() => { getMyProfile().then(setRankProfile).catch(() => {}); }, 2000);
+    const t = setTimeout(() => {
+      getMyProfile().then(setRankProfile).catch(() => {});
+      // Also your agency (if any), so Profile shows its card at once.
+      getMyAgency().catch(() => {});
+    }, 2000);
     return () => clearTimeout(t);
   }, [isAuthReady, isAuthenticated, firebaseUser?.uid]);
   const [celebrateLevel, dismissCelebration] = useRankUp(rankProfile, firebaseUser?.uid);

@@ -1,6 +1,7 @@
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { API_URL, auth } from '../config';
+import { API_URL } from '../config';
+import { CacheKeys, peekCache, setCache } from './cache';
 import { getAuthToken } from './authService';
 import { AuthRequiredError } from './errors';
 
@@ -41,16 +42,13 @@ async function errorFrom(response, fallback) {
 
 // ── Your agency profile ──
 
-// The last one seen, for the signed-in account only, so screens can show the
-// right card at once and refresh behind it.
-let mine;
-let mineFor = null;
-const uid = () => auth.currentUser?.uid || null;
-const remember = (a) => { mine = a || null; mineFor = uid(); return mine; };
+// The last one seen, saved on the phone for this account (like the profile),
+// so Profile shows the right card at once and refreshes it behind.
+const remember = (a) => { setCache(CacheKeys.agency, a || null); return a || null; };
 
 /** The agency last loaded: the profile, null (personal) or undefined (not known yet). */
 export function peekMyAgency() {
-  return mineFor && mineFor === uid() ? mine : undefined;
+  return peekCache(CacheKeys.agency);
 }
 
 /** Your agency profile, or null for a personal account. */

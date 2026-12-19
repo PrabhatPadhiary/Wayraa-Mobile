@@ -26,7 +26,7 @@ import { parseSavedCopy, withoutGoogleContent } from './savedCopy';
  */
 
 const STORAGE_PREFIX = 'wayraa_cache:';
-const PERSISTED = new Set(['trips', 'favourites', 'profile']);
+const PERSISTED = new Set(['trips', 'favourites', 'profile', 'agency']);
 // Per-trip keys ("trip:<id>", "itinerary:<id>", ...) that are saved too.
 const TRIP_PREFIXES = ['trip', 'itinerary', 'expenses', 'balances', 'checklist', 'polls', 'announcements', 'shareLinks', 'weather'];
 
@@ -42,6 +42,8 @@ export const CacheKeys = {
   trip: (tripId) => `trip:${tripId}`,
   favourites: 'favourites',
   profile: 'profile',
+  // Your travel agency (null = a personal account).
+  agency: 'agency',
   itinerary: (tripId) => `itinerary:${tripId}`,
   expenses: (tripId) => `expenses:${tripId}`,
   balances: (tripId) => `balances:${tripId}`,
