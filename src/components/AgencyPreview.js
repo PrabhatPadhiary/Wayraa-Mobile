@@ -3,7 +3,8 @@ import { View, Text, StyleSheet, Pressable, ActivityIndicator } from 'react-nati
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { COLORS, SIZES } from '../constants';
+import { LinearGradient } from 'expo-linear-gradient';
+import { COLORS, SIZES, PALETTE } from '../constants';
 
 export const initialsOf = (name) => String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
@@ -46,30 +47,39 @@ export default function AgencyPreview({ name, city, logoUri, contacts = {}, onPi
 
   return (
     <View style={[styles.card, style]}>
-      <View style={styles.row}>
-        {onPickLogo ? (
-          <Pressable
-            onPress={onPickLogo}
-            disabled={logoBusy}
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityLabel={logoUri ? 'Change your logo' : 'Add your logo'}
-            style={({ pressed }) => [pressed && styles.pressed]}
-          >
-            {logo}
-            <View style={styles.cameraBadge}>
-              <Ionicons name={logoUri ? 'pencil' : 'camera'} size={12} color={COLORS.white} />
-            </View>
-          </Pressable>
-        ) : logo}
-        <View style={styles.text}>
-          <Text style={styles.kicker}>YOUR TRAVEL AGENCY</Text>
-          <Text style={[styles.name, !name?.trim() && styles.placeholder]} numberOfLines={1}>
-            {name?.trim() || 'Your agency name'}
-          </Text>
-          {!!city?.trim() && <Text style={styles.city} numberOfLines={1}>{city.trim()}</Text>}
+      {/* A business card: a slate band on top, the logo over its edge */}
+      <LinearGradient colors={[PALETTE.slateDark, PALETTE.slate]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.band}>
+        <View style={[styles.bandRing, styles.bandRingA]} />
+        <View style={[styles.bandRing, styles.bandRingB]} />
+        <Text style={styles.bandKicker}>YOUR TRAVEL AGENCY</Text>
+      </LinearGradient>
+      <View style={styles.body}>
+        <View style={styles.logoWrap}>
+          {onPickLogo ? (
+            <Pressable
+              onPress={onPickLogo}
+              disabled={logoBusy}
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={logoUri ? 'Change your logo' : 'Add your logo'}
+              style={({ pressed }) => [pressed && styles.pressed]}
+            >
+              {logo}
+              <View style={styles.cameraBadge}>
+                <Ionicons name={logoUri ? 'pencil' : 'camera'} size={12} color={COLORS.white} />
+              </View>
+            </Pressable>
+          ) : logo}
         </View>
-      </View>
+        <Text style={[styles.name, !name?.trim() && styles.placeholder]} numberOfLines={2}>
+          {name?.trim() || 'Your agency name'}
+        </Text>
+        {!!city?.trim() && (
+          <View style={styles.cityRow}>
+            <Ionicons name="location-sharp" size={13} color={COLORS.accent} />
+            <Text style={styles.city} numberOfLines={1}>{city.trim()}</Text>
+          </View>
+        )}
       <Animated.View style={styles.chips} layout={move}>
         {shown.length ? shown.map((c) => (
           <Animated.View
@@ -88,13 +98,14 @@ export default function AgencyPreview({ name, city, logoUri, contacts = {}, onPi
           </Animated.View>
         )}
       </Animated.View>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    padding: SIZES.spacing_base,
+    overflow: 'hidden',
     borderRadius: SIZES.radius_lg,
     backgroundColor: COLORS.white,
     shadowColor: '#2B3F51',
@@ -103,12 +114,21 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     elevation: 4,
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_md },
+  band: { height: 64, paddingHorizontal: SIZES.spacing_base, paddingTop: 14, overflow: 'hidden' },
+  bandKicker: { alignSelf: 'flex-end', fontSize: 10, letterSpacing: 0.8, fontFamily: 'Poppins_700Bold', color: 'rgba(255,255,255,0.75)', includeFontPadding: false },
+  bandRing: { position: 'absolute', borderRadius: 999, borderWidth: 18, borderColor: 'rgba(255,255,255,0.05)' },
+  bandRingA: { width: 160, height: 160, right: -50, top: -70 },
+  bandRingB: { width: 90, height: 90, right: 70, top: 20, borderColor: 'rgba(217,72,28,0.18)', borderWidth: 12 },
+  body: { paddingHorizontal: SIZES.spacing_base, paddingBottom: SIZES.spacing_base },
+  logoWrap: { alignSelf: 'flex-start', marginTop: -32 },
+  cityRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   pressed: { opacity: 0.8, transform: [{ scale: 0.96 }] },
   logo: {
-    width: 60,
-    height: 60,
-    borderRadius: 16,
+    width: 64,
+    height: 64,
+    borderRadius: 18,
+    borderWidth: 3,
+    borderColor: COLORS.white,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -140,11 +160,9 @@ const styles = StyleSheet.create({
     borderColor: COLORS.white,
   },
   initials: { fontSize: 20, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
-  text: { flex: 1, minWidth: 0 },
-  kicker: { fontSize: 10, letterSpacing: 0.6, fontFamily: 'Poppins_700Bold', color: COLORS.textMuted, includeFontPadding: false },
-  name: { marginTop: 1, fontSize: SIZES.lg, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  name: { marginTop: SIZES.spacing_sm, fontSize: SIZES.lg + 2, lineHeight: 26, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   placeholder: { color: COLORS.textLight },
-  city: { marginTop: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
+  city: { flexShrink: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SIZES.spacing_sm, marginTop: SIZES.spacing_md, minHeight: 34 },
   chip: {
     flexDirection: 'row',
