@@ -237,7 +237,9 @@ export default function AgencyProfileScreen({ navigation, route }) {
 
   const askSwitchBack = () => showAlert(
     'Switch back to a personal account?',
-    'Your agency details and logo are removed, and your trips stop showing them. The trips themselves stay.',
+    'Removed: your agency name, logo, phone, WhatsApp, email, website and the Verified badge. Customers stop seeing your agency card on your trips.\n\n'
+      + 'Kept: all your trips and plans. Links you sent keep working, and customers who joined keep getting updates.\n\n'
+      + 'You can register again anytime, but Verified has to be checked again.',
     [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -458,25 +460,30 @@ export default function AgencyProfileScreen({ navigation, route }) {
               <View style={styles.formArea}>
                 {registering ? renderStep() : (
                   <Animated.View entering={FadeInDown.duration(320)}>
-                    {/* Logo: tap to change */}
-                    <View style={styles.logoRow}>
-                      <Pressable
-                        onPress={onLogoPress}
-                        disabled={logoBusy}
-                        style={({ pressed }) => [styles.logoTile, pressed && styles.pressed]}
-                        accessibilityRole="button"
-                        accessibilityLabel={logoUri ? 'Change your logo' : 'Add your logo'}
-                      >
+                    {/* Logo: a card like the fields; tap anywhere to change it */}
+                    <Text style={styles.sectionTitle}>Logo</Text>
+                    <Pressable
+                      onPress={onLogoPress}
+                      disabled={logoBusy}
+                      style={({ pressed }) => [styles.group, styles.logoRow, pressed && styles.logoRowPressed]}
+                      accessibilityRole="button"
+                      accessibilityLabel={logoUri ? 'Change your logo' : 'Add your logo'}
+                    >
+                      <View style={styles.logoTile}>
                         {logoUri
-                          ? <Image source={{ uri: logoUri }} style={styles.logoTileImage} contentFit="cover" />
-                          : <Ionicons name="image-outline" size={24} color={COLORS.accent} />}
+                          ? <Image source={{ uri: logoUri }} style={styles.logoTileImage} contentFit="cover" transition={150} />
+                          : <Ionicons name="image-outline" size={22} color={COLORS.accent} />}
                         {logoBusy && <View style={styles.logoTileBusy}><ActivityIndicator color={COLORS.white} /></View>}
-                      </Pressable>
-                      <TouchableOpacity onPress={onLogoPress} disabled={logoBusy} accessibilityRole="button">
-                        <Text style={styles.linkText}>{logoUri ? 'Change logo' : 'Add your logo'}</Text>
-                      </TouchableOpacity>
-                    </View>
-                    <Text style={styles.sectionTitle}>Your agency</Text>
+                      </View>
+                      <View style={styles.logoRowText}>
+                        <Text style={styles.logoRowTitle}>{logoUri ? 'Your logo' : 'No logo yet'}</Text>
+                        <Text style={styles.logoRowSub}>Shows on every trip you send</Text>
+                      </View>
+                      <View style={styles.logoRowButton}>
+                        <Text style={styles.logoRowButtonText}>{logoUri ? 'Change' : 'Add'}</Text>
+                      </View>
+                    </Pressable>
+                    <Text style={[styles.sectionTitle, styles.sectionGap]}>Your agency</Text>
                     {nameFields}
                     <Text style={[styles.sectionTitle, styles.sectionGap]}>How customers reach you</Text>
                     {contactFields}
@@ -582,16 +589,34 @@ const styles = StyleSheet.create({
   },
   sectionGap: { marginTop: SIZES.spacing_lg },
   formArea: {},
-  logoRow: { flexDirection: 'row', alignItems: 'center', gap: SIZES.spacing_md, marginBottom: SIZES.spacing_lg },
+  logoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    paddingHorizontal: SIZES.spacing_base,
+    paddingVertical: SIZES.spacing_md,
+  },
+  logoRowPressed: { opacity: 0.85 },
   logoTile: {
-    width: 64,
-    height: 64,
-    borderRadius: 18,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: PALETTE.orangeTint,
   },
+  logoRowText: { flex: 1, minWidth: 0 },
+  logoRowTitle: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  logoRowSub: { marginTop: 2, fontSize: SIZES.xs, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
+  logoRowButton: {
+    height: 32,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    justifyContent: 'center',
+    backgroundColor: COLORS.backgroundWarm,
+  },
+  logoRowButtonText: { fontSize: SIZES.sm, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
   logoTileImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   logoTileBusy: {
     position: 'absolute',
