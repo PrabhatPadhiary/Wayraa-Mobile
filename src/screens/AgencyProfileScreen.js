@@ -533,6 +533,7 @@ export default function AgencyProfileScreen({ navigation, route }) {
         title={registering ? 'Register your agency' : 'Your agency'}
         subtitle={registering ? `Step ${step + 1} of ${STEPS}` : 'On every trip you send'}
         onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
+        titleStyle={styles.headerTitle}
         left={(
           <TouchableOpacity
             style={styles.backButton}
@@ -562,6 +563,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: SIZES.spacing_base, paddingBottom: 140 },
   loading: { marginTop: 60 },
   backButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { fontSize: SIZES.lg + 2 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
   progress: { flexDirection: 'row', gap: 6, marginBottom: SIZES.spacing_lg },
   progressBar: {

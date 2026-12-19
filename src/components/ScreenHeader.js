@@ -55,6 +55,7 @@ export default function ScreenHeader({
   collapseExtra = 0,
   onCollapseDistance,
   titleInset = 0, // keep the centred title clear of buttons at the sides
+  titleStyle, // e.g. a smaller title on a form screen
 }) {
   const insets = useSafeAreaInsets();
 
@@ -121,7 +122,7 @@ export default function ScreenHeader({
         }}
       >
         <View style={[styles.titleBlock, titleInset ? { paddingHorizontal: titleInset } : null]}>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={[styles.title, titleStyle]} numberOfLines={1}>
             {title}
           </Text>
           {subtitle ? (
