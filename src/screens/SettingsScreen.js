@@ -40,7 +40,6 @@ import { openPrivacyPolicy, openTerms, openAbout, DOWNLOAD_URL, SUPPORT_EMAIL } 
 import { resetTips } from '../components/Tips';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { showSignIn } from '../components/SignInHost';
-import { testReviewBox } from '../services/reviewPrompt';
 
 /** One row in a settings-style group. */
 function Row({ icon, label, value, onPress, danger, last, busy }) {
@@ -355,23 +354,7 @@ export default function SettingsScreen({ navigation }) {
                   <Row icon="flag" label="Reports to review" onPress={() => navigation.navigate('Reports')} />
                 )}
                 {profile?.isModerator && (
-                  <Row icon="check-circle" label="Agencies to verify" onPress={() => navigation.navigate('VerifyAgencies')} />
-                )}
-                {/* Moderators: try Google's review box (services/reviewPrompt). */}
-                {profile?.isModerator && (
-                  <Row
-                    icon="star"
-                    label="Test the review box"
-                    onPress={() => {
-                      testReviewBox()
-                        .then((why) => showAlert(
-                          why ? 'Can\'t show it' : 'Asked Google for the review box',
-                          why || 'Nothing showed? Google only shows it in a build installed from Google Play, and not to a Google account that has reviewed the app already.'
-                        ))
-                        .catch((e) => showAlert('Couldn\'t ask for it', e?.message || 'Please try again.'));
-                    }}
-                    last
-                  />
+                  <Row icon="check-circle" label="Agencies to verify" onPress={() => navigation.navigate('VerifyAgencies')} last />
                 )}
               </View>
             </View>

@@ -60,7 +60,6 @@ import { startStoryUpload, isStoryUploading, prepareForUpload } from '../service
 import { showAlert } from '../components/AppDialog';
 import { groupDigits, formatAmountInput } from '../utils/money';
 import { isAgencyMode, setAgencyMode } from '../services/agencyMode';
-import { askForReviewAfter } from '../services/reviewPrompt';
 
 const MAX_PHOTOS = 10;
 const MAX_PLACES = 20;
@@ -862,8 +861,6 @@ export default function WriteJournalScreen({ navigation, route }) {
     }, photos);
     finished.current = true; // no more draft saves
     deleteStoryDraft(draftId);
-    // A story posted: a good moment to ask for a review, once the feed is up.
-    askForReviewAfter('story_posted');
     // Back to the feed at once; it shows the upload's progress. Stories are
     // personal: in agency mode, the app switches to the personal side first.
     if (isAgencyMode()) {
