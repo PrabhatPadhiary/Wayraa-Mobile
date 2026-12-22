@@ -37,6 +37,7 @@ import useAuth from '../hooks/useAuth';
 import { StyleSheet } from 'react-native';
 import { BlurTargetView } from 'expo-blur';
 import { BlurTargetProvider, useRegisterBlurTarget } from '../context/BlurTargetContext';
+import { noteAppUsed } from '../services/reviewPrompt';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -256,6 +257,8 @@ export default function MainTabs({ route }) {
   useEffect(() => {
     if (!uid) return undefined;
     registerForPushNotifications();
+    // Days of use count towards asking for a review (services/reviewPrompt).
+    noteAppUsed();
     return watchPushToken();
   }, [uid]);
 

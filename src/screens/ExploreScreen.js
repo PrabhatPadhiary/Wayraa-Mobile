@@ -96,6 +96,7 @@ import RefreshSpinner from '../components/RefreshSpinner';
 import { useOnReconnect } from '../hooks/useNetwork';
 import { tripsForSide } from '../services/agencyMode';
 import { useBottomBar } from '../context/BottomBarContext';
+import { askIfTripJustEnded } from '../services/reviewPrompt';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 // Home's background, top to bottom: a light slate tint, alpine frost, then
@@ -673,6 +674,9 @@ export default function ExploreScreen({ route, navigation }) {
           if (cancelled) return;
           setActiveTrips(pickActiveTrips(tripsForSide(trips)));
           setTripsLoaded(true);
+          // Back from a trip (ended in the last 10 days): a good moment to
+          // ask for a Play Store review (services/reviewPrompt has the limits).
+          askIfTripJustEnded(tripsForSide(trips));
         } catch (e) {
           if (!cancelled) setActiveTrips([]);
         } finally {
