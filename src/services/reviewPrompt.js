@@ -81,3 +81,15 @@ export function askIfTripJustEnded(trips) {
   });
   if (ended) askForReviewAfter('trip_ended');
 }
+
+/**
+ * Moderators only (Settings): ask Google for the review box now, skipping
+ * our limits. Google's own rules still apply: it only shows in a build
+ * installed from Play, and not if this Google account has reviewed already.
+ * Resolves to why it can't show, or null once asked.
+ */
+export async function testReviewBox() {
+  if (!(await StoreReview.isAvailableAsync())) return 'This phone can\'t show Google\'s review box.';
+  await StoreReview.requestReview();
+  return null;
+}
