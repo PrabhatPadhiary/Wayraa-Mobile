@@ -20,6 +20,7 @@ import {
   NearbyPlacesScreen,
   UserProfileScreen,
   MyStoriesScreen,
+  MemoriesScreen,
   LikedStoriesScreen,
   BlockedPeopleScreen,
   ReportsScreen,
@@ -82,6 +83,8 @@ function MyTripsStack() {
   return (
     <Stack.Navigator screenOptions={commonStackOptions}>
       <Stack.Screen name="MyTripsHome" component={MyTripsScreen} />
+      {/* Every finished trip (My Trips' "See all" under Memories). */}
+      <Stack.Screen name="Memories" component={MemoriesScreen} />
       <Stack.Screen name="TripDetail" component={TripDetailScreen} />
       {/* Saved places on a trip open the shared place page from this stack. */}
       <Stack.Screen name="PlaceDetail" component={PlaceDetailScreen} />

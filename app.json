@@ -114,7 +114,7 @@
         "expo-build-properties",
         {
           "android": {
-            "extraProguardRules": "# WorkManager's Room database: R8 stripped the generated class and the app crashed at launch\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.impl.** { *; }\n-keep class androidx.room.** { *; }\n-dontwarn androidx.room.paging.**\n# Expo views that don't extend ExpoView (expo-gl's GLView): R8 stripped their (Context, AppContext) constructor and My Trips crashed when the 3D shelf mounted\n-keepclassmembers class * extends android.view.View { public <init>(android.content.Context, expo.modules.kotlin.AppContext); }\n# expo-gl: its C++ calls GLContext.flush() by name over JNI and ships no keep rules, so R8 renamed it and the 3D shelf aborted (JNI mid == null). Keep all of expo-gl as written\n-keep class expo.modules.gl.** { *; }"
+            "extraProguardRules": "# WorkManager's Room database: R8 stripped the generated class and the app crashed at launch\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.impl.** { *; }\n-keep class androidx.room.** { *; }\n-dontwarn androidx.room.paging.**"
           }
         }
       ],

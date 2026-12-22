@@ -33,11 +33,12 @@ import DuplicateTripSheet from '../components/DuplicateTripSheet';
 import { confirmDeleteTrip, confirmLeaveTrip, tripRole } from '../utils/tripActions';
 import { getMyTrips, peekMyTrips, getTripById, deleteTripInBackground, onMyTripsChanged, getStoredUser, AuthRequiredError, leaveTrip, forgetTrip, emitTripsChanged, useAgencyMode, homeTabName, tripsForSide } from '../services';
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
-import { sortTripsForList, dayCount } from '../utils/tripDates';
+import { sortTripsForList } from '../utils/tripDates';
 import useAuth from '../hooks/useAuth';
 import { showAlert } from '../components/AppDialog';
 import UnfinishedTripCard from '../components/UnfinishedTripCard';
 import MemoryShelf from '../components/MemoryShelf';
+import { memoryStats as tripMemoryStats } from '../utils/memories';
 import RefreshSpinner from '../components/RefreshSpinner';
 import TravelScene from '../components/TravelScene';
 import SignInSheet from '../components/SignInSheet';
@@ -247,24 +248,8 @@ function SectionHeader({ section, first }) {
   );
 }
 
-/** Totals over your past trips: trips, distinct places, days away. */
-function memoryStats(items) {
-  const places = new Set();
-  let days = 0;
-  items.forEach(({ trip }) => {
-    const stops = Array.isArray(trip.stops) ? trip.stops.map((st) => st?.name) : [];
-    (stops.length ? stops : [placeName(trip)]).forEach((n) => {
-      const key = (n || '').split(',')[0].trim().toLowerCase();
-      if (key) places.add(key);
-    });
-    days += dayCount(trip.startDate, trip.endDate) || 0;
-  });
-  return [
-    { key: 'trips', value: items.length, label: items.length === 1 ? 'trip' : 'trips' },
-    { key: 'places', value: places.size, label: places.size === 1 ? 'place' : 'places' },
-    { key: 'days', value: days, label: days === 1 ? 'day away' : 'days away' },
-  ];
-}
+/** Totals over your past trips (entries): trips, distinct places, days away. */
+const memoryStats = (items) => tripMemoryStats(items.map((e) => e.trip));
 
 /** A strip of totals under the Memories heading. */
 function MemoryStats({ items }) {
@@ -289,15 +274,11 @@ function MemoryStats({ items }) {
   );
 }
 
-/**
- * The heading over the shelf of books: set apart from the other sections
- * like the title page of a book, centred, in the covers' serif, with your
- * totals in italic under it.
- */
+/** The heading over Memories: "Memories" in serif, your totals under it. */
 function MemoriesHeader({ items, first }) {
   const styles = useStyles();
   const stats = memoryStats(items);
-  const line = stats.filter((st) => st.value > 0).map((st) => `${st.value} ${st.label}`).join('  ·  ');
+  const line = stats.filter((st) => st.value > 0).map((st) => `${st.value} ${st.label}`).join(', ');
   return (
     <View
       style={[styles.memories, !first && styles.memoriesSpaced]}
@@ -305,11 +286,6 @@ function MemoriesHeader({ items, first }) {
       accessibilityRole="header"
       accessibilityLabel={`Memories, ${stats.map((st) => `${st.value} ${st.label}`).join(', ')}`}
     >
-      <View style={styles.memoriesKickerRow}>
-        <View style={styles.memoriesRule} />
-        <Text style={styles.memoriesKicker}>WHERE YOU'VE BEEN</Text>
-        <View style={styles.memoriesRule} />
-      </View>
       <Text style={styles.memoriesTitle}>Memories</Text>
       {!!line && <Text style={styles.memoriesLine}>{line}</Text>}
     </View>
@@ -539,12 +515,13 @@ export default function MyTripsScreen({ navigation }) {
       ? [{ type: 'wallet', id: 'wallet', entries: featured }]
       : featured.map((e) => ({ type: 'featured', id: `f-${e.trip.id}`, entry: e }))),
     ...sections.flatMap((sec, i) => [
-    // Memories (as a shelf): a heading of its own, like a book's title page.
+    // Memories: a heading of its own.
     sec.key === 'past' && !q
       ? { type: 'memories', id: `s-${sec.key}`, items: sec.items, first: i === 0 && !featuredSection }
       : { type: 'section', id: `s-${sec.key}`, section: sec, first: i === 0 && !featuredSection },
-    // Memories: a shelf of books, one per finished trip (while searching, the
-    // matching trips as tickets instead, so results are easy to scan).
+    // Memories: the latest finished trip as a cover card and the earlier
+    // ones as tiles (MemoryShelf); "See all" opens the Memories page.
+    // While searching, the matching trips as tickets only, easy to scan.
     ...(sec.key === 'past' && !q ? [{ type: 'book', id: 'memory-book', entries: sec.items }] : []),
     ...(sec.key === 'past' && q ? [{ type: 'stats', id: 'memory-stats', items: sec.items }] : []),
     ...(sec.key === 'past' && !q ? [] : sec.groups).flatMap((g) => [
@@ -954,8 +931,10 @@ export default function MyTripsScreen({ navigation }) {
                     entries={item.entries}
                     coverFor={coverFor}
                     onOpenTrip={(trip) => openTrip(trip)}
-                    onPlanAgain={(trip) => setDuplicating(trip)}
                     onMenu={(entry) => entry && showPassMenu(entry.trip, entry.isOwner)}
+                    onAddPhotos={(trip) => navigation.navigate('WriteJournal', { tripId: trip.id })}
+                    onReadStory={(story) => navigation.navigate('JournalDetail', { journalId: story.id, title: story.title })}
+                    onSeeAll={() => navigation.navigate('Memories', { segment })}
                   />
                 );
               }
@@ -1450,41 +1429,24 @@ const useStyles = themedStyles((COLORS) => StyleSheet.create({
 
   // The Memories heading (a title page, not a list section).
   memories: {
-    alignItems: 'center',
     paddingTop: SIZES.spacing_sm,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
+    marginBottom: 20,
   },
   memoriesSpaced: {
     marginTop: SIZES.spacing_xl,
   },
-  memoriesKickerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  memoriesRule: {
-    width: 28,
-    height: StyleSheet.hairlineWidth * 2,
-    backgroundColor: '#8A6F4E',
-    opacity: 0.5,
-  },
-  memoriesKicker: {
-    fontFamily: 'DMMono_500Medium',
-    fontSize: 10.5,
-    letterSpacing: 2,
-    color: '#8A6F4E',
-  },
   memoriesTitle: {
-    fontFamily: 'PlayfairDisplay_400Regular',
-    fontSize: 40,
-    lineHeight: 50,
+    fontFamily: 'Poppins_600SemiBold',
+    fontSize: 32,
+    lineHeight: 40,
+    letterSpacing: -0.5,
     color: COLORS.textPrimary,
-    marginTop: 2,
   },
   memoriesLine: {
-    fontFamily: 'PlayfairDisplay_400Regular_Italic',
-    fontSize: 15,
-    lineHeight: 20,
+    fontFamily: 'Poppins_400Regular',
+    fontSize: 14,
+    lineHeight: 22,
     color: COLORS.textSecondary,
   },
 

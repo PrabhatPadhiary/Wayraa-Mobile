@@ -11,7 +11,6 @@ import {
 import { DMMono_400Regular, DMMono_500Medium } from '@expo-google-fonts/dm-mono';
 // Handwriting on the Memories book's pages.
 import { Caveat_600SemiBold, Caveat_700Bold } from '@expo-google-fonts/caveat';
-import { PlayfairDisplay_400Regular, PlayfairDisplay_400Regular_Italic } from '@expo-google-fonts/playfair-display';
 import { View, Text, StyleSheet, LogBox } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -252,9 +251,6 @@ export default function App() {
     DMMono_500Medium,
     Caveat_600SemiBold,
     Caveat_700Bold,
-    // The Memories heading, in the books' cover type.
-    PlayfairDisplay_400Regular,
-    PlayfairDisplay_400Regular_Italic,
     // The icon fonts too, up front: otherwise each loads the first time a
     // screen uses it (icons pop in late; in a dev build that's a download
     // from Metro, which fails offline).
