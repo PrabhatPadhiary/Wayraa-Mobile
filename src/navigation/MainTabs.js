@@ -49,6 +49,15 @@ const commonStackOptions = { headerShown: false };
  * (e.g. a destination detail) when you switch away and come back.
  * DestinationDetail lives in the Explore stack.
  */
+/**
+ * A trip idea opened from its card (route.params.origin): no slide-in. The
+ * page draws over the screen below it while the card's photo grows to fill
+ * it (TripIdeaView), and shrinks it back on close. Opened from a link: as usual.
+ */
+const publicTripOptions = ({ route }) => (route?.params?.origin
+  ? { presentation: 'transparentModal', animation: 'none', gestureEnabled: false }
+  : {});
+
 function ExploreStack({ route }) {
   const user = route?.params?.user;
   return (
@@ -70,6 +79,8 @@ function ExploreStack({ route }) {
           here too, on top of them: back returns to the notifications. */}
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="TripDetail" component={TripDetailScreen} />
+      {/* Home's "Ready-made trips": the plan, through its public link. */}
+      <Stack.Screen name="PublicTrip" component={PublicTripScreen} options={publicTripOptions} />
       <Stack.Screen name="AgencyProfile" component={AgencyProfileScreen} />
       {/* Reports to review, new agencies to verify: from the bell's
           notifications (and their push). */}
@@ -101,7 +112,7 @@ function MyTripsStack() {
       {/* Joining a shared trip: from an invite link, or by pasting one. */}
       <Stack.Screen name="JoinTrip" component={JoinTripScreen} />
       {/* A trip's public link (wayraa.com/t/<id>): the plan, or the trip if you're on it. */}
-      <Stack.Screen name="PublicTrip" component={PublicTripScreen} />
+      <Stack.Screen name="PublicTrip" component={PublicTripScreen} options={publicTripOptions} />
       {/* From a trip's share sheet: "Register as an agency". */}
       <Stack.Screen name="AgencyProfile" component={AgencyProfileScreen} />
     </Stack.Navigator>

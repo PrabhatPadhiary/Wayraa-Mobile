@@ -20,68 +20,8 @@ import useAuth from '../hooks/useAuth';
 import { showSignIn } from '../components/SignInHost';
 import { showAlert } from '../components/AppDialog';
 import { getPublicTrip, getMyTripFromLink, joinFromPublicLink } from '../services';
-
-const DAY = 86400000;
-const CATEGORY = {
-  stay: { label: 'Stay', color: '#2B3F51', colorDark: '#C9D6E2' },
-  food: { label: 'Food', color: '#C8352B', colorDark: '#E8695F' },
-  activity: { label: 'Activity', color: '#3E8E63', colorDark: '#5DB585' },
-  transport: { label: 'Travel', color: '#5E7A93', colorDark: '#9DB2C5' },
-  custom: { label: 'Plan', color: '#7F8D99', colorDark: '#8594A1' },
-};
-const SLOT_RANK = { morning: 0, afternoon: 1, evening: 2, anytime: 3 };
-
-const ymd = (iso) => String(iso || '').slice(0, 10);
-const dayLabel = (date) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-function clock(t) {
-  const [h, m] = String(t).split(':').map(Number);
-  if (!Number.isFinite(h)) return t;
-  return `${h % 12 === 0 ? 12 : h % 12}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
-}
-function slotOf(item) {
-  const s = (item.slot || '').toLowerCase();
-  if (SLOT_RANK[s] != null) return s;
-  if (item.startTime) {
-    const h = Number(item.startTime.split(':')[0]);
-    return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening';
-  }
-  return 'anytime';
-}
-function timeLabel(item) {
-  if (item.startTime) return clock(item.startTime);
-  const s = slotOf(item);
-  return s === 'anytime' ? 'Any time' : s[0].toUpperCase() + s.slice(1);
-}
-
-/** Every day of the trip with its plans (as the website's /t/<id> page). */
-function buildDays(trip) {
-  const byDate = new Map();
-  (trip.itinerary || []).forEach((i) => {
-    const d = ymd(i.scheduledDate);
-    if (!byDate.has(d)) byDate.set(d, []);
-    byDate.get(d).push(i);
-  });
-  let dates = [...byDate.keys()];
-  if (trip.startDate && trip.endDate) {
-    dates = [];
-    const end = Date.parse(ymd(trip.endDate));
-    for (let at = Date.parse(ymd(trip.startDate)); at <= end && dates.length < 120; at += DAY) {
-      dates.push(new Date(at).toISOString().slice(0, 10));
-    }
-    byDate.forEach((_, d) => { if (!dates.includes(d)) dates.push(d); });
-  }
-  dates.sort();
-  const stops = trip.destinations || [];
-  return dates.map((date, i) => {
-    const items = (byDate.get(date) || []).slice().sort((a, b) =>
-      (a.stayRole === 'checkout' ? -1 : SLOT_RANK[slotOf(a)]) - (b.stayRole === 'checkout' ? -1 : SLOT_RANK[slotOf(b)])
-      || (a.startTime || '99').localeCompare(b.startTime || '99'));
-    const dated = stops.find((s) => s.startDate && s.endDate && ymd(s.startDate) <= date && date <= ymd(s.endDate));
-    const id = items.find((x) => !x.stayRole)?.destinationId || items[0]?.destinationId;
-    const stop = dated || stops.find((s) => s.id === id) || (stops.length === 1 ? stops[0] : null);
-    return { n: i + 1, date, items, stop };
-  });
-}
+import TripIdeaView from '../components/TripIdeaView';
+import { CATEGORY, ymd, dayLabel, clock, timeLabel, buildDays } from '../utils/publicTrip';
 
 /**
  * A trip's public link opened in the app (https://wayraa.com/t/<id>).
@@ -94,6 +34,9 @@ export default function PublicTripScreen({ navigation, route }) {
   const styles = useStyles();
   const { colors: COLORS, statusBar, isDark } = useTheme();
   const shareId = route?.params?.shareId || '';
+  // Opened from a Trip ideas card: its photo grows from the card while the plan loads.
+  const origin = route?.params?.origin || null;
+  const preview = route?.params?.preview || null;
   const insets = useSafeAreaInsets();
   const { isAuthenticated, isAuthReady } = useAuth();
   const [trip, setTrip] = useState(null);
@@ -156,6 +99,20 @@ export default function PublicTripScreen({ navigation, route }) {
       <Ionicons name="chevron-back" size={22} color={COLORS.textPrimary} />
     </TouchableOpacity>
   );
+
+  // A trip idea (Explore's "Trip ideas"): its own full-screen page, shown
+  // straight away when opened from its card (the plan fills in when loaded).
+  if ((preview && state === 'loading') || (state === 'ready' && trip.isReadyMade)) {
+    return (
+      <TripIdeaView
+        trip={state === 'ready' ? trip : null}
+        preview={preview}
+        origin={origin}
+        shareId={shareId}
+        navigation={navigation}
+      />
+    );
+  }
 
   if (state !== 'ready') {
     return (
@@ -263,7 +220,9 @@ export default function PublicTripScreen({ navigation, route }) {
           {days.map((d) => (
             <View key={d.date} style={styles.card}>
               <Text style={styles.dayN}>DAY {d.n}</Text>
-              <Text style={styles.dayTitle}>{dayLabel(d.date)}{d.stop ? ` · ${d.stop.name}` : ''}</Text>
+              <Text style={styles.dayTitle}>
+                {`${dayLabel(d.date)}${d.stop ? ` · ${d.stop.name}` : ''}`}
+              </Text>
               {d.items.length ? d.items.map((item, idx) => {
                 const cat = CATEGORY[item.category] || CATEGORY.custom;
                 return (

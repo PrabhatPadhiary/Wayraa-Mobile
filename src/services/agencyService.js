@@ -163,6 +163,32 @@ export async function setTripPackage(tripId, pkg) {
   return data?.package || null;
 }
 
+// ── Ready-made trips (Explore's row) ──
+
+/**
+ * The ready-made trips, as cards (no sign-in):
+ * [{ shareId, name, description, days, stops: [name], coverPhotoUrl, copies }].
+ * Each opens on the PublicTrip screen with its shareId.
+ */
+export async function getReadyMadeTrips() {
+  const response = await fetch(`${API_URL}/public/ready-made-trips`);
+  if (!response.ok) throw await errorFrom(response, 'Could not load ready-made trips');
+  return response.json();
+}
+
+/**
+ * "Use this plan": a trip idea copied into your trips, on your dates, every
+ * day planned. { name, startDate } → the new trip { id, name, ... }.
+ */
+export async function copyTripIdea(shareId, { name, startDate }) {
+  const response = await authed(`/public/trips/${encodeURIComponent(shareId)}/use`, {
+    method: 'POST',
+    body: JSON.stringify({ name: name || null, startDate }),
+  });
+  if (!response.ok) throw await errorFrom(response, 'Could not add the trip');
+  return response.json();
+}
+
 // ── A trip's public link, in the app ──
 
 /** The plan as the public page shows it (no sign-in). 404 → err.status === 404. */

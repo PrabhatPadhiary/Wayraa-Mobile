@@ -33,8 +33,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * @param {object|null} trip     a trip from the list (name, startDate, endDate)
  * @param {() => void} onClose
  * @param {(created: { id, name }) => void} onDone
+ * @param {(fields: { name, startDate }) => Promise<{ id, name }>} [copy]
+ *   Trip ideas: makes the copy instead of duplicateTrip (a start date is then
+ *   required, and the sheet reads "Use this plan").
  */
-export default function DuplicateTripSheet({ visible, trip, onClose, onDone }) {
+export default function DuplicateTripSheet({ visible, trip, onClose, onDone, copy }) {
+  const idea = !!copy;
   const styles = useStyles();
   const { colors: COLORS } = useTheme();
   const insets = useSafeAreaInsets();
@@ -46,11 +50,11 @@ export default function DuplicateTripSheet({ visible, trip, onClose, onDone }) {
 
   // Reset each time it opens (during render, so the calendar's first render sees it).
   const [openedFor, setOpenedFor] = useState(null);
-  const key = visible && trip ? trip.id : null;
+  const key = visible && trip ? (trip.id || trip.shareId) : null;
   if (key !== openedFor) {
     setOpenedFor(key);
     if (key) {
-      setName(`${trip.name} (copy)`);
+      setName(idea ? trip.name : `${trip.name} (copy)`);
       setStart(null);
       setError(null);
       setSaving(false);
@@ -67,7 +71,8 @@ export default function DuplicateTripSheet({ visible, trip, onClose, onDone }) {
     setSaving(true);
     setError(null);
     try {
-      const created = await duplicateTrip(trip.id, { name: name.trim(), startDate: start });
+      const fields = { name: name.trim(), startDate: start };
+      const created = idea ? await copy(fields) : await duplicateTrip(trip.id, fields);
       confirmCopied(() => onDone?.(created)); // "✓ Copied", then the new trip
 
     } catch (e) {
@@ -83,9 +88,11 @@ export default function DuplicateTripSheet({ visible, trip, onClose, onDone }) {
         <View style={styles.grabber} />
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={styles.title}>Use this plan again</Text>
+            <Text style={styles.title}>{idea ? 'Use this plan' : 'Use this plan again'}</Text>
             <Text style={styles.subtitle}>
-              Copies the stops, saved places, checklist{dated ? ' and day plans' : ''}. Expenses and people stay with the original.
+              {idea
+                ? 'Every day comes planned, on your dates. Change anything after: it\'s your trip.'
+                : `Copies the stops, saved places, checklist${dated ? ' and day plans' : ''}. Expenses and people stay with the original.`}
             </Text>
           </View>
           <TouchableOpacity style={styles.close} onPress={onClose} accessibilityLabel="Close" hitSlop={8}>
@@ -108,9 +115,9 @@ export default function DuplicateTripSheet({ visible, trip, onClose, onDone }) {
         {dated && (
           <>
             <View style={styles.dateHead}>
-              <Text style={styles.label}>NEW START DATE</Text>
+              <Text style={styles.label}>{idea ? 'START DATE' : 'NEW START DATE'}</Text>
               <Text style={styles.dateValue} numberOfLines={1}>
-                {start ? formatDateRange(start, end) : `Pick a day · ${length || 1} ${length === 1 ? 'day' : 'days'}, like before`}
+                {start ? formatDateRange(start, end) : `Pick a day · ${length || 1} ${length === 1 ? 'day' : 'days'}${idea ? '' : ', like before'}`}
               </Text>
             </View>
             <View style={styles.calendar}>
@@ -120,22 +127,25 @@ export default function DuplicateTripSheet({ visible, trip, onClose, onDone }) {
                 onChange={(r) => setStart(r.startDate)}
               />
             </View>
-            {!start && <Text style={styles.note}>Without a start date, the copy has no dates and its day plans aren't copied.</Text>}
+            {!start && !idea && <Text style={styles.note}>Without a start date, the copy has no dates and its day plans aren't copied.</Text>}
           </>
         )}
 
         {!!error && <Text style={styles.error}>{error}</Text>}
 
-        <WhyDisabled reason={!saving && !name.trim() ? 'Give the copy a name first' : null} label="Create the copy">
+        <WhyDisabled
+          reason={saving ? null : !name.trim() ? 'Give the trip a name first' : idea && !start ? 'Pick a start date first' : null}
+          label={idea ? 'Add to my trips' : 'Create the copy'}
+        >
           <TouchableOpacity
-            style={[styles.primary, (!name.trim() || saving) && !copied && styles.primaryOff, copied && styles.primaryDone]}
+            style={[styles.primary, (!name.trim() || saving || (idea && !start)) && !copied && styles.primaryOff, copied && styles.primaryDone]}
             onPress={save}
-            disabled={!name.trim() || saving || copied}
+            disabled={!name.trim() || saving || copied || (idea && !start)}
             activeOpacity={0.9}
             accessibilityRole="button"
-            accessibilityLabel="Create the copy"
+            accessibilityLabel={idea ? 'Add to my trips' : 'Create the copy'}
           >
-            <SaveLabel saving={saving} saved={copied} label="Create copy" savedLabel="Copied" textStyle={styles.primaryText} />
+            <SaveLabel saving={saving} saved={copied} label={idea ? 'Add to my trips' : 'Create copy'} savedLabel={idea ? 'Added' : 'Copied'} textStyle={styles.primaryText} />
           </TouchableOpacity>
         </WhyDisabled>
       </View>

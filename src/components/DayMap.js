@@ -40,7 +40,7 @@ export const MUTED_STYLE_DARK = [
   { featureType: 'road', elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
   { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0B1A26' }] },
 ];
-const mapLookFor = (isDark) => (Platform.OS === 'ios'
+export const mapLookFor = (isDark) => (Platform.OS === 'ios'
   ? { mapType: 'mutedStandard', userInterfaceStyle: isDark ? 'dark' : 'light' }
   : { customMapStyle: isDark ? MUTED_STYLE_DARK : MUTED_STYLE });
 

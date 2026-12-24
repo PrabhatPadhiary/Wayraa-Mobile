@@ -178,6 +178,8 @@ export {
   setTripPackage,
   getAllAgencies,
   setAgencyVerified,
+  getReadyMadeTrips,
+  copyTripIdea,
   getPublicTrip,
   getMyTripFromLink,
   joinFromPublicLink,

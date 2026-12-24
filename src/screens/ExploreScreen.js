@@ -47,6 +47,7 @@ import {
   getFavourites,
   getMyProfile,
   getMyAgency,
+  getReadyMadeTrips,
 } from '../services';
 import GoogleMapsLogo, { GoogleMapsText } from '../components/GoogleMapsLogo';
 import RankCelebration from '../components/RankCelebration';
@@ -88,6 +89,7 @@ import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import { useTip } from '../components/Tips';
 import UnfinishedTripCard from '../components/UnfinishedTripCard';
 import CommunityHighlights from '../components/CommunityHighlights';
+import TripIdeas from '../components/TripIdeas';
 import BookableActivities from '../components/BookableActivities';
 import RecentPlaceTicket from '../components/RecentPlaceTicket';
 import { PLACE_TILE_WIDTH } from '../components/PlaceTile';
@@ -260,6 +262,8 @@ export default function ExploreScreen({ route, navigation }) {
   // True until the journals request has finished once, so the row shows a
   // skeleton instead of a misleading "No journals yet".
   const [journalsLoading, setJournalsLoading] = useState(() => !peekPreloaded('journals'));
+  // "Trip ideas": Wayraa's full plans to follow. The row hides while there are none.
+  const [readyMade, setReadyMade] = useState([]);
   const searchInputRef = useRef(null);
   const searchTimeoutRef = useRef(null);
   const insets = useSafeAreaInsets();
@@ -780,6 +784,7 @@ export default function ExploreScreen({ route, navigation }) {
   useEffect(() => {
     loadRecentSearches();
     loadJournals();
+    getReadyMadeTrips().then(setReadyMade).catch(() => {});
   }, []);
 
   // Backfill a placeId for older text-only recent searches (placeId === null)
@@ -896,6 +901,7 @@ export default function ExploreScreen({ route, navigation }) {
     setRefreshing(true);
     const jobs = [
       getJournalFeed().then((feed) => setJournals(feed.slice(0, 6))).catch(() => {}),
+      getReadyMadeTrips().then(setReadyMade).catch(() => {}),
     ];
     if (isAuthenticated) {
       jobs.push(getMyTrips().then((trips) => setActiveTrips(pickActiveTrips(tripsForSide(trips)))).catch(() => {}));
@@ -1205,9 +1211,6 @@ export default function ExploreScreen({ route, navigation }) {
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <StatusBar barStyle="dark-content" />
-      {/* The page: a soft slate-to-white wash from top to bottom (stays put
-          while the content scrolls over it). */}
-      <LinearGradient colors={isDark ? PAGE_GRADIENT_DARK : PAGE_GRADIENT} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
 
       {/* Full Screen Search Modal */}
       <Modal
@@ -1364,6 +1367,11 @@ export default function ExploreScreen({ route, navigation }) {
       {/* Main Content - starts below the floating header, scrolls up behind it.
           Android: wrapped as the blur target for the header's glass. */}
       <BlurTargetView ref={homeBlurTarget} style={styles.scrollView} collapsable={false}>
+      {/* The page: a soft slate-to-white wash from top to bottom (stays put
+          while the content scrolls over it). Inside the blur target so the
+          Android header glass blurs it too: outside, the glass had nothing
+          behind it at the top and flashed white in dark mode. */}
+      <LinearGradient colors={isDark ? PAGE_GRADIENT_DARK : PAGE_GRADIENT} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={{ paddingTop: headerHeight || insets.top + 80 }}
@@ -1434,6 +1442,19 @@ export default function ExploreScreen({ route, navigation }) {
 
         {/* Tours and tickets for your upcoming / ongoing trip, right under its card. */}
         {!!tourStop && toursRow}
+
+        {/* Trip ideas: Wayraa's plans, every day planned, to look at and follow. */}
+        {!!readyMade.length && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.communityHeading}>
+                <Text style={styles.sectionHeaderTitle}>Trip ideas</Text>
+                <Text style={styles.communitySub}>Day-by-day plans you can make your own</Text>
+              </View>
+            </View>
+            <TripIdeas trips={readyMade} navigation={navigation} />
+          </View>
+        )}
 
         {/* From the community: real travellers' stories, early on the page. */}
         <View style={styles.section}>
