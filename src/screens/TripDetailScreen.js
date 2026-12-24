@@ -31,6 +31,9 @@ import TripHero from '../components/TripHero';
 import AnnouncementsCard from '../components/AnnouncementsCard';
 import PollsCard from '../components/PollsCard';
 import AgencyTripCard from '../components/AgencyTripCard';
+import PackageCard from '../components/PackageCard';
+import PackageSheet from '../components/PackageSheet';
+import AgencyTripHeader from '../components/AgencyTripHeader';
 import BeforeYouGoCard from '../components/BeforeYouGoCard';
 import StopMenu from '../components/StopMenu';
 import { isStay, stayNights } from '../utils/stays';
@@ -97,6 +100,8 @@ import { showSignIn } from '../components/SignInHost';
 const HERO_HEIGHT = TRIP_HERO_HEIGHT;
 // Scroll offset where the compact top bar is fully in (same as the place page).
 const HEADER_SHOW_AT = 60;
+// The compact bar's height under the status bar (its 40pt buttons + padding).
+const STAFF_BAR_H = 52;
 /** Trip sections, shown in the bottom bar beside the Home circle. */
 // Filled Ionicons, the same set and size as the main tabs (Home, My trips…),
 // so the bar looks the same in a trip as everywhere else.
@@ -107,11 +112,12 @@ const TRIP_TABS = [
   { key: 'checklist', label: 'Checklist', icon: 'clipboard' },
 ];
 // An agency trip (made by a travel agency for its customers): no Budget (the
-// package price is fixed), and the checklist is the agency's "Things to carry".
+// package price is fixed), and the checklist is "Essentials": what customers
+// need to bring (documents, packing, anything else).
 const AGENCY_TRIP_TABS = [
   { key: 'overview', label: 'Overview', icon: 'earth' },
   { key: 'itinerary', label: 'Itinerary', icon: 'calendar' },
-  { key: 'checklist', label: 'To carry', title: 'Things to carry', icon: 'bag-handle' },
+  { key: 'checklist', label: 'Essentials', title: 'Trip essentials', icon: 'bag-check' },
 ];
 // Progressive hero blur: one blur layer, masked by a vertical gradient so it
 // goes smoothly from sharp (top) to fully blurred (bottom, at the sheet edge).
@@ -140,17 +146,19 @@ function sectionKeyFor(category) {
 }
 
 /** Fades and slides a card up on mount, staggered by its position in the list. */
-function FadeInCard({ index, children, style }) {
-  const progress = useRef(new Animated.Value(0)).current;
+function FadeInCard({ index, children, style, instant = false }) {
+  // `instant`: shown as is (the list around it fades in as one instead).
+  const progress = useRef(new Animated.Value(instant ? 1 : 0)).current;
 
   useEffect(() => {
+    if (instant) return;
     Animated.timing(progress, {
       toValue: 1,
       duration: 320,
       delay: Math.min(index, 8) * 70,
       useNativeDriver: true,
     }).start();
-  }, [progress, index]);
+  }, [progress, index]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Animated.View
@@ -716,11 +724,26 @@ export default function TripDetailScreen({ navigation, route }) {
   const isOwner = (trip?.myRole || '').toLowerCase() === 'owner';
   // Owners and editors can invite people (same rule as the backend).
   const canInvite = ['owner', 'member'].includes((trip?.myRole || '').toLowerCase());
+  // Invite / QR beside the travellers share the editor link: right for a group
+  // of friends, wrong for an agency's customers. An agency trip sends through
+  // the agency card's "Send to customers" (customer link first) instead.
+  const quickInvite = canInvite && !isAgencyTrip;
+  // Agency trip, for its own people (owner and editors): a work page. A slim
+  // photo, and AgencyTripHeader (where it stands, who's in, Send) in place of
+  // the ticket, the travellers card and the agency card.
+  const agencyStaff = isAgencyTrip && canInvite;
+  const [packageOpen, setPackageOpen] = useState(false);
+  // Agency staff: once the card's "Send to customers" scrolls up under the
+  // top bar, a small Send joins the bar (by back and ⋯). Where that happens:
+  // the button's bottom in the card, plus the sheet's top padding.
+  const [sendBottom, setSendBottom] = useState(null);
+  const [stickySend, setStickySend] = useState(false);
+  const stickySendRef = useRef(false);
 
   // One-time tip: planning together.
   const inviteTipRef = useRef(null);
   useTip('trip_invite', inviteTipRef, {
-    enabled: canInvite,
+    enabled: quickInvite,
     title: 'Plan it together',
     text: 'Invite friends to this trip. Everyone can add places, plans and expenses, and you see changes live.',
   });
@@ -882,6 +905,28 @@ export default function TripDetailScreen({ navigation, route }) {
     }
   };
   const addTarget = sortedDestinations.find((d) => d.id === addDestId) || primaryDestination;
+  // Saved spots, another stop picked: the list fades in as one (no rows
+  // sliding in one by one again, which felt like a new page).
+  const spotsFade = useRef(new Animated.Value(1)).current;
+  const spotsSwitched = useRef(false);
+  const spotsFirst = useRef(true);
+  useEffect(() => {
+    if (spotsFirst.current) { spotsFirst.current = false; return; }
+    spotsSwitched.current = true;
+    Animated.timing(spotsFade, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    // The same list, new spots: load the photos now in view.
+    const t = setTimeout(() => spotsArea.current?.check(), 60);
+    return () => clearTimeout(t);
+  }, [addDestId, spotsFade]); // eslint-disable-line react-hooks/exhaustive-deps
+  // From the dropdown: marked first (the new rows skip their slide-in).
+  const switchSpotsStop = (id) => {
+    if (id === (addTarget?.id || addDestId)) return;
+    spotsSwitched.current = true;
+    // The current spots fade out, the new ones are swapped in while hidden,
+    // and the effect above fades them in: the card stays, its contents change.
+    Animated.timing(spotsFade, { toValue: 0, duration: 120, easing: Easing.out(Easing.quad), useNativeDriver: true })
+      .start(() => setAddDestId(id));
+  };
   const allPlaces = destinations.flatMap((d) => d.places || []);
   // Multi-stop trips show one stop's places at a time (the selected stop).
   const multiStop = sortedDestinations.length > 1;
@@ -1351,10 +1396,25 @@ export default function TripDetailScreen({ navigation, route }) {
     outputRange: [0, 1],
     extrapolate: 'clamp',
   });
+  const sendAt = (sendBottom ?? 9999) + SIZES.spacing_sm;
+  const stickySendOpacity = scrollY.interpolate({
+    inputRange: [sendAt - 12, sendAt + 12],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+  const staffTitleOpacity = scrollY.interpolate({
+    inputRange: [30, 70],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
   // Flip the status bar to dark text once the light header is mostly in.
   const onOverviewScroll = (e) => {
     onBarScroll(e);   // (the bar stays up; a scroll still closes its opened menu)
     overviewYRef.current = e.nativeEvent.contentOffset.y;
+    if (agencyStaff && sendBottom != null) {
+      const past = e.nativeEvent.contentOffset.y > sendBottom + SIZES.spacing_sm;
+      if (past !== stickySendRef.current) { stickySendRef.current = past; setStickySend(past); }
+    }
     const dark = e.nativeEvent.contentOffset.y > HEADER_SHOW_AT - 20;
     if (dark !== darkStatusBarRef.current) {
       darkStatusBarRef.current = dark;
@@ -1501,7 +1561,7 @@ export default function TripDetailScreen({ navigation, route }) {
     // booked, or else where it is.
     const second = st.bookingLine || (place.isCustom ? locationLine : null);
     return (
-      <FadeInCard key={place.id} index={index}>
+      <FadeInCard key={place.id} index={index} instant={spotsSwitched.current}>
         <TouchableOpacity
           style={styles.placeRow}
           onPress={() => openPlace(place)}
@@ -1561,7 +1621,7 @@ export default function TripDetailScreen({ navigation, route }) {
     if (isStay(place)) return renderStayRow(place, index);
     const { locationLine, section, thumb } = spotInfo(place);
     return (
-      <FadeInCard key={place.id} index={index}>
+      <FadeInCard key={place.id} index={index} instant={spotsSwitched.current}>
         <TouchableOpacity
           style={styles.placeRow}
           onPress={() => openPlace(place)}
@@ -1749,6 +1809,64 @@ export default function TripDetailScreen({ navigation, route }) {
   };
 
   // Overview sections that move with the trip's phase (see almostThere).
+  // Who's going: the avatars, then the count and names (or who's here now).
+  // In the travellers card, or in the agency card on an agency trip.
+  const renderTravellerSummary = () => (
+    <>
+      <View style={styles.avatarStack}>
+        {Array.from({ length: Math.min(travellerCount, 4) }, (_, i) => {
+          const m = members[i];
+          return (
+            <View
+              key={m?.userId || `t${i}`}
+              style={[
+                styles.avatar,
+                styles.avatarSmall,
+                i > 0 && styles.avatarOverlap,
+                { zIndex: 10 - i, backgroundColor: m ? avatarColorFor(m.name) : COLORS.borderLight },
+              ]}
+            >
+              {m?.photoUrl ? (
+                <Image source={{ uri: cloudinarySized(m.photoUrl, IMAGE_WIDTH.AVATAR) }} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} contentFit="cover" />
+              ) : m ? (
+                <Text style={styles.avatarTextSmall}>{initialsFor(m.name)}</Text>
+              ) : (
+                <Ionicons name="person" size={13} color={COLORS.textMuted} />
+              )}
+              {!!m && viewingIds.has(m.userId) && <View style={styles.hereDot} />}
+            </View>
+          );
+        })}
+        {travellerCount > 4 && (
+          // Grows into a pill for two digits (+46), so the count fits.
+          <View style={[styles.avatarMore, styles.avatarOverlap]}>
+            <Text style={[styles.avatarMoreText, travellerCount - 4 >= 10 && styles.avatarMoreTextSmall]} numberOfLines={1}>
+              +{travellerCount - 4}
+            </Text>
+          </View>
+        )}
+      </View>
+      <View style={styles.travellersText}>
+        <Text style={styles.travellersTitle} numberOfLines={1}>
+          {travellerCount} {travellerCount === 1 ? 'traveller' : 'travellers'}
+        </Text>
+        {hereNow ? (
+          <View style={styles.hereRow}>
+            <View style={styles.hereRowDot} />
+            <Text style={styles.hereText} numberOfLines={1}>{hereNow}</Text>
+          </View>
+        ) : (members.length > 0 || openSeats > 0) && (
+          <Text style={styles.travellersNames} numberOfLines={1}>
+            {[
+              members.map((m) => (m.name || '').split(' ')[0]).filter(Boolean).join(', '),
+              openSeats > 0 ? `${openSeats} yet to join` : null,
+            ].filter(Boolean).join(' · ')}
+          </Text>
+        )}
+      </View>
+    </>
+  );
+
   // The trip's description, if it has one: its own card, titled. Under the
   // ticket, or (`inList`) among the cards further down, spaced like them.
   const renderDescription = (inList = false) => (
@@ -1977,7 +2095,11 @@ export default function TripDetailScreen({ navigation, route }) {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.accent} colors={[COLORS.accent]} progressViewOffset={insets.top} />
         }
       >
+        {/* Agency trip, for its own people: no photo (a work page). The
+            compact bar is up from the start, so this just clears it. */}
+        {agencyStaff && <View style={{ height: insets.top + STAFF_BAR_H }} />}
         {/* Hero: stop photos (swipe); scrolls with the page. */}
+        {!agencyStaff && (
         <Animated.View style={{ transform: [{ scale: heroSettle }] }}>
         <TripHero
           title={null}
@@ -1996,9 +2118,10 @@ export default function TripDetailScreen({ navigation, route }) {
           </View>
         </TripHero>
         </Animated.View>
+        )}
 
         {/* Sheet overlapping the hero */}
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, agencyStaff && styles.sheetFlat]}>
 
           {(
           <>
@@ -2012,15 +2135,32 @@ export default function TripDetailScreen({ navigation, route }) {
             {/* The trip's ticket (the same one that prints when it's
                 created): its route, dates, stops, spots and crew, and a stub
                 with the countdown and the invite QR. Tap the dates to change them. */}
-            <Animated.View ref={ticketPassRef} collapsable={false} style={{ opacity: ticketFade }}>
-              {/* Only the DATES field changes the dates, not the whole ticket. */}
-              <TripBoardingPass
-                {...passProps}
-                onPressDates={canEdit ? openTripDates : undefined}
+            {agencyStaff ? (
+              // Agency trip, for its own people: where it stands and Send,
+              // in place of the traveller's ticket.
+              <AgencyTripHeader
+                trip={trip}
+                customersJoined={members.filter((m) => (m.role || '').toLowerCase() === 'viewer').length}
+                onPressDates={canEdit ? () => openTripDates() : undefined}
+                travellers={renderTravellerSummary()}
+                travellersLabel={`${travellerCount} ${travellerCount === 1 ? 'traveller' : 'travellers'}${openSeats > 0 ? `, ${openSeats} yet to join` : ''}`}
+                onTravellers={() => setTravellersOpen(true)}
+                onSend={() => setTravellersOpen(true)}
+                onSendLayout={setSendBottom}
+                refreshKey={travellersOpen ? 'open' : 'closed'}
               />
-            </Animated.View>
+            ) : (
+              <Animated.View ref={ticketPassRef} collapsable={false} style={{ opacity: ticketFade }}>
+                {/* Only the DATES field changes the dates, not the whole ticket. */}
+                <TripBoardingPass
+                  {...passProps}
+                  onPressDates={canEdit ? openTripDates : undefined}
+                />
+              </Animated.View>
+            )}
             {!almostThere && renderDescription()}
             {/* Under the ticket, its own card: who's going and Invite. */}
+            {!agencyStaff && (
             <View style={styles.ticketBottom}>
 
             <TouchableOpacity
@@ -2029,57 +2169,10 @@ export default function TripDetailScreen({ navigation, route }) {
               onPress={() => setTravellersOpen(true)}
               activeOpacity={0.85}
               accessibilityRole="button"
-              accessibilityLabel={`${travellerCount} ${travellerCount === 1 ? 'traveller' : 'travellers'}${openSeats > 0 ? `, ${openSeats} yet to join` : ''}${canInvite ? ', invite friends' : ''}`}
+              accessibilityLabel={`${travellerCount} ${travellerCount === 1 ? 'traveller' : 'travellers'}${openSeats > 0 ? `, ${openSeats} yet to join` : ''}${quickInvite ? ', invite friends' : ''}`}
             >
-              <View style={styles.avatarStack}>
-                {Array.from({ length: Math.min(travellerCount, 4) }, (_, i) => {
-                  const m = members[i];
-                  return (
-                    <View
-                      key={m?.userId || `t${i}`}
-                      style={[
-                        styles.avatar,
-                        styles.avatarSmall,
-                        i > 0 && styles.avatarOverlap,
-                        { zIndex: 10 - i, backgroundColor: m ? avatarColorFor(m.name) : COLORS.borderLight },
-                      ]}
-                    >
-                      {m?.photoUrl ? (
-                        <Image source={{ uri: cloudinarySized(m.photoUrl, IMAGE_WIDTH.AVATAR) }} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} contentFit="cover" />
-                      ) : m ? (
-                        <Text style={styles.avatarTextSmall}>{initialsFor(m.name)}</Text>
-                      ) : (
-                        <Ionicons name="person" size={13} color={COLORS.textMuted} />
-                      )}
-                      {!!m && viewingIds.has(m.userId) && <View style={styles.hereDot} />}
-                    </View>
-                  );
-                })}
-                {travellerCount > 4 && (
-                  <View style={[styles.avatar, styles.avatarSmall, styles.avatarOverlap, styles.avatarDefault]}>
-                    <Text style={styles.avatarMoreText}>+{travellerCount - 4}</Text>
-                  </View>
-                )}
-              </View>
-              <View style={styles.travellersText}>
-                <Text style={styles.travellersTitle} numberOfLines={1}>
-                  {travellerCount} {travellerCount === 1 ? 'traveller' : 'travellers'}
-                </Text>
-                {hereNow ? (
-                  <View style={styles.hereRow}>
-                    <View style={styles.hereRowDot} />
-                    <Text style={styles.hereText} numberOfLines={1}>{hereNow}</Text>
-                  </View>
-                ) : (members.length > 0 || openSeats > 0) && (
-                  <Text style={styles.travellersNames} numberOfLines={1}>
-                    {[
-                      members.map((m) => (m.name || '').split(' ')[0]).filter(Boolean).join(', '),
-                      openSeats > 0 ? `${openSeats} yet to join` : null,
-                    ].filter(Boolean).join(' · ')}
-                  </Text>
-                )}
-              </View>
-              {canInvite ? (
+              {renderTravellerSummary()}
+              {quickInvite ? (
                 <TouchableOpacity
                   style={styles.inviteButton}
                   onPress={inviteNow}
@@ -2093,7 +2186,7 @@ export default function TripDetailScreen({ navigation, route }) {
                 </TouchableOpacity>
               ) : null}
               {/* The invite QR (it used to be on the ticket): a friend scans it to join. */}
-              {canInvite && !!inviteLink && (
+              {quickInvite && !!inviteLink && (
                 <TouchableOpacity
                   style={styles.qrButton}
                   onPress={() => setQrOpen(true)}
@@ -2105,11 +2198,12 @@ export default function TripDetailScreen({ navigation, route }) {
                   <Ionicons name="qr-code-outline" size={17} color={COLORS.textPrimary} />
                 </TouchableOpacity>
               )}
-              {!canInvite && (
+              {!quickInvite && (
                 <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
               )}
             </TouchableOpacity>
             </View>
+            )}
           </Animated.View>
 
           {/* Announcements from the owner (flight details, meeting points...).
@@ -2127,14 +2221,23 @@ export default function TripDetailScreen({ navigation, route }) {
             />
           )}
 
-          {/* The agency that made this trip: who to call. */}
-          {!!trip.agency && (
+          {/* The agency that made this trip: who to call (customers only). */}
+          {!!trip.agency && !agencyStaff && (
             <AgencyTripCard
               agency={trip.agency}
               tripName={trip.name}
               isOwner={isOwner}
               onSend={canInvite ? () => setTravellersOpen(true) : undefined}
               reportFrom={{ tripId: trip.id }}
+            />
+          )}
+
+          {/* Agency trips: price, what's included, pickup, who to call. The
+              agency edits it (and is asked to fill it in); customers see it. */}
+          {isAgencyTrip && (
+            <PackageCard
+              pkg={trip.package}
+              onEdit={canInvite ? () => setPackageOpen(true) : undefined}
             />
           )}
 
@@ -2181,8 +2284,7 @@ export default function TripDetailScreen({ navigation, route }) {
                 {!!addTarget && (multiStop ? (
                   <TouchableOpacity
                     ref={spotsStopRef}
-                    // Hidden while it's grown into its stop list (StopMenu).
-                    style={[styles.spotsWhereRow, !!spotsStopMenu && { opacity: 0 }]}
+                    style={styles.spotsWhereRow}
                     onPress={spotsStopMenu ? undefined : openSpotsStopMenu}
                     activeOpacity={0.7}
                     hitSlop={8}
@@ -2213,7 +2315,8 @@ export default function TripDetailScreen({ navigation, route }) {
               )}
             </View>
 
-            <View style={styles.placeList} key={`${placeTab}-${addTarget?.id || ''}`}>
+            {/* Not re-made per stop: the same list, its contents swapped while faded out. */}
+            <Animated.View style={[styles.placeList, { opacity: spotsFade }]}>
               {tabPlaces.length === 0 ? (
                 <View style={styles.emptyPlaces}>
                   <Ionicons name={activeSection.icon} size={36} color={COLORS.textMuted} />
@@ -2269,7 +2372,7 @@ export default function TripDetailScreen({ navigation, route }) {
                 </ScrollView>
                 </LazyPhotoArea>
               )}
-            </View>
+            </Animated.View>
             {tabPlaces.length > 0 && <GoogleMapsLogo style={styles.googleLogo} />}
           </View>
 
@@ -2279,7 +2382,8 @@ export default function TripDetailScreen({ navigation, route }) {
 
           {/* Budget + Itinerary: compact side-by-side tiles; tap to open the tab. */}
           {(() => {
-            const showBudget = trip.totalBudget > 0 || canEdit || spentTotal > 0;
+            // No budget on an agency trip (its Budget tab is hidden too).
+            const showBudget = !isAgencyTrip && (trip.totalBudget > 0 || canEdit || spentTotal > 0);
             const planDays = tripDays(trip, sortedDestinations);
             const showPlan = planDays.length > 0;
             if (!showBudget && !showPlan) return null;
@@ -2406,15 +2510,37 @@ export default function TripDetailScreen({ navigation, route }) {
 
       {/* Compact bar that fades in once the photo scrolls away (same as the place page). */}
       <Animated.View
-        style={[styles.stickyHeader, { opacity: headerOpacity, paddingTop: insets.top }]}
-        pointerEvents={darkStatusBar ? 'auto' : 'none'}
+        style={[
+          styles.stickyHeader,
+          agencyStaff && styles.stickyHeaderStaff,
+          { opacity: agencyStaff ? 1 : headerOpacity, paddingTop: insets.top },
+        ]}
+        pointerEvents={agencyStaff || darkStatusBar ? 'auto' : 'none'}
       >
         <TouchableOpacity style={styles.stickyButton} onPress={goBack} accessibilityLabel="Go back">
           <Ionicons name="chevron-back" size={22} color={COLORS.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.stickyTitle} numberOfLines={1}>{trip.name}</Text>
+        {/* Agency staff: the name joins the bar once the card's name has scrolled under it. */}
+        <Animated.Text style={[styles.stickyTitle, agencyStaff && { opacity: staffTitleOpacity }]} numberOfLines={1}>{trip.name}</Animated.Text>
         {/* Faces sit left of ⋯ (owner: edit or delete; others: leave). */}
         <ViewerFaces viewers={viewers} style={styles.stickyFaces} />
+        {/* Agency staff, scrolled past the card's Send: a small one here. */}
+        {agencyStaff && (
+          <Animated.View style={{ opacity: stickySendOpacity }} pointerEvents={stickySend ? 'auto' : 'none'}>
+            <TouchableOpacity
+              style={styles.stickySend}
+              onPress={() => setTravellersOpen(true)}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Send to customers"
+              accessibilityElementsHidden={!stickySend}
+              importantForAccessibility={stickySend ? 'auto' : 'no-hide-descendants'}
+            >
+              <Ionicons name="paper-plane" size={14} color={COLORS.white} />
+              <Text style={styles.stickySendText}>Send</Text>
+            </TouchableOpacity>
+          </Animated.View>
+        )}
         <TouchableOpacity
           ref={stickyMenuRef}
           style={[styles.stickyButton, tripMenu.isHidden('sticky') && { opacity: 0 }]}
@@ -2489,7 +2615,7 @@ export default function TripDetailScreen({ navigation, route }) {
   return (
     <View style={styles.container}>
       <StatusBar
-        barStyle={activeTab === 'overview' && !darkStatusBar ? 'light-content' : statusBar}
+        barStyle={activeTab === 'overview' && !darkStatusBar && !agencyStaff ? 'light-content' : statusBar}
         animated
       />
       {tripTabs.filter((t) => visitedTabs.includes(t.key)).map((t) => (
@@ -2510,16 +2636,21 @@ export default function TripDetailScreen({ navigation, route }) {
       )}
       <LiveToast toast={liveToast} top={liveToastTop} />
       {editSheet}
+      {isAgencyTrip && canInvite && (
+        <PackageSheet
+          visible={packageOpen}
+          trip={trip}
+          onClose={() => setPackageOpen(false)}
+          onSaved={(pkg) => { setPackageOpen(false); setTrip((prev) => (prev ? { ...prev, package: pkg } : prev)); }}
+        />
+      )}
       {/* Saved spots' stop dropdown. */}
       <StopMenu
         anchor={activeTab === 'overview' ? spotsStopMenu : null}
-        label={addTarget ? `in ${addTarget.name.split(',')[0]}` : ''}
-        labelStyle={[styles.spotsWhere, styles.spotsWhereSwitch]}
-        chevronSize={15}
         title="SAVED SPOTS IN"
         stops={sortedDestinations.filter((d) => !d.saving).map((d) => ({ id: d.id, name: d.name, count: (d.places || []).length }))}
         currentId={addTarget?.id}
-        onPick={(d) => setAddDestId(d.id)}
+        onPick={(d) => switchSpotsStop(d.id)}
         onClose={() => setSpotsStopMenu(null)}
       />
       {/* Trip options, grown out of the ⋯. */}
@@ -2557,6 +2688,20 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     color: COLORS.textSecondary,
     includeFontPadding: false,
   },
+  // "+46": its own pill (not the avatar circle, whose fixed width cut it off),
+  // as tall as the small avatars, wider for more digits.
+  avatarMore: {
+    height: 26,
+    minWidth: 26,
+    paddingHorizontal: 6,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: COLORS.white,
+    backgroundColor: COLORS.borderLight,
+  },
+  avatarMoreTextSmall: { fontSize: SIZES.xs + 1 },
   avatarDefault: {
     backgroundColor: COLORS.borderLight,
   },
@@ -2656,6 +2801,28 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   },
 
   // Compact bar (same as the place page)
+  // Agency staff: the small Send in the top bar (same colours as the card's).
+  stickySend: {
+    height: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: isDark ? COLORS.accentDeep : COLORS.inkFill,
+  },
+  stickySendText: { fontSize: SIZES.sm + 1, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
+  // Agency staff: the bar sits on the page colour (no photo under it).
+  stickyHeaderStaff: {
+    backgroundColor: COLORS.backgroundWarm,
+  },
+  // Agency staff: no photo to overlap.
+  sheetFlat: {
+    marginTop: 0,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+    paddingTop: SIZES.spacing_sm,
+  },
   stickyHeader: {
     position: 'absolute',
     top: 0,
@@ -2786,6 +2953,8 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: 'center',
   },
+  // The merged agency + travellers card, spaced like the travellers card.
+  agencyUnderTicket: { marginTop: SIZES.spacing_md, marginBottom: 0 },
   ticketBottom: {
     marginTop: SIZES.spacing_md,
     backgroundColor: COLORS.surface,

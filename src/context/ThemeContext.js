@@ -76,7 +76,9 @@ export function ThemeProvider({ children }) {
       {reveal && (
         <ThemeReveal
           key={reveal.key}
-          {...reveal}
+          x={reveal.x}
+          y={reveal.y}
+          color={reveal.color}
           onCovered={() => setMode(reveal.next)}
           onDone={() => setReveal(null)}
         />

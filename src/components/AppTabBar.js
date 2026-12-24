@@ -26,6 +26,7 @@ import { useMyPhoto } from '../services/profileService';
 import { peekMyAgency } from '../services/agencyService';
 import { peekMyProfile } from '../services/profileService';
 import { useAgencyMode, switchAccount } from '../services/agencyMode';
+import { useUnreadCounts } from '../services/inboxService';
 import * as Haptics from 'expo-haptics';
 import { initialsFor } from '../utils/avatars';
 import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
@@ -332,10 +333,12 @@ function SectionTabs({ tabs, width }) {
             accessibilityLabel={tab.label}
             accessibilityHint={tabs.canLongPress?.(tab.key) ? 'Long press to switch account' : undefined}
           >
-            {tab.avatar ? (
-              <TabAvatar active={isActive} />
-            ) : tab.logo ? (
-              <TabLogo active={isActive} />
+            {tab.avatar || tab.logo ? (
+              <View>
+                {tab.avatar ? <TabAvatar active={isActive} /> : <TabLogo active={isActive} />}
+                {/* The other side (agency / personal) has unread notifications. */}
+                {tab.key === 'Profile' && tabs.otherSideDot ? <View style={styles.otherSideDot} /> : null}
+              </View>
             ) : tab.iconFamily === 'feather' ? (
               // Line icon in both states; the active one is just orange.
               <Feather
@@ -432,6 +435,9 @@ export default function AppTabBar({ state, navigation }) {
   const { user: authUser } = useAuth();
   const myPhoto = useMyPhoto(authUser?.photoURL);
   const canLongPress = (key) => key === 'Profile' && !!peekMyAgency();
+  // Like Instagram's other account: a dot when the other side has something new.
+  const { otherCount } = useUnreadCounts();
+  const otherSideDot = otherCount > 0 && !!peekMyAgency();
   const onLongPressTab = (key) => {
     const agency = peekMyAgency();
     if (key !== 'Profile' || !agency) return;
@@ -461,12 +467,43 @@ export default function AppTabBar({ state, navigation }) {
     }).start();
   }, [collapsed, collapseAnim]);
 
+  // Fewer app tabs (agency mode has 3): the bar narrows to fit them, centred,
+  // so each tab keeps about the width it has with five instead of the pill
+  // stretching wide.
+  const fullRow = rowWidth || 320;
+  const rowFor = (count) => (count >= 5
+    ? fullRow
+    : Math.min(fullRow, Math.round(ROW_PAD * 2 + count * ((fullRow - ROW_PAD * 2) / 5) * 1.2)));
+  const appRow = rowFor(appTabItems.length);
+  // A trip's section tabs size the same way (a trip with 3 sections narrows too).
+  const sectionRow = rowFor(shownTabs?.items?.length || 5);
+  const openWidth = tabs ? sectionRow : appRow;
+  const openAnim = useRef(new Animated.Value(openWidth)).current;
+  const openPlaced = useRef(false);
+  useEffect(() => {
+    // First real measure: placed at once; after that it eases to the new size.
+    if (!rowWidth) return;
+    if (!openPlaced.current) { openAnim.setValue(openWidth); openPlaced.current = true; return; }
+    Animated.timing(openAnim, {
+      toValue: openWidth,
+      duration: 300,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [openWidth, rowWidth, openAnim]);
+
   // `ctaOnly` (choosing places): no circle, the CTA takes the whole bar.
   const circleOnly = ctaOnly && !!cta;
-  const barWidth = collapseAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [rowWidth || 320, circleOnly ? 0 : CIRCLE],
-  });
+  const openShare = Animated.subtract(1, collapseAnim); // 1 open … 0 collapsed
+  const barWidth = Animated.add(
+    Animated.multiply(openAnim, openShare),
+    Animated.multiply(collapseAnim, circleOnly ? 0 : CIRCLE)
+  );
+  // Centred while open; back to the left edge as it collapses (as before).
+  const barLeft = Animated.multiply(
+    Animated.multiply(Animated.subtract(fullRow, openAnim), 0.5),
+    openShare
+  );
   const ctaGap = collapseAnim.interpolate({ inputRange: [0, 1], outputRange: [0, circleOnly ? 0 : SIZES.spacing_sm] });
 
   // Go to an app tab (or, for the one you're on, tell its screen it was
@@ -485,7 +522,7 @@ export default function AppTabBar({ state, navigation }) {
   };
   // The app tabs use the same pill row as a trip's sections: the pill
   // slides on the UI thread and the screen switches as it lands.
-  const appTabs = { items: appTabItems, activeKey, onChange: goToTab, onReselect: goToTab, canLongPress, onLongPress: onLongPressTab };
+  const appTabs = { items: appTabItems, activeKey, onChange: goToTab, onReselect: goToTab, canLongPress, onLongPress: onLongPressTab, otherSideDot };
 
   return (
     <Animated.View
@@ -507,7 +544,7 @@ export default function AppTabBar({ state, navigation }) {
       <View style={styles.row}>
         {/* Morphing glass pill: full tab bar -> active-tab circle. */}
         <Animated.View
-          style={[styles.morphBar, { width: barWidth }, circleOnly && styles.morphGone]}
+          style={[styles.morphBar, { width: barWidth, marginLeft: barLeft }, circleOnly && styles.morphGone]}
           pointerEvents={circleOnly ? 'none' : 'auto'}
         >
           <GlassSurface radius={38} contentStyle={styles.morphContent} {...glassProps}>
@@ -523,7 +560,7 @@ export default function AppTabBar({ state, navigation }) {
                 style={[styles.sectionLayer, { opacity: tabsAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}
                 pointerEvents={tabs ? 'none' : 'box-none'}
               >
-                <SectionTabs tabs={appTabs} width={rowWidth || 320} />
+                <SectionTabs tabs={appTabs} width={appRow} />
               </Animated.View>
 
               {!!shownTabs && (
@@ -531,7 +568,7 @@ export default function AppTabBar({ state, navigation }) {
                   style={[styles.sectionLayer, { opacity: tabsAnim }]}
                   pointerEvents={tabs ? 'box-none' : 'none'}
                 >
-                  <SectionTabs tabs={shownTabs} width={rowWidth || 320} />
+                  <SectionTabs tabs={shownTabs} width={sectionRow} />
                 </Animated.View>
               )}
             </Animated.View>
@@ -645,6 +682,17 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
+  },
+  otherSideDot: {
+    position: 'absolute',
+    top: -1,
+    right: -3,
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    backgroundColor: COLORS.accent,
+    borderWidth: 1.5,
+    borderColor: COLORS.surface,
   },
   avatarRing: {
     alignItems: 'center',

@@ -9,9 +9,8 @@ import { isLiquidGlassAvailable, isGlassEffectAPIAvailable } from 'expo-glass-ef
  *  - 'blur'    older iPhones, and Android 12+: a real blur of what's behind
  *              (expo-blur), with our frost and sheen on top.
  *  - 'frost'   Android 11 and older: no blur (too slow there), a dense frost.
- *
- * "Reduce transparency" (iPhone accessibility) turns Liquid Glass off, as
- * Apple asks, so those users get the blur instead.
+ *  - 'solid'   iPhone with "Reduce transparency" on: a plain opaque surface
+ *              (no glass, no blur), as Apple asks.
  */
 
 // Both checks, as the expo-glass-effect docs advise: some iOS 26 betas
@@ -32,23 +31,34 @@ export const ANDROID_BLUR = Platform.OS === 'android' && Platform.Version >= 31;
 /** Android blur method: a real blur on 12+, nothing on older (matches ANDROID_BLUR). */
 export const ANDROID_BLUR_METHOD = 'dimezisBlurViewSdk31Plus';
 
-export function useGlassMode() {
-  const [reduceTransparency, setReduceTransparency] = useState(false);
-
+/**
+ * iPhone "Reduce transparency" (Accessibility): on, iOS draws blurs as a flat
+ * opaque grey, so glass should become a plain solid surface instead.
+ * Always false on Android (no such setting).
+ */
+export function useReduceTransparency() {
+  const [on, setOn] = useState(false);
   useEffect(() => {
-    if (!LIQUID_SUPPORTED) return undefined;
+    if (Platform.OS !== 'ios') return undefined;
     let mounted = true;
     AccessibilityInfo.isReduceTransparencyEnabled()
-      .then((on) => { if (mounted) setReduceTransparency(!!on); })
+      .then((v) => { if (mounted) setOn(!!v); })
       .catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('reduceTransparencyChanged', (on) => setReduceTransparency(!!on));
+    const sub = AccessibilityInfo.addEventListener('reduceTransparencyChanged', (v) => setOn(!!v));
     return () => {
       mounted = false;
       sub?.remove?.();
     };
   }, []);
+  return on;
+}
 
-  if (LIQUID_SUPPORTED && !reduceTransparency) return 'liquid';
+export function useGlassMode() {
+  const reduceTransparency = useReduceTransparency();
+  // Reduce transparency: a clean solid surface (iOS would turn a blur into
+  // flat grey, and Apple asks apps to drop see-through glass then).
+  if (reduceTransparency) return 'solid';
+  if (LIQUID_SUPPORTED) return 'liquid';
   if (Platform.OS === 'android') return ANDROID_BLUR ? 'blur' : 'frost';
   return 'blur';
 }

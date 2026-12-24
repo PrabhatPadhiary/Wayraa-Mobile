@@ -87,6 +87,9 @@ export default function ScreenHeader({
     <View
       style={[
         styles.header,
+        // Title row only: the round side buttons stand a little taller than
+        // the title line, so more room under them keeps them off the edge.
+        !children && styles.headerTitleOnly,
         floating ? styles.floating : styles.inline,
         { paddingTop: insets.top + SIZES.spacing_base },
         style,
@@ -172,6 +175,9 @@ const useStyles = themedStyles((COLORS) => StyleSheet.create({
   header: {
     paddingHorizontal: SIZES.spacing_lg,
     paddingBottom: SIZES.spacing_md,
+  },
+  headerTitleOnly: {
+    paddingBottom: SIZES.spacing_base + 4,
   },
   // The panel itself, behind the header's content.
   panel: {

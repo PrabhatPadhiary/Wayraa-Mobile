@@ -10,6 +10,14 @@
  */
 export const IMAGE_WIDTH = { AVATAR: 120, COVER: 800, PHOTO: 1200, FULL: 1600 };
 
+/**
+ * A logo or avatar shown `size` points wide: AVATAR (120px) up to 48pt,
+ * else 400px, sharp up to ~130pt on a 3x screen. Two widths only, so the
+ * same picture at similar sizes (the profile, the switch cover) shares one
+ * cached copy.
+ */
+export const avatarWidthFor = (size) => (size > 48 ? 400 : IMAGE_WIDTH.AVATAR);
+
 export function cloudinarySized(url, width) {
   if (!url || typeof url !== 'string') return url;
   const marker = '/image/upload/';

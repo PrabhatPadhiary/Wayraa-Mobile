@@ -92,6 +92,94 @@ export default function PublicLinkCard({ trip, isOwner, forCustomers }) {
 
   const on = !!link;
 
+  // Owner's link options, behind ••• on the compact customers' card.
+  const openOptions = () => showAlert('Customer link', 'Anyone with the link can view the plan.', [
+    { text: 'Make a new link', icon: 'refresh-outline', onPress: askNewLink },
+    { text: 'Turn off the link', icon: 'close-circle-outline', style: 'destructive', onPress: askTurnOff },
+    { text: 'Cancel', style: 'cancel' },
+  ], { sheet: true });
+
+  // Agency trip: compact. One line of what it is, WhatsApp beside a share
+  // button, and the owner's options behind •••.
+  if (forCustomers) {
+    return (
+      <View style={[styles.card, styles.cardCompact]}>
+        <View style={styles.head}>
+          <View style={[styles.icon, styles.iconSmall]}>
+            <Ionicons name="globe-outline" size={16} color={COLORS.primary} />
+          </View>
+          <View style={styles.headText}>
+            <Text style={styles.title}>Send to customers</Text>
+            <Text style={styles.status} numberOfLines={1}>
+              {link === undefined
+                ? 'Checking…'
+                : on
+                  ? 'Opens in any browser, with your logo'
+                  : failed ? 'Couldn\'t check the link' : 'Your trip as a web page, no app needed'}
+            </Text>
+          </View>
+          {on && isOwner && (
+            busy
+              ? <ActivityIndicator size="small" color={COLORS.accent} />
+              : (
+                <TouchableOpacity onPress={openOptions} hitSlop={10} accessibilityRole="button" accessibilityLabel="Link options">
+                  <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.textSecondary} />
+                </TouchableOpacity>
+              )
+          )}
+        </View>
+
+        {link === undefined ? (
+          <ActivityIndicator color={COLORS.accent} style={styles.loading} />
+        ) : on ? (
+          <View style={styles.compactRow}>
+            <TouchableOpacity
+              style={[styles.button, styles.buttonWa, styles.compactMain, busy && styles.buttonBusy]}
+              onPress={sendOnWhatsApp}
+              disabled={busy}
+              activeOpacity={0.9}
+              accessibilityRole="button"
+              accessibilityLabel="Send the link on WhatsApp"
+            >
+              <Ionicons name="logo-whatsapp" size={17} color={COLORS.white} />
+              <Text style={[styles.buttonText, styles.compactText]}>Send on WhatsApp</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.button, styles.buttonQuiet, styles.compactSide, busy && styles.buttonBusy]}
+              onPress={() => share()}
+              disabled={busy}
+              activeOpacity={0.9}
+              accessibilityRole="button"
+              accessibilityLabel="Share the link another way"
+            >
+              <Ionicons name="share-outline" size={18} color={COLORS.primary} />
+            </TouchableOpacity>
+          </View>
+        ) : isOwner ? (
+          <TouchableOpacity
+            style={[styles.button, styles.buttonQuiet, styles.compactSolo, busy && styles.buttonBusy]}
+            onPress={turnOn}
+            disabled={busy}
+            activeOpacity={0.9}
+            accessibilityRole="button"
+            accessibilityLabel="Turn on the customer link and share it"
+          >
+            {busy ? (
+              <ActivityIndicator color={COLORS.primary} />
+            ) : (
+              <>
+                <Ionicons name="globe-outline" size={17} color={COLORS.primary} />
+                <Text style={[styles.buttonText, styles.buttonTextQuiet, styles.compactText]}>Turn on and share</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        ) : (
+          <Text style={styles.ownerOnly}>Only the trip owner can turn this on.</Text>
+        )}
+      </View>
+    );
+  }
+
   return (
     <View style={styles.card}>
       <View style={styles.head}>
@@ -108,7 +196,7 @@ export default function PublicLinkCard({ trip, isOwner, forCustomers }) {
 
       <Text style={styles.hint}>
         {forCustomers
-          ? 'One link for all your customers. It opens in any browser with your logo and contact, and they can tap "Get updates" to join for live changes and things to carry.'
+          ? 'One link for all your customers. It opens in any browser with your logo and contact, and they can tap "Get updates" to join for live changes and the trip essentials.'
           : 'Opens in any browser, no app or sign-in needed. Shows the days, stays and map. People, money and the checklist stay private.'}
       </Text>
 
@@ -200,6 +288,16 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     borderColor: COLORS.borderLight,
     marginBottom: SIZES.spacing_lg,
   },
+  cardCompact: {
+    paddingVertical: SIZES.spacing_md,
+    marginBottom: SIZES.spacing_md,
+  },
+  iconSmall: { width: 32, height: 32, borderRadius: 16 },
+  compactRow: { flexDirection: 'row', gap: SIZES.spacing_sm, marginTop: SIZES.spacing_md },
+  compactMain: { flex: 1, height: 42, marginTop: 0 },
+  compactSolo: { height: 42 },
+  compactSide: { width: 42, height: 42, marginTop: 0 },
+  compactText: { fontSize: SIZES.md },
   head: {
     flexDirection: 'row',
     alignItems: 'center',

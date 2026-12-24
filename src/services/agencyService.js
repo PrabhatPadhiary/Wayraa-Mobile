@@ -146,6 +146,23 @@ export async function setAgencyTrip(tripId, isAgencyTrip) {
   return response.json(); // { isAgencyTrip, publicLinkId }
 }
 
+/**
+ * An agency trip's package details, saved whole (empty clears them):
+ * { price, currency, priceUnit: 'person'|'couple'|'group', included: [],
+ *   excluded: [], pickupPoint, pickupTime: 'HH:mm',
+ *   contacts: [{ role, name, phone }], terms }. Owners and editors.
+ * Returns the package as saved (tidied), or null.
+ */
+export async function setTripPackage(tripId, pkg) {
+  const response = await authed(`/trips/${encodeURIComponent(tripId)}/package`, {
+    method: 'PUT',
+    body: JSON.stringify(pkg || {}),
+  });
+  if (!response.ok) throw await errorFrom(response, 'Could not save the package');
+  const data = await response.json();
+  return data?.package || null;
+}
+
 // ── A trip's public link, in the app ──
 
 /** The plan as the public page shows it (no sign-in). 404 → err.status === 404. */

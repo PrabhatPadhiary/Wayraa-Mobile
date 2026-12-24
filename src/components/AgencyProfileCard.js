@@ -4,7 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { SIZES } from '../constants';
 import { useTheme, themedStyles } from '../context/ThemeContext';
 import { PressScale } from './Motion';
-import AgencyPreview from './AgencyPreview';
+import { Image } from 'expo-image';
+import { cloudinarySized, avatarWidthFor } from '../utils/cloudinary';
+import { VerifiedTick, initialsOf } from './AgencyPreview';
 
 /**
  * On Profile. A personal account: "Run a travel agency?", the way in to
@@ -14,21 +16,36 @@ export default function AgencyProfileCard({ agency, onPress }) {
   const styles = useStyles();
   const { colors: COLORS } = useTheme();
   if (agency) {
-    // The whole card, as customers see it on a trip. Tap to edit.
+    // Compact, so it fits on Profile's first screen: logo, name, verified and
+    // where. The full card (as customers see it) is on the agency page.
     return (
       <PressScale
+        style={styles.agencyRow}
         onPress={onPress}
         haptic
         accessibilityRole="button"
         accessibilityLabel={`Your agency, ${agency.name}. Edit`}
       >
-        <AgencyPreview
-          name={agency.name}
-          city={agency.city}
-          logoUri={agency.logoUrl}
-          verified={!!agency.verified}
-          contacts={{ whatsApp: !!agency.whatsApp, phone: !!agency.phone, email: !!agency.email, website: !!agency.website }}
-        />
+        <View style={styles.agencyLogo}>
+          {agency.logoUrl ? (
+            <Image source={{ uri: cloudinarySized(agency.logoUrl, avatarWidthFor(52)) }} style={styles.agencyLogoImage} contentFit="cover" transition={150} />
+          ) : (
+            <Text style={styles.agencyInitials}>{initialsOf(agency.name)}</Text>
+          )}
+        </View>
+        <View style={styles.text}>
+          <Text style={styles.agencyKicker}>YOUR AGENCY</Text>
+          <Text style={styles.agencyName} numberOfLines={1}>{agency.name}</Text>
+          <View style={styles.agencyMeta}>
+            {!!agency.verified && <VerifiedTick size={12} />}
+            {!!agency.city && (
+              <View style={styles.agencyCity}>
+                <Ionicons name="location-outline" size={12} color={COLORS.textSecondary} />
+                <Text style={styles.agencyCityText} numberOfLines={1}>{agency.city}</Text>
+              </View>
+            )}
+          </View>
+        </View>
         <View style={styles.edit} pointerEvents="none">
           <Ionicons name="pencil" size={12} color={COLORS.textPrimary} />
           <Text style={styles.editText}>Edit</Text>
@@ -142,18 +159,42 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: COLORS.accent,
   },
-  // Agency: Edit, on the card's corner
+  // Agency: one compact row. On Profile's sheet (itself the card colour) a
+  // plain card would vanish in dark, so it takes the invitation's deep navy.
+  agencyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    padding: SIZES.spacing_base,
+    borderRadius: SIZES.radius_lg,
+    backgroundColor: isDark ? '#1A2A3A' : COLORS.surface,
+    borderWidth: 1,
+    borderColor: isDark ? 'rgba(255,255,255,0.12)' : COLORS.border,
+  },
+  agencyLogo: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.primaryFill,
+  },
+  agencyLogoImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  agencyInitials: { fontSize: 18, fontFamily: 'Poppins_700Bold', color: COLORS.white, includeFontPadding: false },
+  agencyKicker: { fontSize: 10, letterSpacing: 1, fontFamily: 'Poppins_600SemiBold', color: COLORS.textMuted, includeFontPadding: false },
+  agencyName: { marginTop: 2, fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  agencyMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  agencyCity: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1 },
+  agencyCityText: { flexShrink: 1, fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   edit: {
-    position: 'absolute',
-    top: SIZES.spacing_md,
-    right: SIZES.spacing_md,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     height: 28,
     paddingHorizontal: 10,
     borderRadius: 999,
-    backgroundColor: isDark ? COLORS.field : COLORS.backgroundWarm,
+    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : COLORS.backgroundWarm,
   },
   editText: { fontSize: SIZES.xs, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
 }));

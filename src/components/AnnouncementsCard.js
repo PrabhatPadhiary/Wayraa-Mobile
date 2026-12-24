@@ -57,13 +57,6 @@ import { useOnReconnect } from '../hooks/useNetwork';
 const NEW_FOR_MS = 48 * 60 * 60 * 1000;
 const EARLIER_SHOWN = 3;
 
-// Starters for an empty board: the composer opens with the text to fill in.
-const QUICK_STARTS = [
-  { key: 'flight', icon: 'airplane', label: 'Flight details', text: 'Flight: … leaves at … from …. PNR: …' },
-  { key: 'meet', icon: 'location', label: 'Meeting point', text: 'Meet at … by …' },
-  { key: 'bring', icon: 'bag-handle', label: 'What to bring', text: 'Please bring: …' },
-];
-
 const parseTime = (iso) => Date.parse(String(iso || '').replace(/(\.\d{3})\d+/, '$1'));
 
 /** "Mon" this week, else "3 Dec". */
@@ -291,7 +284,7 @@ export default function AnnouncementsCard({ tripId, isOwner, liveKey, highlight 
           </View>
           <Text style={styles.title}>Announcements</Text>
         </View>
-        {isOwner && items.length > 0 && (
+        {isOwner && (
           <TouchableOpacity
             style={styles.postButton}
             onPress={() => setComposer({ text: '' })}
@@ -307,37 +300,10 @@ export default function AnnouncementsCard({ tripId, isOwner, liveKey, highlight 
       </View>
 
       {items.length === 0 ? (
-        // Owner, nothing posted yet: one line and quick starts.
-        <View>
-          <Text style={styles.emptyText}>
-            {highlight ? 'The trip is close. Tell everyone what they need to know.' : 'Tell everyone on the trip. They get a notification.'}
-          </Text>
-          <View style={styles.starts}>
-            {QUICK_STARTS.map((q) => (
-              <TouchableOpacity
-                key={q.key}
-                style={styles.start}
-                onPress={() => setComposer({ text: q.text })}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-                accessibilityLabel={`Post ${q.label.toLowerCase()}`}
-              >
-                <Ionicons name={q.icon} size={14} color={COLORS.accentText} />
-                <Text style={styles.startText}>{q.label}</Text>
-              </TouchableOpacity>
-            ))}
-            <TouchableOpacity
-              style={styles.start}
-              onPress={() => setComposer({ text: '' })}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel="Write an announcement"
-            >
-              <Ionicons name="create-outline" size={14} color={COLORS.accentText} />
-              <Text style={styles.startText}>Write your own</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+        // Owner, nothing posted yet: one line (Post is in the header).
+        <Text style={styles.emptyText}>
+          {highlight ? 'The trip is close. Tell everyone what they need to know.' : 'Tell everyone on the trip. They get a notification.'}
+        </Text>
       ) : (
         <>
           <Note
@@ -760,29 +726,6 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     lineHeight: 19,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
-  starts: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: SIZES.spacing_sm,
-    marginTop: SIZES.spacing_md,
-  },
-  start: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: isDark ? '#3A2119' : '#FFF7F2',
-    borderWidth: 1,
-    borderColor: isDark ? '#6A3424' : '#F6DCCF',
-  },
-  startText: {
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.accentText,
     includeFontPadding: false,
   },
   backdrop: {

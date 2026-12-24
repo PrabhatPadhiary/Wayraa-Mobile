@@ -168,15 +168,15 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
   const notJoined = Math.max(0, (trip?.travelersCount || 0) - members.length);
 
   // Share the chosen role's link.
-  const handleInvite = async () => {
+  const handleInvite = async (role = inviteRole) => {
     if (creating || !trip) return;
     setCreating(true);
     setError('');
     try {
-      const current = links?.[inviteRole] ? links : await loadLinks();
-      const link = current?.[inviteRole];
+      const current = links?.[role] ? links : await loadLinks();
+      const link = current?.[role];
       if (!link) throw new Error('Could not load the invite link. Please try again.');
-      await shareInvite(trip.name, { role: inviteRole, link: link.link });
+      await shareInvite(trip.name, { role, link: link.link });
     } catch (e) {
       setError(e?.message || 'Could not share the invite. Please try again.');
     } finally {
@@ -285,10 +285,37 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
           {/* Agency trip: the customers' link first. */}
           {canInvite && isAgencyTrip && !!trip?.id && <PublicLinkCard trip={trip} isOwner={isOwner} forCustomers />}
 
+          {/* Agency trip: a colleague who helps plan it, in one row (the
+              customers' card above is the main thing here). */}
+          {canInvite && isAgencyTrip && (
+            <>
+              <TouchableOpacity
+                style={styles.colleagueRow}
+                onPress={() => handleInvite('member')}
+                disabled={creating}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Add a colleague. Shares a link that lets them edit this trip"
+              >
+                <View style={styles.colleagueIcon}>
+                  <Ionicons name="person-add-outline" size={16} color={COLORS.textPrimary} />
+                </View>
+                <View style={styles.colleagueText}>
+                  <Text style={styles.colleagueTitle}>Add a colleague</Text>
+                  <Text style={styles.colleagueSub} numberOfLines={1}>They can edit this trip with you</Text>
+                </View>
+                {creating
+                  ? <ActivityIndicator size="small" color={COLORS.accent} />
+                  : <Ionicons name="share-outline" size={18} color={COLORS.textSecondary} />}
+              </TouchableOpacity>
+              {!!error && <Text style={styles.error}>{error}</Text>}
+            </>
+          )}
+
           {/* Invite */}
-          {canInvite && (
+          {canInvite && !isAgencyTrip && (
             <View style={styles.inviteCard}>
-              <Text style={styles.inviteTitle}>{isAgencyTrip ? 'Add a colleague' : 'Invite friends'}</Text>
+              <Text style={styles.inviteTitle}>Invite friends</Text>
               {/* Two ways in: send a link, or a friend next to you scans the code. */}
               <View style={styles.modeRow} accessibilityRole="tablist">
                 {[['link', 'Invite with link', 'link-outline'], ['qr', 'Invite with QR', 'qr-code-outline']].map(([key, label, icon]) => {
@@ -398,7 +425,7 @@ export default function TravellersSheet({ visible, trip, onClose, onChanged, onL
               </View>
               <TouchableOpacity
                 style={[styles.shareButton, creating && styles.shareButtonBusy]}
-                onPress={handleInvite}
+                onPress={() => handleInvite()}
                 disabled={creating}
                 activeOpacity={0.9}
                 accessibilityRole="button"
@@ -618,6 +645,29 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     flexShrink: 1,
   },
 
+  // Agency trip: "Add a colleague" in one row.
+  colleagueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SIZES.spacing_md,
+    paddingVertical: SIZES.spacing_md,
+    paddingHorizontal: SIZES.spacing_base,
+    marginBottom: SIZES.spacing_base,
+    borderRadius: SIZES.radius_lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  colleagueIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: isDark ? COLORS.field : COLORS.backgroundWarm,
+  },
+  colleagueText: { flex: 1, minWidth: 0 },
+  colleagueTitle: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  colleagueSub: { marginTop: 2, fontSize: SIZES.xs, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
   inviteCard: {
     padding: SIZES.spacing_base,
     borderRadius: SIZES.radius_lg,

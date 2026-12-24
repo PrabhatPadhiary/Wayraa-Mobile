@@ -21,7 +21,9 @@ import { DateRangeSheet } from '../components';
 import PlaceSearchField from '../components/PlaceSearchField';
 import useAuth from '../hooks/useAuth';
 import { auth } from '../config';
-import { createTrip, addPlaceToTrip, getPlaceDetails, placeCoords, findCityOf, AuthRequiredError } from '../services';
+import { createTrip, addPlaceToTrip, getPlaceDetails, placeCoords, findCityOf, AuthRequiredError, useAgencyMode } from '../services';
+import AgencyTripForm from '../components/AgencyTripForm';
+import AgencyDestinationSuggestions from '../components/AgencyDestinationSuggestions';
 import { showAlert } from '../components/AppDialog';
 import { showPassFlip } from '../components/PassFlipOverlay';
 import SignInSheet from '../components/SignInSheet';
@@ -66,6 +68,11 @@ export default function CreateTripScreen({ navigation, route }) {
   const styles = useStyles();
   const { colors: COLORS, statusBar } = useTheme();
   const insets = useSafeAreaInsets();
+  // Agency mode: a plain form (no ticket, no "Where to?" cards, no tours, no
+  // slide or print), straight into the trip once it's made.
+  const agencyMode = useAgencyMode();
+  // What's typed in the destination search (agency: suggestions until then).
+  const [destQuery, setDestQuery] = useState('');
   // Scrolled past the photo: dark status bar on a white strip.
   const bottomPad = insets.bottom + SIZES.spacing_sm;
   // The destination: from the route, or from an unfinished trip you continue.
@@ -106,7 +113,7 @@ export default function CreateTripScreen({ navigation, route }) {
   // The form was reached from "Where to?": back goes there, not out.
   const [fromPicker, setFromPicker] = useState(false);
   const [picking, setPicking] = useState(
-    !dest.placeId && !route.params?.cityOf && !route.params?.resumeDraftId,
+    !agencyMode && !dest.placeId && !route.params?.cityOf && !route.params?.resumeDraftId,
   );
   // Must come after `picking`: only the form (not "Where to?") goes back there.
   const fromPickerRef = useRef(false);
@@ -431,12 +438,13 @@ export default function CreateTripScreen({ navigation, route }) {
     const saving = new Promise((resolve, reject) => { settle = { resolve, reject }; });
     saving.catch(() => {}); // handled below and by the flip
     // Where the ticket is, for the flip (a copy is drawn there; the real one hides).
-    const frontRect = await new Promise((resolve) => {
+    const frontRect = agencyMode ? null : await new Promise((resolve) => {
       if (!ticketRef.current?.measure) { resolve(null); return; }
       ticketRef.current.measure(resolve);
     });
     if (frontRect) setFlipping(true);
-    const printed = showPassFlip({
+    // Agency mode: no ticket printing, the button just shows it's busy.
+    const printed = agencyMode ? saving.catch(() => {}) : showPassFlip({
       front: frontRect ? <CreateTripTicket {...ticketProps} bare /> : null,
       frontRect,
       // The back: the new trip's pass, exactly as the trip page and My Trips show it.
@@ -500,7 +508,7 @@ export default function CreateTripScreen({ navigation, route }) {
           // justCreated: the trip screen greets it once ("Your trip is ready").
           params: {
             screen: 'TripDetail',
-            params: { tripId: created.id, tripName: created.name, justCreated: true, printLanding: true },
+            params: { tripId: created.id, tripName: created.name, justCreated: true, printLanding: !agencyMode },
             initial: false,
           },
         }
@@ -593,11 +601,11 @@ export default function CreateTripScreen({ navigation, route }) {
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, agencyMode && styles.containerAgency]}>
       <StatusBar barStyle={statusBar} animated />
 
       {/* Header: close (or back to "Where to?" after picking there) and the title. */}
-      <View style={[styles.header, { paddingTop: insets.top + SIZES.spacing_sm }]}>
+      <View style={[styles.header, agencyMode && styles.headerAgency, { paddingTop: insets.top + SIZES.spacing_sm }]}>
         <TouchableOpacity
           style={styles.headerButton}
           onPress={fromPicker ? backToPicker : close}
@@ -641,14 +649,30 @@ export default function CreateTripScreen({ navigation, route }) {
             </View>
           ) : (changingDest || !placeId) ? (
             <>
-              <Text style={styles.fieldLabel}>Where to?</Text>
+              {agencyMode ? (
+                // Agency: one clear question; the keyboard's up, so the
+                // suggestions fill the page as you type.
+                <View style={styles.agencyAsk}>
+                  <Text style={styles.agencyAskTitle}>Where's the trip to?</Text>
+                  <Text style={styles.agencyAskSub}>Pick the main city or region. You can add more stops after.</Text>
+                </View>
+              ) : (
+                <Text style={styles.fieldLabel}>Where to?</Text>
+              )}
               <PlaceSearchField
-                onSelect={chooseDestination}
-                placeholder="Where to? e.g. Goa, Kyoto, Iceland"
+                onSelect={(r) => { setDestQuery(''); chooseDestination(r); }}
+                placeholder={agencyMode ? 'Search a city or region' : 'Where to? e.g. Goa, Kyoto, Iceland'}
                 icon="map-pin"
                 regionsOnly
-                autoFocus={!!placeId || destMissing}
+                autoFocus={agencyMode || !!placeId || destMissing}
+                onQueryChange={setDestQuery}
               />
+              {/* Agency, nothing typed yet: your recent places, then popular ones. */}
+              {agencyMode && !destQuery.trim() && (
+                <AgencyDestinationSuggestions
+                  onPick={(d) => { setDestQuery(''); chooseDestination(d); }}
+                />
+              )}
               {destMissing ? (
                 <View style={styles.fieldError} accessibilityLiveRegion="polite">
                   <Ionicons name="alert-circle" size={15} color={COLORS.error} />
@@ -661,6 +685,9 @@ export default function CreateTripScreen({ navigation, route }) {
               )}
             </>
           ) : (
+            agencyMode ? (
+              <AgencyTripForm ref={ticketRef} {...ticketProps} />
+            ) : (
             // The trip as a ticket: name, where, when, who.
             <View style={flipping && styles.hidden}>
               <CreateTripTicket
@@ -671,6 +698,7 @@ export default function CreateTripScreen({ navigation, route }) {
                 onPhotoLoad={() => setPhotoReady(true)}
               />
             </View>
+            )
           )}
           {!!addPlace && (
             <View style={styles.addPlaceNote}>
@@ -693,7 +721,7 @@ export default function CreateTripScreen({ navigation, route }) {
                 own photos: nothing on the Google bill). Opens Viator's page in
                 the app's browser, so the form stays as it is. Hidden when the
                 place has none, or before its coordinates are known. */}
-            {!!placeId && !changingDest && (
+            {!!placeId && !changingDest && !agencyMode && (
               <View style={styles.ideas}>
                 <BookableActivities
                   source={{ kind: 'destination', name, lat, lng }}
@@ -714,6 +742,23 @@ export default function CreateTripScreen({ navigation, route }) {
         <View style={[styles.footer, { paddingBottom: bottomPad }]}>
           {!!error && <Text style={styles.footerError}>{error}</Text>}
             {/* The last step: slide to create ("Plan a trip to Maldives"). */}
+            {agencyMode ? (
+              // Shown once there's a place (before that there's nothing to create).
+              (!!placeId && !changingDest) && (
+              <TouchableOpacity
+                style={[styles.agencyCreate, submitting && styles.agencyCreateBusy]}
+                onPress={handleSubmit}
+                disabled={submitting}
+                activeOpacity={0.88}
+                accessibilityRole="button"
+                accessibilityLabel="Create trip"
+              >
+                {submitting
+                  ? <ActivityIndicator color={COLORS.white} />
+                  : <Text style={styles.agencyCreateText}>Create trip</Text>}
+              </TouchableOpacity>
+              )
+            ) : (
             <SlideToConfirm
               label={name
                 ? <>Plan a trip to <Text style={styles.submitName}>{name}</Text></>
@@ -722,6 +767,7 @@ export default function CreateTripScreen({ navigation, route }) {
               onConfirm={handleSubmit}
               busy={submitting}
             />
+            )}
             {!isAuthenticated && isAuthReady && (
               <Text style={styles.guestNote}>Free. You'll sign in to save it.</Text>
             )}
@@ -812,6 +858,20 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   flex: {
     flex: 1,
   },
+  containerAgency: { backgroundColor: COLORS.backgroundWarm },
+  headerAgency: { backgroundColor: COLORS.backgroundWarm },
+  agencyAsk: { marginTop: SIZES.spacing_md, marginBottom: SIZES.spacing_base },
+  agencyAskTitle: { fontSize: SIZES.xl, lineHeight: 28, fontFamily: 'Poppins_700Bold', color: COLORS.textPrimary, includeFontPadding: false },
+  agencyAskSub: { marginTop: 4, fontSize: SIZES.sm + 1, lineHeight: 19, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
+  agencyCreate: {
+    height: 54,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 999,
+    backgroundColor: isDark ? COLORS.accentDeep : COLORS.inkFill,
+  },
+  agencyCreateBusy: { opacity: 0.85 },
+  agencyCreateText: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.white, includeFontPadding: false },
 
 
   hidden: {

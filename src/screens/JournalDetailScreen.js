@@ -127,7 +127,7 @@ function CommentsLoading() {
 
 export default function JournalDetailScreen({ navigation, route }) {
   const styles = useStyles();
-  const { colors: COLORS, statusBar } = useTheme();
+  const { colors: COLORS, statusBar, isDark } = useTheme();
   // The bottom bar slides away while scrolling down, back on scroll up.
   const onBarScroll = useHideTabBarOnScroll();
   // `photo` / `photoIndex`: the card photo it was opened from (Community),
@@ -865,7 +865,7 @@ export default function JournalDetailScreen({ navigation, route }) {
             {!!journal.proTips && (
               <View style={styles.tips}>
                 <View style={styles.tipsHead}>
-                  <Feather name="zap" size={16} color="#B7421F" />
+                  <Feather name="zap" size={16} color={isDark ? COLORS.accentText : '#B7421F'} />
                   <Text style={styles.tipsTitle}>Pro tips</Text>
                 </View>
                 <Text style={styles.tipsText}>{journal.proTips}</Text>
@@ -1382,7 +1382,7 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     fontSize: SIZES.base,
     lineHeight: 26,
     fontFamily: 'Poppins_400Regular',
-    color: '#2F3437',
+    color: isDark ? COLORS.textPrimary : '#2F3437',
     includeFontPadding: false,
   },
   tips: {
@@ -1400,7 +1400,7 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   tipsTitle: {
     fontSize: SIZES.md,
     fontFamily: 'Poppins_600SemiBold',
-    color: '#7C280E',
+    color: isDark ? COLORS.accentText : '#7C280E',
     includeFontPadding: false,
   },
   tipsText: {

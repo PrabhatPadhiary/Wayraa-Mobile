@@ -35,6 +35,7 @@ const TYPE_ICON = {
   announcement: { name: 'megaphone', bg: LIGHT.accent },
   poll: { name: 'stats-chart', bg: LIGHT.primaryLight },
   joined: { name: 'person-add', bg: LIGHT.success },
+  customers_joined: { name: 'people', bg: LIGHT.success },
   left: { name: 'person-remove', bg: LIGHT.textSecondary },
   places: { name: 'bookmark', bg: LIGHT.primaryLight },
   expenses: { name: 'wallet', bg: '#8A6D3B' },
@@ -47,6 +48,7 @@ const TYPE_ICON = {
   trip_story: { name: 'book', bg: LIGHT.accent },
   report: { name: 'flag', bg: LIGHT.error },
   agency_new: { name: 'briefcase', bg: LIGHT.primary },
+  agency_verified: { name: 'checkmark-circle', bg: LIGHT.success },
 };
 
 /**
@@ -125,6 +127,11 @@ export default function NotificationsScreen({ navigation }) {
     }
     if (item.type === 'agency_new') {
       navigation.navigate('VerifyAgencies');
+      return;
+    }
+    // Your agency was verified: the agency's Profile tab (with the tick).
+    if (item.type === 'agency_verified') {
+      navigation.navigate('Main', { screen: 'Profile', params: { screen: 'ProfileHome' } });
       return;
     }
     // Stories and trips open on top of the notifications (this stack has

@@ -20,7 +20,7 @@ import * as Linking from 'expo-linking';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './src/config';
-import { getStoredUser, setupNotificationHandler, onNotificationOpened, likesAccountChanged, seedMyPhoto, homeTabName, isAgencyMode } from './src/services';
+import { getStoredUser, setupNotificationHandler, onNotificationOpened, likesAccountChanged, seedMyPhoto, homeTabName, isAgencyMode, switchToSide } from './src/services';
 import { hydrateCache } from './src/services/cache';
 import { clearSavedPlacePhotos } from './src/services/placePhotoStore';
 import OfflineBanner from './src/components/OfflineBanner';
@@ -127,7 +127,7 @@ setupNotificationHandler(openTripId, openJournalId);
  */
 let pendingOpen = null;
 function openTripFromNotification(data) {
-  if (!data?.tripId && !data?.journalId && data?.type !== 'report' && data?.type !== 'agency_new') return;
+  if (!data?.tripId && !data?.journalId && !['report', 'agency_new', 'agency_verified'].includes(data?.type)) return;
   const root = navigationRef.isReady() ? navigationRef.getRootState() : null;
   const signedIn = root?.routes?.some((r) => r.name === 'Main');
   if (!signedIn) {
@@ -135,6 +135,21 @@ function openTripFromNotification(data) {
     return;
   }
   pendingOpen = null;
+  // For the other side (e.g. an agency trip while on your personal side):
+  // switch sides first (the usual "Switching to…" cover), then open it.
+  if (data.side === 'agency' || data.side === 'personal') {
+    const wait = switchToSide(data.side === 'agency');
+    if (wait > 0) {
+      setTimeout(() => openTripFromNotification({ ...data, side: undefined }), wait);
+      return;
+    }
+  }
+  // Your agency was verified (sent with side "agency", so already switched):
+  // the agency's Profile tab, with the tick.
+  if (data.type === 'agency_verified') {
+    navigationRef.navigate('Main', { screen: 'Profile', params: { screen: 'ProfileHome' } });
+    return;
+  }
   // Moderators: a new report opens Reports.
   if (data.type === 'report') {
     navigationRef.navigate('Main', { screen: homeTabName(), params: { screen: 'Reports', initial: false } });

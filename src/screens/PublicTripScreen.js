@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import PlaceImage from '../components/PlaceImage';
 import AgencyTripCard from '../components/AgencyTripCard';
+import PackageCard from '../components/PackageCard';
 import { SIZES } from '../constants';
 import { useTheme, themedStyles } from '../context/ThemeContext';
 import useAuth from '../hooks/useAuth';
@@ -224,11 +225,14 @@ export default function PublicTripScreen({ navigation, route }) {
             <AgencyTripCard agency={agency} tripName={trip.name} reportFrom={{ shareId }} style={styles.agencyCard} />
           )}
 
+          {/* The package: price, what's included, pickup, who to call */}
+          <PackageCard pkg={trip.package} style={styles.agencyCard} />
+
           {/* Live updates (agency trips) */}
           {!!trip.canJoin && (
             <View style={[styles.card, styles.updates]}>
               <Text style={styles.updatesTitle}>Get live updates</Text>
-              <Text style={styles.updatesText}>Changes to the plan, pickup times and reminders as they happen, plus the things to carry.</Text>
+              <Text style={styles.updatesText}>Changes to the plan, pickup times and reminders as they happen, plus the trip essentials.</Text>
               <TouchableOpacity style={[styles.button, joining && styles.buttonBusy]} onPress={getUpdates} disabled={joining} accessibilityRole="button">
                 {joining ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.buttonText}>Get updates</Text>}
               </TouchableOpacity>

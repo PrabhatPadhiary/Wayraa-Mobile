@@ -70,6 +70,15 @@ export default function GlassSurface({
     );
   }
 
+  // Reduce transparency (iPhone): a clean solid surface, no blur or glass.
+  if (mode === 'solid') {
+    return (
+      <View style={[styles.container, styles.containerSolid, rounded, style]}>
+        <View style={[styles.content, contentStyle]}>{children}</View>
+      </View>
+    );
+  }
+
   if (mode === 'liquid') {
     return (
       <View style={[styles.liquidContainer, rounded, style]}>
@@ -147,6 +156,12 @@ const styles = StyleSheet.create({
     elevation: Platform.OS === 'android' ? 0 : 8,
   },
   // Liquid Glass draws its own edge, highlights and shadow.
+  // Reduce transparency: opaque white, a soft edge and the lifted shadow.
+  containerSolid: {
+    backgroundColor: '#FFFFFF',
+    borderColor: 'rgba(190, 199, 208, 0.55)',
+    shadowOpacity: 0.12,
+  },
   liquidContainer: {
     overflow: 'visible',
   },

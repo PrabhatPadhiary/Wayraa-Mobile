@@ -63,6 +63,26 @@ export function switchAccount(toAgency, { name, image } = {}) {
   setTimeout(() => { switching = null; notifySwitch(); }, COVER_FOR_MS);
 }
 
+/**
+ * Opening something on the other side (a notification for an agency trip
+ * while on the personal side, or the other way): switch, with the cover.
+ * Returns how long to wait before navigating (0: already on that side, or
+ * there's no agency to switch to).
+ */
+export function switchToSide(toAgency) {
+  if (isAgencyMode() === !!toAgency) return 0;
+  const agency = peekCache(CacheKeys.agency);
+  if (toAgency && !agency) return 0;
+  if (toAgency) {
+    switchAccount(true, { name: agency.name, image: agency.logoUrl ? { logo: agency.logoUrl } : null });
+  } else {
+    const me = peekCache(CacheKeys.profile);
+    switchAccount(false, { name: me?.name || 'You', image: { photo: me?.photoUrl || null } });
+  }
+  // The tabs change at SWAP_AFTER_MS; a little after, they're there to navigate in.
+  return SWAP_AFTER_MS + 180;
+}
+
 function subscribeSwitch(fn) {
   switchListeners.add(fn);
   return () => switchListeners.delete(fn);

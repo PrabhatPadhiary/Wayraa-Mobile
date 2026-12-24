@@ -11,7 +11,7 @@ import SheetModal from './SheetModal';
 import PersonAvatar from './PersonAvatar';
 import { initialsOf } from './AgencyPreview';
 import { isAgencyMode, switchAccount, useAccountSwitching } from '../services/agencyMode';
-import { cloudinarySized, IMAGE_WIDTH } from '../utils/cloudinary';
+import { cloudinarySized, avatarWidthFor } from '../utils/cloudinary';
 
 /**
  * Switching between an agency account's two sides, like switching accounts
@@ -31,7 +31,7 @@ export function AgencyLogo({ name, logoUrl, size = 44, style }) {
   if (logoUrl) {
     return (
       <Image
-        source={{ uri: cloudinarySized(logoUrl, IMAGE_WIDTH.AVATAR) }}
+        source={{ uri: cloudinarySized(logoUrl, avatarWidthFor(size)) }}
         style={[ring, styles.logo, style]}
         contentFit="cover"
         cachePolicy="memory-disk"

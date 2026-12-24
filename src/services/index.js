@@ -175,6 +175,7 @@ export {
   uploadAgencyLogo,
   removeAgencyLogo,
   setAgencyTrip,
+  setTripPackage,
   getAllAgencies,
   setAgencyVerified,
   getPublicTrip,
@@ -182,4 +183,4 @@ export {
   joinFromPublicLink,
   agencyContactLinks,
 } from './agencyService';
-export { isAgencyMode, setAgencyMode, useAgencyMode, homeTabName, switchAccount, useAccountSwitching, isAgencySideTrip, tripsForSide } from './agencyMode';
+export { isAgencyMode, setAgencyMode, useAgencyMode, homeTabName, switchAccount, switchToSide, useAccountSwitching, isAgencySideTrip, tripsForSide } from './agencyMode';

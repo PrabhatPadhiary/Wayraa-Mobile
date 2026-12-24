@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, Linking, ScrollView, FlatList, useWindowDimensions, ActivityIndicator, TextInput, Keyboard } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import Animated, { Easing, useSharedValue, useAnimatedStyle, withTiming, runOnJS } from 'react-native-reanimated';
+import Animated, { Easing, useSharedValue, useAnimatedStyle, withTiming, runOnJS, useAnimatedKeyboard } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Image from './PlaceImage';
@@ -120,7 +120,13 @@ export default function ItineraryMapModal({
   const [fold, setFold] = useState(0);
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      // Android back: out of the search first (if typing), then the map.
+      onRequestClose={() => (typing ? Keyboard.dismiss() : onClose())}
+      statusBarTranslucent
+    >
       <View style={styles.screen}>
         {visible && (
           <DayMapBackground
@@ -145,6 +151,17 @@ export default function ItineraryMapModal({
             }}
             onRegionChange={search.onRegion}
             onLongPress={search.enabled ? (c) => { setPin(null); search.openAt(c); } : undefined}
+          />
+        )}
+
+        {/* Typing: the first touch anywhere on the map closes the keyboard at
+            once (the map itself reports a tap only after its double-tap wait). */}
+        {typing && (
+          <View
+            style={styles.typingShield}
+            onStartShouldSetResponder={() => true}
+            onResponderGrant={() => Keyboard.dismiss()}
+            accessible={false}
           />
         )}
 
@@ -224,7 +241,7 @@ export default function ItineraryMapModal({
         {panel && (
           <SearchPanel
             search={search}
-            bottom={panelBottom}
+            restBottom={insets.bottom + SIZES.spacing_sm}
             onLayout={(h) => setPanelH(h)}
             onTyping={setTyping}
             onPick={() => setPin(null)}
@@ -359,7 +376,7 @@ function useAreaSearch({ stops, extras, enabled }) {
  * what's going on: "Looking for food…", "8 food nearby", or "Search here
  * again" after the map was moved.
  */
-function SearchPanel({ search, bottom, onLayout, onTyping, onPick, onFound }) {
+function SearchPanel({ search, restBottom, onLayout, onTyping, onPick, onFound }) {
   const styles = useStyles();
   const { colors: COLORS } = useTheme();
   const [query, setQuery] = useState('');
@@ -370,6 +387,18 @@ function SearchPanel({ search, bottom, onLayout, onTyping, onPick, onFound }) {
   const latest = useRef('');
   const input = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
+  // Rides on the keyboard frame by frame (both ways), from its resting spot
+  // at the bottom: it glides down as the keyboard goes, never jumps.
+  const kb = useAnimatedKeyboard();
+  const liftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -Math.max(0, kb.height.value + SIZES.spacing_sm - restBottom) }],
+  }));
+  // The keyboard went (Android back, a map tap): out of typing too, so the
+  // kinds come back (Android keeps the field focused otherwise).
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidHide', () => input.current?.blur());
+    return () => sub.remove();
+  }, []);
 
   const onChange = (text) => {
     setQuery(text);
@@ -391,6 +420,12 @@ function SearchPanel({ search, bottom, onLayout, onTyping, onPick, onFound }) {
     clearTimeout(timer.current);
     latest.current = '';
     setQuery(''); setSuggestions([]); setLoading(false);
+  };
+  // Cancel: out of typing, back to the kinds row (text and suggestions go).
+  const cancel = () => {
+    clearText();
+    input.current?.blur();
+    Keyboard.dismiss();
   };
 
   // A suggestion: where it is (place details), then onto the map with its card.
@@ -435,11 +470,12 @@ function SearchPanel({ search, bottom, onLayout, onTyping, onPick, onFound }) {
   const again = search.kind && search.moved && !search.busy;
 
   return (
-    <View
-      style={[styles.panel, { bottom }]}
+    <Animated.View
+      style={[styles.panel, { bottom: restBottom }, liftStyle]}
       onLayout={(e) => onLayout(Math.round(e.nativeEvent.layout.height))}
     >
-      {suggestions.length > 0 && (
+      {/* Only while typing: closing the keyboard (map tap, Cancel, back) closes them too. */}
+      {focused && suggestions.length > 0 && (
         <View style={styles.suggestions}>
           {suggestions.map((r) => (
             <TouchableOpacity key={r.placeId} style={styles.suggestion} onPress={() => choose(r)} activeOpacity={0.8}>
@@ -495,6 +531,7 @@ function SearchPanel({ search, bottom, onLayout, onTyping, onPick, onFound }) {
           autoCorrect={false}
           onFocus={() => { setFocused(true); onTyping(true); onPick(); }}
           onBlur={() => { setFocused(false); onTyping(false); }}
+          onSubmitEditing={() => Keyboard.dismiss()}
         />
         {loading ? (
           <ActivityIndicator size="small" color={COLORS.textMuted} />
@@ -503,6 +540,11 @@ function SearchPanel({ search, bottom, onLayout, onTyping, onPick, onFound }) {
             <Ionicons name="close-circle" size={19} color={COLORS.textMuted} />
           </TouchableOpacity>
         ) : null}
+        {focused && (
+          <TouchableOpacity onPress={cancel} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel search">
+            <Text style={styles.cancelText}>Cancel</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {!focused && (
@@ -534,7 +576,7 @@ function SearchPanel({ search, bottom, onLayout, onTyping, onPick, onFound }) {
           })}
         </ScrollView>
       )}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -1077,6 +1119,19 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     paddingHorizontal: SIZES.spacing_base,
     borderRadius: 25,
     backgroundColor: isDark ? '#1F2B36' : '#F2F5F7',
+  },
+  typingShield: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  cancelText: {
+    fontSize: SIZES.md,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.primary,
+    includeFontPadding: false,
   },
   fieldInput: {
     flex: 1,

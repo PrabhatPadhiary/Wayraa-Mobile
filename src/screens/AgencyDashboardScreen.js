@@ -178,7 +178,7 @@ export default function AgencyDashboardScreen({ navigation }) {
           <View style={styles.howCard}>
             <Text style={styles.howTitle}>Send your first trip</Text>
             {[
-              { icon: 'map-outline', text: 'Plan the days, stays and things to carry.' },
+              { icon: 'map-outline', text: 'Plan the days, stays and essentials.' },
               { icon: 'logo-whatsapp', text: 'Send the link on WhatsApp. No app needed to open it.' },
               { icon: 'notifications-outline', text: 'Customers who tap Get live updates see every change you make.' },
             ].map((p, i) => (

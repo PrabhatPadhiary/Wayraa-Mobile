@@ -730,8 +730,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
                   // Multi-stop trip: which stop the picks go to, and a switch.
                   <TouchableOpacity
                     ref={stopSwitchRef}
-                    // Hidden while it's grown into its stop list (StopMenu).
-                    style={[styles.stopSwitch, !!stopMenu && { opacity: 0 }]}
+                    style={styles.stopSwitch}
                     onPress={stopMenu ? undefined : openStopMenu}
                     activeOpacity={0.7}
                     hitSlop={8}
@@ -805,9 +804,6 @@ export default function DestinationDetailScreen({ navigation, route }) {
       {/* Which stop to add to: a dropdown under "Adding to …". */}
       <StopMenu
         anchor={stopMenu}
-        label={`Adding to ${(name || '').split(',')[0]}`}
-        labelStyle={[styles.headerSubtitle, styles.stopSwitchText]}
-        chevronSize={16}
         title="ADD PLACES TO"
         stops={pickStops.map((st) => ({
           ...st,

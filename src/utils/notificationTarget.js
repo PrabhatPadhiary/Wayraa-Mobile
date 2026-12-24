@@ -40,6 +40,7 @@ export function tripOpenParams(data) {
       return { initialTab: 'overview', focus: 'poll', focusId, openAt };
     case 'joined':
     case 'left':
+    case 'customers_joined':
       return { initialTab: 'overview', focus: 'travellers', openAt };
     case 'reminder':
       return { initialTab: 'checklist', openAt };

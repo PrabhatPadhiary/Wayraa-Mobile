@@ -39,6 +39,7 @@ export default function PlaceSearchField({
   near = null,
   autoFocus = false,
   onFocus,
+  onQueryChange, // (text) => void: what's typed (e.g. to hide suggestions)
 }) {
   const styles = useStyles();
   const { colors: COLORS } = useTheme();
@@ -52,6 +53,7 @@ export default function PlaceSearchField({
 
   const onChange = (text) => {
     setQuery(text);
+    onQueryChange?.(text);
     clearTimeout(timer.current);
     const q = text.trim();
     latest.current = q;
@@ -137,9 +139,17 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     borderRadius: SIZES.radius_md,
     borderWidth: 1,
     borderColor: COLORS.border,
+    // Its own fill, so it stands out from whatever page it's on.
+    backgroundColor: COLORS.field,
   },
   input: {
     flex: 1,
+    // The field's full height, no default padding: the text (and the
+    // placeholder) sit centred, level with the icon.
+    height: '100%',
+    paddingVertical: 0,
+    paddingHorizontal: 0,
+    textAlignVertical: 'center',
     fontSize: SIZES.base,
     fontFamily: 'Poppins_400Regular',
     color: COLORS.textPrimary,

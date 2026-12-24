@@ -65,6 +65,7 @@ import Reanimated, {
   useReducedMotion,
   useSharedValue,
   useAnimatedStyle,
+  useAnimatedProps,
   withTiming,
   withDelay,
   interpolate,
@@ -76,7 +77,13 @@ const SEARCH_MORPH_MS = 380;
 const SEARCH_MORPH_EASE = REasing.bezier(0.2, 0.8, 0.2, 1);
 const SEARCH_FIELD_H = 54;
 import { BlurView, BlurTargetView } from 'expo-blur';
-import { ANDROID_BLUR, ANDROID_BLUR_METHOD } from '../utils/glass';
+import { ANDROID_BLUR, ANDROID_BLUR_METHOD, useReduceTransparency } from '../utils/glass';
+// The header's blur, so its strength can fade in and out (fading a blur's
+// opacity instead makes iOS draw it broken until it's back to full).
+const AnimatedBlurView = Reanimated.createAnimatedComponent(BlurView);
+const HEADER_BLUR = Platform.OS === 'ios' ? 80 : 50;
+const GLASS_IN_MS = 220;
+const GLASS_OUT_MS = 340;
 import { normalizePhotoUrl, placePhotoUrl } from '../utils/placePhotos';
 import { useTip } from '../components/Tips';
 import UnfinishedTripCard from '../components/UnfinishedTripCard';
@@ -379,6 +386,26 @@ export default function ExploreScreen({ route, navigation }) {
   const scrollYNow = useRef(0);
 
   const [headerSolid, setHeaderSolid] = useState(false);
+  // The header's glass blurs, unless the phone can't (old Android) or the
+  // iPhone has "Reduce transparency" on (iOS greys blurs out): then a dense fill.
+  const reduceTransparency = useReduceTransparency();
+  const headerBlur = (Platform.OS === 'ios' && !reduceTransparency) || ANDROID_BLUR;
+  // The glass fades in once the page scrolls and fades out back at the top
+  // (it stays mounted until the fade-out has finished).
+  const [glassMounted, setGlassMounted] = useState(false);
+  const glass = useSharedValue(0);
+  useEffect(() => {
+    if (headerSolid) {
+      setGlassMounted(true);
+      glass.value = withTiming(1, { duration: GLASS_IN_MS, easing: REasing.out(REasing.cubic) });
+      return undefined;
+    }
+    glass.value = withTiming(0, { duration: GLASS_OUT_MS, easing: REasing.out(REasing.cubic) });
+    const t = setTimeout(() => setGlassMounted(false), GLASS_OUT_MS + 40);
+    return () => clearTimeout(t);
+  }, [headerSolid, glass]);
+  const glassFadeStyle = useAnimatedStyle(() => ({ opacity: glass.value }));
+  const glassBlurProps = useAnimatedProps(() => ({ intensity: glass.value * HEADER_BLUR }));
   // The question's full height (measured), for its fold-away animation.
   const [headlineHeight, setHeadlineHeight] = useState(80);
   // Collapsed: the search row and the glass behind the header slide up by the
@@ -1719,28 +1746,38 @@ export default function ExploreScreen({ route, navigation }) {
             blurred, with a light white wash so the text stays readable.
             Rounded at the bottom whenever it shows, so there's never a
             square-cornered panel while the header is still collapsing. */}
-        {headerSolid && (
+        {glassMounted && (
           <Animated.View
             pointerEvents="none"
             style={[
               StyleSheet.absoluteFill,
-              styles.headerGlass,
               styles.headerGlassRound,
-              { transform: [{ translateY: collapseShift }] },
+              { overflow: 'hidden', transform: [{ translateY: collapseShift }] },
             ]}
           >
-            {(Platform.OS === 'ios' || ANDROID_BLUR) && (
-              <BlurView
+            {headerBlur && (
+              <AnimatedBlurView
                 // iPhone: a heavier blur so the cards passing under turn to
                 // soft colour instead of staying readable.
-                intensity={Platform.OS === 'ios' ? 80 : 50}
+                animatedProps={glassBlurProps}
+                intensity={0}
                 tint={isDark ? 'dark' : 'light'}
                 style={StyleSheet.absoluteFill}
                 blurTarget={Platform.OS === 'android' ? homeBlurTarget : undefined}
                 blurMethod={Platform.OS === 'android' ? ANDROID_BLUR_METHOD : undefined}
               />
             )}
-            <View style={[StyleSheet.absoluteFill, styles.headerGlassFill, Platform.OS === 'android' && !ANDROID_BLUR && styles.headerGlassFillDense]} />
+            {/* The wash and the edge fade with the blur. */}
+            <Reanimated.View
+              style={[
+                StyleSheet.absoluteFill,
+                styles.headerGlass,
+                styles.headerGlassRound,
+                styles.headerGlassFill,
+                !headerBlur && styles.headerGlassFillDense,
+                glassFadeStyle,
+              ]}
+            />
           </Animated.View>
         )}
 

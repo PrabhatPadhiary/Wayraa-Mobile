@@ -21,6 +21,7 @@ import { SIZES } from '../constants';
 import { useTheme, themedStyles } from '../context/ThemeContext';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 import { EmptyState, FilterChips, ScreenHeader, TripListSkeleton, EditTripSheet } from '../components';
+import AgencyTripRow from '../components/AgencyTripRow';
 import TripBoardingPass, { PASS_TIP_SHAPE, placeName, placeCode, tripPhase } from '../components/TripBoardingPass';
 import TripSortSheet, { SORT_OPTIONS } from '../components/TripSortSheet';
 import FeaturedTripPass, { FEATURED_TIP_SHAPE } from '../components/FeaturedTripPass';
@@ -70,6 +71,11 @@ const SECTIONS = [
   { key: 'past', title: 'Memories', note: "Where you've been", icon: 'images', color: '#8A6F4E', subgroups: true },
 ];
 
+// Agency mode: the same sections, named for a business (no Memories).
+const AGENCY_SECTION_TITLES = {
+  now: { title: 'Travelling now', note: undefined },
+  past: { title: 'Finished', note: undefined, icon: 'checkmark-done' },
+};
 // Space kept under the list for the floating tab bar.
 const BOTTOM_INSET = 120;
 
@@ -469,7 +475,8 @@ export default function MyTripsScreen({ navigation }) {
     // left out of their section below.
     const inPhase = (phase) => sortTripsForList(found.filter((e) => tripPhase(e.trip) === phase).map((e) => e.trip));
     const live = inPhase('now');
-    const featuredTrips = q ? [] : live.length ? live : inPhase('upcoming').slice(0, 1);
+    // Agency mode: no big featured cards, every trip is a plain row.
+    const featuredTrips = q || agencyMode ? [] : live.length ? live : inPhase('upcoming').slice(0, 1);
     const isFeatured = new Set(featuredTrips);
     const list = SECTIONS.map((sec) => {
       const order = sortTrips(found.filter((e) => !isFeatured.has(e.trip) && tripPhase(e.trip) === sec.key).map((e) => e.trip), sort)
@@ -477,10 +484,10 @@ export default function MyTripsScreen({ navigation }) {
       const groups = sec.subgroups ? groupTrips(order, group, sort) : [{ key: 'all', items: order }];
       // Sub-headings only help when there's more than one, or for places.
       const showGroups = sec.subgroups && (groups.length > 1 || group === 'place');
-      return { ...sec, count: order.length, items: order, groups, showGroups };
+      return { ...sec, ...(agencyMode ? AGENCY_SECTION_TITLES[sec.key] : null), count: order.length, items: order, groups, showGroups };
     }).filter((sec) => sec.count > 0);
     return { featured: featuredTrips.map((t) => byTrip.get(t)), sections: list };
-  }, [entries, segment, q, sort, group]);
+  }, [entries, segment, q, sort, group, agencyMode]);
   const { featured, sections } = arranged;
   // One-time tip: hold a ticket for its menu, the spotlight in the ticket's
   // own shape. On the stack's front card when there's a stack (only after
@@ -493,7 +500,7 @@ export default function MyTripsScreen({ navigation }) {
     shape: holdTipOn === 'list' ? PASS_TIP_SHAPE : FEATURED_TIP_SHAPE,
     title: 'Hold a ticket for more',
     text: 'Press and hold any trip to reuse its plan, or to edit or delete a trip you made.',
-    enabled: !loading && !q && (featured.length > 0 || sections.length > 0),
+    enabled: !agencyMode && !loading && !q && (featured.length > 0 || sections.length > 0),
     after: firstCardIsWallet ? 'trip_wallet_swipe' : undefined,
     // The nudge starts ~0.7s in and takes ~1.1s.
     delay: firstCardIsWallet ? 2600 : 1200,
@@ -516,15 +523,16 @@ export default function MyTripsScreen({ navigation }) {
       : featured.map((e) => ({ type: 'featured', id: `f-${e.trip.id}`, entry: e }))),
     ...sections.flatMap((sec, i) => [
     // Memories: a heading of its own.
-    sec.key === 'past' && !q
+    sec.key === 'past' && !q && !agencyMode
       ? { type: 'memories', id: `s-${sec.key}`, items: sec.items, first: i === 0 && !featuredSection }
       : { type: 'section', id: `s-${sec.key}`, section: sec, first: i === 0 && !featuredSection },
     // Memories: the latest finished trip as a cover card and the earlier
     // ones as tiles (MemoryShelf); "See all" opens the Memories page.
     // While searching, the matching trips as tickets only, easy to scan.
-    ...(sec.key === 'past' && !q ? [{ type: 'book', id: 'memory-book', entries: sec.items }] : []),
-    ...(sec.key === 'past' && q ? [{ type: 'stats', id: 'memory-stats', items: sec.items }] : []),
-    ...(sec.key === 'past' && !q ? [] : sec.groups).flatMap((g) => [
+    // Agency mode: finished trips are a plain list too.
+    ...(sec.key === 'past' && !q && !agencyMode ? [{ type: 'book', id: 'memory-book', entries: sec.items }] : []),
+    ...(sec.key === 'past' && q && !agencyMode ? [{ type: 'stats', id: 'memory-stats', items: sec.items }] : []),
+    ...(sec.key === 'past' && !q && !agencyMode ? [] : sec.groups).flatMap((g) => [
       ...(sec.showGroups ? [{ type: 'header', id: `h-${sec.key}-${g.key}`, group: g }] : []),
       ...g.items.map((e) => ({ type: 'trip', id: String(e.trip.id), entry: e })),
     ]),
@@ -695,6 +703,16 @@ export default function MyTripsScreen({ navigation }) {
   ], { sheet: true });
 
   const renderPass = ({ trip, isOwner, host }) => {
+    // Agency mode: a plain row, no ticket.
+    if (agencyMode) {
+      return (
+        <AgencyTripRow
+          trip={trip}
+          onPress={() => openTrip(trip)}
+          onLongPress={() => showPassMenu(trip, isOwner)}
+        />
+      );
+    }
     const coverUri = coverFor(trip);
     return (
       // Edit, delete and copy live in the long-press menu (no swipe).
@@ -752,7 +770,7 @@ export default function MyTripsScreen({ navigation }) {
           style={styles.stateContainer}
           icon="briefcase-outline"
           title="No customer trips yet"
-          text="Plan the days, stays and things to carry, then send customers the link on WhatsApp."
+          text="Plan the days, stays and essentials, then send customers the link on WhatsApp."
           actionLabel="Plan a trip"
           onAction={goCreate}
         />
