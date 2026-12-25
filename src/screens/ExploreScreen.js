@@ -1452,7 +1452,13 @@ export default function ExploreScreen({ route, navigation }) {
                 <Text style={styles.communitySub}>Day-by-day plans you can make your own</Text>
               </View>
             </View>
-            <TripIdeas trips={readyMade} navigation={navigation} />
+            {/* Eight, the ones good this month first; the rest in "See all". */}
+            <TripIdeas
+              trips={readyMade}
+              navigation={navigation}
+              limit={8}
+              onSeeAll={() => navigation.navigate('TripIdeas', { trips: readyMade })}
+            />
           </View>
         )}
 

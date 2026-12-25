@@ -38,6 +38,9 @@ import { LazyPhotoArea } from '../components/LazyPhotos';
 import { buildTripPlaceDto, toTripCategory } from '../utils/tripPlaces';
 import useTripPicks, { pickCtaLabel } from '../hooks/useTripPicks';
 import { showAlert } from '../components/AppDialog';
+import TripIdeas from '../components/TripIdeas';
+import { getReadyMadeTrips } from '../services/agencyService';
+import { ideasFor } from '../utils/tripSeason';
 import { cityCentre } from '../utils/address';
 import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
 
@@ -128,12 +131,30 @@ export default function DestinationDetailScreen({ navigation, route }) {
 
   // ── "See all" and "Search in <destination>" (not while picking for a trip) ──
   const destinationName = name || details?.name || 'this place';
+
+  // Wayraa's trip ideas that go here (a stop is this place, or has its name).
+  const [tripIdeas, setTripIdeas] = useState([]);
+  useEffect(() => {
+    if (pickForTrip) return undefined;
+    let cancelled = false;
+    getReadyMadeTrips()
+      .then((all) => { if (!cancelled) setTripIdeas(ideasFor(all, { placeId, name })); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [placeId, name, pickForTrip]);
   // Activities tab: bookable tours (Viator) above the places; Food tab: food
   // tours, cooking classes and tastings. Not while picking places for a trip
   // (that's about adding, not booking).
   const destCoords = placeCoords(details);
   const offersTheme = activeCategory === 'activities' ? 'all' : activeCategory === 'food' ? 'food' : null;
-  const activitiesHeader = offersTheme && !pickForTrip && destCoords ? (
+  const ideasHeader = tripIdeas.length ? (
+    <View style={styles.tripIdeas}>
+      <Text style={styles.tripIdeasTitle} numberOfLines={1}>Trip ideas for {destinationName.split(',')[0]}</Text>
+      <Text style={styles.tripIdeasSub}>Every day planned, ready to make your own</Text>
+      <TripIdeas trips={tripIdeas} navigation={navigation} />
+    </View>
+  ) : null;
+  const offersHeader = offersTheme && !pickForTrip && destCoords ? (
     <BookableActivities
       key={offersTheme}
       variant="plain"
@@ -151,6 +172,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
         : `Top things to book in ${r.areaName || destinationName}`)}
     />
   ) : null;
+  const activitiesHeader = ideasHeader || offersHeader ? <>{ideasHeader}{offersHeader}</> : null;
   const categoryMeta = CATEGORIES.find((c) => c.key === activeCategory) || CATEGORIES[0];
   const openSearch = () => navigation.navigate('DestinationPlaces', {
     placeId,
@@ -1022,6 +1044,27 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   activitiesOffers: {
     marginHorizontal: -SIZES.spacing_base,
     marginBottom: SIZES.spacing_lg,
+  },
+  // Full width too: the trip ideas row scrolls edge to edge.
+  tripIdeas: {
+    marginHorizontal: -SIZES.spacing_base,
+    marginBottom: SIZES.spacing_lg,
+  },
+  tripIdeasTitle: {
+    paddingHorizontal: SIZES.spacing_lg,
+    fontSize: SIZES.lg + 1,
+    fontFamily: 'Poppins_600SemiBold',
+    color: COLORS.textPrimary,
+    includeFontPadding: false,
+  },
+  tripIdeasSub: {
+    paddingHorizontal: SIZES.spacing_lg,
+    marginTop: 2,
+    marginBottom: SIZES.spacing_md,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_400Regular',
+    color: COLORS.textSecondary,
+    includeFontPadding: false,
   },
 
 

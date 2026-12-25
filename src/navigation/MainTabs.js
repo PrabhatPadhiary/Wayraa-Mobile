@@ -28,6 +28,7 @@ import {
   AgencyProfileScreen,
   VerifyAgenciesScreen,
   PublicTripScreen,
+  TripIdeasScreen,
   NotificationsScreen,
   AgencyDashboardScreen,
   AgencyAccountScreen,
@@ -81,6 +82,7 @@ function ExploreStack({ route }) {
       <Stack.Screen name="TripDetail" component={TripDetailScreen} />
       {/* Home's "Ready-made trips": the plan, through its public link. */}
       <Stack.Screen name="PublicTrip" component={PublicTripScreen} options={publicTripOptions} />
+      <Stack.Screen name="TripIdeas" component={TripIdeasScreen} />
       <Stack.Screen name="AgencyProfile" component={AgencyProfileScreen} />
       {/* Reports to review, new agencies to verify: from the bell's
           notifications (and their push). */}

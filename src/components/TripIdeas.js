@@ -1,13 +1,14 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, FlatList } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import PlaceImage from './PlaceImage';
 import { SIZES } from '../constants';
-import { themedStyles } from '../context/ThemeContext';
+import { themedStyles, useTheme } from '../context/ThemeContext';
+import { goodThisMonthFirst } from '../utils/tripSeason';
 
-const CARD_WIDTH = 260;
-const CARD_HEIGHT = 340;
+export const CARD_WIDTH = 260;
+export const CARD_HEIGHT = 340;
 const GAP = 14;
 
 const length = (days) => (days ? `${days} day${days === 1 ? '' : 's'}` : null);
@@ -16,7 +17,8 @@ const route = (stops) => {
   return list.slice(0, 3).join(' → ') + (list.length > 3 ? ' …' : '');
 };
 
-function TripCard({ trip, onPress }) {
+/** One trip idea: its photo, name, length, best time and route. `size` sets another width and height (a grid). */
+export function TripCard({ trip, onPress, size }) {
   const styles = useStyles();
   const ref = useRef(null);
   const [failed, setFailed] = useState(false);
@@ -25,7 +27,7 @@ function TripCard({ trip, onPress }) {
   return (
     <TouchableOpacity
       ref={ref}
-      style={styles.card}
+      style={[styles.card, size && { width: size.width, height: size.height }]}
       activeOpacity={0.9}
       // Where the card is on screen: its photo grows from there to fill it.
       onPress={() => {
@@ -77,23 +79,36 @@ function TripCard({ trip, onPress }) {
  * @param {Array} trips   from getReadyMadeTrips()
  * @param {object} navigation
  */
-export default function TripIdeas({ trips, navigation }) {
+export default function TripIdeas({ trips, navigation, limit, onSeeAll }) {
   const styles = useStyles();
+  const { colors: COLORS } = useTheme();
+  // A limited row: the trips that are good this month first, then "See all".
+  const data = useMemo(() => {
+    if (!limit) return trips;
+    const shown = goodThisMonthFirst(trips).slice(0, limit);
+    return onSeeAll && trips.length > limit ? [...shown, { seeAll: true, shareId: 'see-all' }] : shown;
+  }, [trips, limit, onSeeAll]);
   return (
     <FlatList
-      data={trips}
+      data={data}
       keyExtractor={(t) => t.shareId}
-      renderItem={({ item }) => (
-        <TripCard
-          trip={item}
-          onPress={(origin) => navigation.navigate('PublicTrip', {
-            shareId: item.shareId,
-            // The page opens from the card: its photo and name show at once, while the plan loads.
-            origin,
-            preview: { name: item.name, coverPhotoUrl: item.coverPhotoUrl, description: item.description, days: item.days, bestTime: item.bestTime },
-          })}
-        />
-      )}
+      renderItem={({ item }) => (item.seeAll ? (
+        <TouchableOpacity
+          style={[styles.card, styles.seeAll]}
+          activeOpacity={0.85}
+          onPress={onSeeAll}
+          accessibilityRole="button"
+          accessibilityLabel={`See all ${trips.length} trip ideas`}
+        >
+          <View style={styles.seeAllIcon}>
+            <Ionicons name="arrow-forward" size={22} color={COLORS.accentText} />
+          </View>
+          <Text style={styles.seeAllTitle}>See all trip ideas</Text>
+          <Text style={styles.seeAllSub}>{trips.length} plans, every day planned</Text>
+        </TouchableOpacity>
+      ) : (
+        <TripCard trip={item} onPress={(origin) => openTripIdea(navigation, item, origin)} />
+      ))}
       horizontal
       showsHorizontalScrollIndicator={false}
       snapToInterval={CARD_WIDTH + GAP}
@@ -101,6 +116,15 @@ export default function TripIdeas({ trips, navigation }) {
       contentContainerStyle={styles.list}
     />
   );
+}
+
+/** Opens a trip idea's plan; it grows from the card (`origin`), its photo and name there at once. */
+export function openTripIdea(navigation, item, origin) {
+  navigation.navigate('PublicTrip', {
+    shareId: item.shareId,
+    origin,
+    preview: { name: item.name, coverPhotoUrl: item.coverPhotoUrl, description: item.description, days: item.days, bestTime: item.bestTime },
+  });
 }
 
 const useStyles = themedStyles((COLORS) => StyleSheet.create({
@@ -112,6 +136,26 @@ const useStyles = themedStyles((COLORS) => StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: COLORS.sand,
   },
+  seeAll: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    padding: SIZES.spacing_lg,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  seeAllIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.backgroundWarm,
+    marginBottom: 6,
+  },
+  seeAllTitle: { fontSize: SIZES.lg, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  seeAllSub: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, textAlign: 'center', includeFontPadding: false },
   image: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   badges: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
