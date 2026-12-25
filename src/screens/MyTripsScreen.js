@@ -39,6 +39,7 @@ import useAuth from '../hooks/useAuth';
 import { showAlert } from '../components/AppDialog';
 import UnfinishedTripCard from '../components/UnfinishedTripCard';
 import MemoryShelf from '../components/MemoryShelf';
+import NextTripIdea from '../components/NextTripIdea';
 import { memoryStats as tripMemoryStats } from '../utils/memories';
 import RefreshSpinner from '../components/RefreshSpinner';
 import TravelScene from '../components/TravelScene';
@@ -516,7 +517,14 @@ export default function MyTripsScreen({ navigation }) {
     color: featuredLive ? '#3E8E63' : COLORS.accent,
     count: featured.length,
   } : null;
+  // Nothing under way, coming up or in drafts, only Memories: a trip idea
+  // that's good this month at the top, as the next trip (or plan your own).
+  const nothingAhead = !q && !agencyMode && segment !== 'joined' && !featured.length
+    && sections.length > 0 && sections.every((sec) => sec.key === 'past');
   const rows = [
+    ...(nothingAhead ? [
+      { type: 'nothingAhead', id: 'nothing-ahead' },
+    ] : []),
     ...(featuredSection ? [{ type: 'section', id: 's-featured', section: featuredSection, first: true }] : []),
     ...(featured.length > 1
       ? [{ type: 'wallet', id: 'wallet', entries: featured }]
@@ -941,6 +949,9 @@ export default function MyTripsScreen({ navigation }) {
                 );
               }
               if (item.type === 'section') return <SectionHeader section={item.section} first={item.first} />;
+              if (item.type === 'nothingAhead') {
+                return <NextTripIdea navigation={navigation} onPlanOwn={goCreate} />;
+              }
               if (item.type === 'stats') return <MemoryStats items={item.items} />;
               if (item.type === 'memories') return <MemoriesHeader items={item.items} first={item.first} />;
               if (item.type === 'book') {
@@ -1272,6 +1283,7 @@ const useStyles = themedStyles((COLORS) => StyleSheet.create({
     opacity: 0,
   },
   emptyWrap: { flex: 1 },
+
   footer: {
     textAlign: 'center',
     fontSize: SIZES.sm,

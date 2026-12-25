@@ -115,6 +115,7 @@ function MyTripsStack() {
       <Stack.Screen name="JoinTrip" component={JoinTripScreen} />
       {/* A trip's public link (wayraa.com/t/<id>): the plan, or the trip if you're on it. */}
       <Stack.Screen name="PublicTrip" component={PublicTripScreen} options={publicTripOptions} />
+      <Stack.Screen name="TripIdeas" component={TripIdeasScreen} />
       {/* From a trip's share sheet: "Register as an agency". */}
       <Stack.Screen name="AgencyProfile" component={AgencyProfileScreen} />
     </Stack.Navigator>

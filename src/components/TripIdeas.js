@@ -5,11 +5,13 @@ import { Ionicons } from '@expo/vector-icons';
 import PlaceImage from './PlaceImage';
 import { SIZES } from '../constants';
 import { themedStyles, useTheme } from '../context/ThemeContext';
-import { goodThisMonthFirst } from '../utils/tripSeason';
+import { costText, goodThisMonthFirst } from '../utils/tripSeason';
 
 export const CARD_WIDTH = 260;
 export const CARD_HEIGHT = 340;
 const GAP = 14;
+// Smaller cards, where trip ideas are a side note (a destination's page).
+const COMPACT = { width: 170, height: 210 };
 
 const length = (days) => (days ? `${days} day${days === 1 ? '' : 's'}` : null);
 const route = (stops) => {
@@ -18,7 +20,7 @@ const route = (stops) => {
 };
 
 /** One trip idea: its photo, name, length, best time and route. `size` sets another width and height (a grid). */
-export function TripCard({ trip, onPress, size }) {
+export function TripCard({ trip, onPress, size, large, compact }) {
   const styles = useStyles();
   const ref = useRef(null);
   const [failed, setFailed] = useState(false);
@@ -59,12 +61,24 @@ export function TripCard({ trip, onPress, size }) {
           </View>
         )}
       </View>
-      <View style={styles.text}>
-        <Text style={styles.name} numberOfLines={2}>{trip.name}</Text>
-        {!!trip.stops?.length && (
+      <View style={[styles.text, large && styles.textLarge, compact && styles.textCompact]}>
+        <Text style={[styles.name, large && styles.nameLarge, compact && styles.nameCompact]} numberOfLines={2}>{trip.name}</Text>
+        {/* The route; not on a destination's own page, where it only repeats the place. */}
+        {!compact && !!trip.stops?.length && (
           <View style={styles.routeRow}>
-            <Ionicons name="location" size={13} color="rgba(255,255,255,0.9)" />
-            <Text style={styles.route} numberOfLines={1}>{route(trip.stops)}</Text>
+            <Ionicons name="location" size={large ? 14 : 13} color="rgba(255,255,255,0.9)" />
+            <Text style={[styles.route, large && styles.routeLarge]} numberOfLines={1}>
+              {large ? (trip.stops || []).join(' → ') : route(trip.stops)}
+            </Text>
+          </View>
+        )}
+        {large && !!trip.description && (
+          <Text style={styles.desc} numberOfLines={2}>{trip.description}</Text>
+        )}
+        {large && !!costText(trip.cost) && (
+          <View style={styles.costRow}>
+            <Ionicons name="wallet-outline" size={14} color="#FFFFFF" />
+            <Text style={styles.costText}>About {costText(trip.cost)} per person</Text>
           </View>
         )}
       </View>
@@ -79,14 +93,16 @@ export function TripCard({ trip, onPress, size }) {
  * @param {Array} trips   from getReadyMadeTrips()
  * @param {object} navigation
  */
-export default function TripIdeas({ trips, navigation, limit, onSeeAll }) {
+export default function TripIdeas({ trips, navigation, limit, onSeeAll, compact }) {
   const styles = useStyles();
-  const { colors: COLORS } = useTheme();
   // A limited row: the trips that are good this month first, then "See all".
   const data = useMemo(() => {
     if (!limit) return trips;
-    const shown = goodThisMonthFirst(trips).slice(0, limit);
-    return onSeeAll && trips.length > limit ? [...shown, { seeAll: true, shareId: 'see-all' }] : shown;
+    const ordered = goodThisMonthFirst(trips);
+    const shown = ordered.slice(0, limit);
+    // The end card's mosaic: photos of trips not already in the row.
+    const photos = ordered.slice(limit).map((t) => t.coverPhotoUrl).filter(Boolean).slice(0, 4);
+    return onSeeAll && trips.length > limit ? [...shown, { seeAll: true, shareId: 'see-all', photos }] : shown;
   }, [trips, limit, onSeeAll]);
   return (
     <FlatList
@@ -94,27 +110,94 @@ export default function TripIdeas({ trips, navigation, limit, onSeeAll }) {
       keyExtractor={(t) => t.shareId}
       renderItem={({ item }) => (item.seeAll ? (
         <TouchableOpacity
-          style={[styles.card, styles.seeAll]}
-          activeOpacity={0.85}
+          style={styles.card}
+          activeOpacity={0.9}
           onPress={onSeeAll}
           accessibilityRole="button"
           accessibilityLabel={`See all ${trips.length} trip ideas`}
         >
-          <View style={styles.seeAllIcon}>
-            <Ionicons name="arrow-forward" size={22} color={COLORS.accentText} />
+          {/* A 2×2 mosaic of the trips still to see. */}
+          <View style={styles.mosaic}>
+            {[0, 1, 2, 3].map((i) => (
+              <View key={i} style={styles.tile}>
+                {!!item.photos[i] && (
+                  <PlaceImage source={{ uri: item.photos[i] }} style={styles.image} contentFit="cover" transition={200} />
+                )}
+              </View>
+            ))}
           </View>
-          <Text style={styles.seeAllTitle}>See all trip ideas</Text>
-          <Text style={styles.seeAllSub}>{trips.length} plans, every day planned</Text>
+          <LinearGradient
+            colors={['rgba(0,0,0,0.15)', 'rgba(0,0,0,0.35)', 'rgba(0,0,0,0.82)']}
+            locations={[0, 0.45, 1]}
+            style={styles.fill}
+            pointerEvents="none"
+          />
+          <View style={styles.seeAllText}>
+            <Text style={styles.seeAllCount}>{trips.length} TRIP IDEAS</Text>
+            <Text style={styles.seeAllTitle}>See them all</Text>
+            <Text style={styles.seeAllSub}>Find one by month or by how many days you have</Text>
+            <View style={styles.seeAllArrow}>
+              <Ionicons name="arrow-forward" size={20} color="#1C2833" />
+            </View>
+          </View>
         </TouchableOpacity>
       ) : (
-        <TripCard trip={item} onPress={(origin) => openTripIdea(navigation, item, origin)} />
+        <TripCard
+          trip={item}
+          size={compact ? COMPACT : undefined}
+          compact={compact}
+          onPress={(origin) => openTripIdea(navigation, item, origin)}
+        />
       ))}
       horizontal
       showsHorizontalScrollIndicator={false}
-      snapToInterval={CARD_WIDTH + GAP}
+      snapToInterval={(compact ? COMPACT.width : CARD_WIDTH) + GAP}
       decelerationRate="fast"
-      contentContainerStyle={styles.list}
+      contentContainerStyle={[styles.list, compact && styles.listCompact]}
     />
+  );
+}
+
+/**
+ * A destination's trip ideas as one slim line (photo, name, price), above its
+ * places. One idea opens its plan; several open Trip ideas with just those.
+ */
+export function TripIdeaBanner({ trips, placeName, navigation, style }) {
+  const styles = useStyles();
+  const { colors: COLORS } = useTheme();
+  const [failed, setFailed] = useState(false);
+  const ref = useRef(null);
+  if (!trips?.length) return null;
+  const one = trips.length === 1;
+  const first = trips[0];
+  const price = costText(first.cost);
+  const title = one ? first.name : `${trips.length} trip ideas for ${placeName}`;
+  const sub = one
+    ? [first.days ? `${first.days}-day itinerary` : 'Day-by-day itinerary', price && `${price} per person`].filter(Boolean).join(' · ')
+    : 'Day-by-day itineraries to make your own';
+
+  const open = () => {
+    if (!one) {
+      navigation.navigate('TripIdeas', { trips, only: trips.map((t) => t.shareId), title: `Trip ideas for ${placeName}` });
+      return;
+    }
+    if (!ref.current?.measureInWindow) { openTripIdea(navigation, first, null); return; }
+    ref.current.measureInWindow((x, y, width, height) => openTripIdea(navigation, first, width > 0 ? { x, y, width, height } : null));
+  };
+
+  return (
+    <TouchableOpacity style={[styles.banner, style]} onPress={open} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`}>
+      <View ref={ref} style={styles.bannerPhoto} collapsable={false}>
+        {!!first.coverPhotoUrl && !failed && (
+          <PlaceImage source={{ uri: first.coverPhotoUrl }} style={styles.image} contentFit="cover" transition={200} onError={() => setFailed(true)} />
+        )}
+      </View>
+      <View style={styles.bannerText}>
+        <Text style={styles.bannerTitle} numberOfLines={1}>{title}</Text>
+        <Text style={styles.bannerSub} numberOfLines={1}>{sub}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+    </TouchableOpacity>
   );
 }
 
@@ -123,12 +206,14 @@ export function openTripIdea(navigation, item, origin) {
   navigation.navigate('PublicTrip', {
     shareId: item.shareId,
     origin,
-    preview: { name: item.name, coverPhotoUrl: item.coverPhotoUrl, description: item.description, days: item.days, bestTime: item.bestTime },
+    preview: { name: item.name, coverPhotoUrl: item.coverPhotoUrl, description: item.description, days: item.days, bestTime: item.bestTime, cost: item.cost },
   });
 }
 
 const useStyles = themedStyles((COLORS) => StyleSheet.create({
   list: { paddingHorizontal: SIZES.spacing_lg, gap: GAP },
+  // Lined up with the destination page's other rows.
+  listCompact: { paddingHorizontal: SIZES.spacing_base, gap: 12 },
   card: {
     width: CARD_WIDTH,
     height: CARD_HEIGHT,
@@ -136,26 +221,38 @@ const useStyles = themedStyles((COLORS) => StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: COLORS.sand,
   },
-  seeAll: {
+  // A destination's trip ideas, one slim line.
+  banner: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    padding: SIZES.spacing_lg,
+    gap: 12,
+    padding: 10,
+    paddingRight: 14,
+    borderRadius: 18,
     backgroundColor: COLORS.surface,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: COLORS.border,
   },
-  seeAllIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+  bannerPhoto: { width: 52, height: 52, borderRadius: 12, overflow: 'hidden', backgroundColor: COLORS.sand },
+  bannerText: { flex: 1, minWidth: 0 },
+  bannerTitle: { fontSize: SIZES.md + 1, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
+  bannerSub: { marginTop: 3, fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
+  // The end card: a mosaic of photos, then "See them all".
+  mosaic: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row', flexWrap: 'wrap', gap: 2, backgroundColor: COLORS.sand },
+  tile: { width: (CARD_WIDTH - 2) / 2, height: (CARD_HEIGHT - 2) / 2, overflow: 'hidden', backgroundColor: COLORS.sand },
+  seeAllText: { position: 'absolute', left: 16, right: 16, bottom: 16 },
+  seeAllCount: { fontSize: 11, letterSpacing: 1, fontFamily: 'Poppins_600SemiBold', color: 'rgba(255,255,255,0.8)', includeFontPadding: false },
+  seeAllTitle: { marginTop: 4, fontSize: SIZES.xl + 2, fontFamily: 'Poppins_700Bold', color: '#FFFFFF', includeFontPadding: false },
+  seeAllSub: { marginTop: 4, fontSize: SIZES.sm, lineHeight: 18, fontFamily: 'Poppins_400Regular', color: 'rgba(255,255,255,0.85)', includeFontPadding: false },
+  seeAllArrow: {
+    marginTop: SIZES.spacing_md,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.backgroundWarm,
-    marginBottom: 6,
+    backgroundColor: '#FFFFFF',
   },
-  seeAllTitle: { fontSize: SIZES.lg, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
-  seeAllSub: { fontSize: SIZES.sm, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, textAlign: 'center', includeFontPadding: false },
   image: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   badges: { position: 'absolute', top: 12, left: 12, right: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -183,6 +280,21 @@ const useStyles = themedStyles((COLORS) => StyleSheet.create({
     includeFontPadding: false,
   },
   text: { position: 'absolute', left: 14, right: 14, bottom: 14 },
+  textLarge: { left: 20, right: 20, bottom: 20 },
+  textCompact: { left: 12, right: 12, bottom: 12 },
+  nameCompact: { fontSize: SIZES.md + 1, lineHeight: 20 },
+  nameLarge: { fontSize: SIZES.xxl, lineHeight: 32, fontFamily: 'Poppins_700Bold' },
+  routeLarge: { fontSize: SIZES.md },
+  costRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
+  costText: { fontSize: SIZES.md, fontFamily: 'Poppins_600SemiBold', color: '#FFFFFF', includeFontPadding: false },
+  desc: {
+    marginTop: 8,
+    fontSize: SIZES.sm + 1,
+    lineHeight: 19,
+    fontFamily: 'Poppins_400Regular',
+    color: 'rgba(255,255,255,0.85)',
+    includeFontPadding: false,
+  },
   name: {
     fontSize: SIZES.lg,
     lineHeight: 23,

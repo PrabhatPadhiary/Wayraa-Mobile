@@ -50,10 +50,21 @@ export function lengthOf(days) {
  */
 export function ideasFor(trips, { placeId, name }) {
   const word = (name || '').split(',')[0].trim().toLowerCase();
+  // The trip's own name says the place too: "Kerala in 6 days", "Andaman in 5 days".
+  const first = word.split(/\s+/)[0];
+  const named = first.length > 3 && !['new', 'north', 'south', 'east', 'west', 'old', 'port'].includes(first);
   return (trips || []).filter((t) =>
     (placeId && (t.stopPlaceIds || []).includes(placeId))
+    || (named && String(t.name || '').toLowerCase().split(/[\s,:]+/).includes(first))
     || (word.length > 2 && (t.stops || []).some((s) => {
       const stop = String(s).toLowerCase();
       return stop === word || stop.split(/[\s,]+/).includes(word) || word.split(/[\s,]+/).includes(stop);
     })));
+}
+
+/** A trip idea's rough cost per person: { min: 12000, max: 22000 } → "₹12k – 22k". */
+export function costText(cost) {
+  if (!cost?.min) return null;
+  const k = (n) => (n >= 100000 ? `${(n / 100000).toFixed(n % 100000 ? 1 : 0)}L` : `${Math.round(n / 1000)}k`);
+  return cost.max > cost.min ? `₹${k(cost.min)} – ${k(cost.max)}` : `₹${k(cost.min)}`;
 }

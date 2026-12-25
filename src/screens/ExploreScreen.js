@@ -105,6 +105,7 @@ import RefreshSpinner from '../components/RefreshSpinner';
 import { useOnReconnect } from '../hooks/useNetwork';
 import { tripsForSide } from '../services/agencyMode';
 import { useBottomBar } from '../context/BottomBarContext';
+import { goodThisMonthFirst } from '../utils/tripSeason';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 // Home's background, top to bottom: a light slate tint, alpine frost, then
@@ -180,48 +181,23 @@ const CATEGORIES = [
   },
 ];
 
-const POPULAR_DESTINATIONS = [
-  {
-    id: '1',
-    name: 'Bali',
-    country: 'Indonesia',
-    rating: 4.8,
-    reviews: 256,
-    image: 'https://images.pexels.com/photos/2166559/pexels-photo-2166559.jpeg?auto=compress&cs=tinysrgb&w=1000',
-  },
-  {
-    id: '2',
-    name: 'Santorini',
-    country: 'Greece',
-    rating: 5.0,
-    reviews: 143,
-    image: 'https://images.pexels.com/photos/1010657/pexels-photo-1010657.jpeg?auto=compress&cs=tinysrgb&w=1000',
-  },
-  {
-    id: '3',
-    name: 'Kyoto',
-    country: 'Japan',
-    rating: 4.9,
-    reviews: 198,
-    image: 'https://images.pexels.com/photos/1440476/pexels-photo-1440476.jpeg?auto=compress&cs=tinysrgb&w=1000',
-  },
-  {
-    id: '4',
-    name: 'Machu Picchu',
-    country: 'Peru',
-    rating: 4.9,
-    reviews: 312,
-    image: 'https://images.pexels.com/photos/2929906/pexels-photo-2929906.jpeg?auto=compress&cs=tinysrgb&w=1000',
-  },
-  {
-    id: '5',
-    name: 'Cape Town',
-    country: 'South Africa',
-    rating: 4.7,
-    reviews: 167,
-    image: 'https://images.pexels.com/photos/259447/pexels-photo-259447.jpeg?auto=compress&cs=tinysrgb&w=1000',
-  },
+// Mostly India (where Wayraa's travellers go), with a few favourite trips
+// abroad. `query` is what a tap searches (Ladakh opens Leh, Kashmir
+// Srinagar: where the trip ideas stop). Ordered with the ones that are good
+// this month first.
+const POPULAR_ALL = [
+  { id: 'goa', name: 'Goa', country: 'India', query: 'Goa, India', bestTime: 'Nov – Feb', image: 'https://images.pexels.com/photos/978667/pexels-photo-978667.jpeg?auto=compress&cs=tinysrgb&w=1000' },
+  { id: 'ladakh', name: 'Ladakh', country: 'India', query: 'Leh, Ladakh', bestTime: 'May – Sep', image: 'https://images.pexels.com/photos/27593915/pexels-photo-27593915.jpeg?auto=compress&cs=tinysrgb&w=1000' },
+  { id: 'kashmir', name: 'Kashmir', country: 'India', query: 'Srinagar, Jammu and Kashmir', bestTime: 'Apr – Oct', image: 'https://images.pexels.com/photos/25786565/pexels-photo-25786565.jpeg?auto=compress&cs=tinysrgb&w=1000' },
+  { id: 'kerala', name: 'Kerala', country: 'India', query: 'Kerala, India', bestTime: 'Sep – Mar', image: 'https://images.pexels.com/photos/17928231/pexels-photo-17928231.jpeg?auto=compress&cs=tinysrgb&w=1000' },
+  { id: 'jaipur', name: 'Jaipur', country: 'India', query: 'Jaipur, Rajasthan', bestTime: 'Oct – Mar', image: 'https://images.pexels.com/photos/19446861/pexels-photo-19446861.jpeg?auto=compress&cs=tinysrgb&w=1000' },
+  { id: 'andaman', name: 'Andaman', country: 'India', query: 'Andaman and Nicobar Islands', bestTime: 'Oct – May', image: 'https://images.pexels.com/photos/29175703/pexels-photo-29175703.jpeg?auto=compress&cs=tinysrgb&w=1000' },
+  { id: 'rishikesh', name: 'Rishikesh', country: 'India', query: 'Rishikesh, Uttarakhand', bestTime: 'Sep – Jun', image: 'https://images.pexels.com/photos/17693658/pexels-photo-17693658.jpeg?auto=compress&cs=tinysrgb&w=1000' },
+  { id: 'bali', name: 'Bali', country: 'Indonesia', query: 'Bali, Indonesia', bestTime: 'Apr – Oct', image: 'https://images.pexels.com/photos/35428411/pexels-photo-35428411.jpeg?auto=compress&cs=tinysrgb&w=1000' },
+  { id: 'dubai', name: 'Dubai', country: 'UAE', query: 'Dubai, United Arab Emirates', bestTime: 'Nov – Mar', image: 'https://images.pexels.com/photos/30554306/pexels-photo-30554306.jpeg?auto=compress&cs=tinysrgb&w=1000' },
+  { id: 'phuket', name: 'Phuket', country: 'Thailand', query: 'Phuket, Thailand', bestTime: 'Nov – Apr', image: 'https://images.pexels.com/photos/18328539/pexels-photo-18328539.jpeg?auto=compress&cs=tinysrgb&w=1000' },
 ];
+const POPULAR_DESTINATIONS = goodThisMonthFirst(POPULAR_ALL);
 // Three copies in a row, for the endless carousel (see recenterPopular).
 const POPULAR_COUNT = POPULAR_DESTINATIONS.length;
 const POPULAR_LOOP = [0, 1, 2].flatMap((copy) =>
@@ -1125,7 +1101,7 @@ export default function ExploreScreen({ route, navigation }) {
     if (resolvingCardId) return; // ignore taps while one is in flight
     setResolvingCardId(card.id);
     try {
-      const query = `${card.name}${card.country ? `, ${card.country}` : ''}`;
+      const query = card.query || `${card.name}${card.country ? `, ${card.country}` : ''}`;
       const results = await searchPlaces(query);
       const match = results?.[0];
       if (!match?.placeId) return;
@@ -1423,6 +1399,10 @@ export default function ExploreScreen({ route, navigation }) {
           />
         </View>
 
+        {/* Things to do nearby (Viator), right under Popular destinations, when
+            there's no trip coming up (with one, they sit under its card). */}
+        {!tourStop && toursRow}
+
         {/* One row for your next trip and the unfinished ones (swipe between
             them). */}
         {isAuthenticated && (
@@ -1480,9 +1460,6 @@ export default function ExploreScreen({ route, navigation }) {
           </View>
           <CommunityHighlights journals={journals} loading={journalsLoading} navigation={navigation} />
         </View>
-
-        {/* Tours and tickets nearby (Viator), when there's no trip coming up. */}
-        {!tourStop && toursRow}
 
         {/* Near You */}
         <View style={styles.section} onLayout={onNearbyLayout}>

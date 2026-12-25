@@ -172,7 +172,7 @@ export async function setTripPackage(tripId, pkg) {
  */
 export async function getReadyMadeTrips() {
   const response = await fetch(`${API_URL}/public/ready-made-trips`);
-  if (!response.ok) throw await errorFrom(response, 'Could not load ready-made trips');
+  if (!response.ok) throw await errorFrom(response, 'Could not load trip ideas');
   return response.json();
 }
 

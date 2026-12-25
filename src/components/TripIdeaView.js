@@ -36,6 +36,7 @@ import { useTheme, themedStyles } from '../context/ThemeContext';
 import useAuth from '../hooks/useAuth';
 import { copyTripIdea } from '../services';
 import { CATEGORY, clock, timeLabel, nightsLabel, buildDays } from '../utils/publicTrip';
+import { costText } from '../utils/tripSeason';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 // Opening and closing: a calm ease-out, no overshoot.
@@ -318,6 +319,7 @@ export default function TripIdeaView({ trip, preview, origin, shareId, navigatio
     dayCount && { key: 'len', icon: 'calendar-outline', text: `${plural(dayCount, 'day')}${nights ? `, ${plural(nights, 'night')}` : ''}` },
     (idea.bestTime || preview?.bestTime) && { key: 'when', icon: 'sunny-outline', text: idea.bestTime || preview?.bestTime },
     idea.pace && { key: 'pace', icon: 'walk-outline', text: `${idea.pace} pace` },
+    costText(idea.cost || preview?.cost) && { key: 'cost', icon: 'wallet-outline', text: `About ${costText(idea.cost || preview?.cost)} per person` },
   ].filter(Boolean);
 
   // ── Opening from the card, and closing back into it ──
@@ -394,6 +396,8 @@ export default function TripIdeaView({ trip, preview, origin, shareId, navigatio
     () => scrollY.value > BAR_FROM,
     (on, was) => { if (on !== was) scheduleOnRN(setBarOn, on); }
   );
+  // The fade behind the floating button: clear, then the page's own colour.
+  const barFade = [`${COLORS.backgroundWarm}00`, COLORS.backgroundWarm];
   const barStyle = useAnimatedStyle(() => ({
     opacity: interpolate(scrollY.value, [BAR_FROM - 60, BAR_FROM], [0, 1], Extrapolation.CLAMP),
     transform: [{ translateY: interpolate(scrollY.value, [BAR_FROM - 60, BAR_FROM], [16, 0], Extrapolation.CLAMP) }],
@@ -455,17 +459,14 @@ export default function TripIdeaView({ trip, preview, origin, shareId, navigatio
               <Text style={[styles.credit, { top: insets.top + 20 }]} numberOfLines={1}>Photo: {credit}</Text>
             )}
             <View style={[styles.heroText, { paddingBottom: insets.bottom + 36 }]}>
-              <Animated.View style={[styles.heroTop, word0]}>
-                <View style={styles.tag}>
-                  <Ionicons name="sparkles" size={12} color="#FFFFFF" />
-                  <Text style={styles.tagText}>Wayraa plan</Text>
-                </View>
-                {photos.length > 1 && (
+              {/* Which photo you're on (swipe the photo for the next). */}
+              {photos.length > 1 && (
+                <Animated.View style={[styles.heroTop, word0]}>
                   <View style={styles.dots} pointerEvents="none">
                     {photos.map((p, i) => <View key={`${p.url}-${i}`} style={[styles.dot, i === photoIndex && styles.dotOn]} />)}
                   </View>
-                )}
-              </Animated.View>
+                </Animated.View>
+              )}
               <Animated.Text style={[styles.heroTitle, word1]}>{name}</Animated.Text>
               {!!description && <Animated.Text style={[styles.heroDescription, word2]} numberOfLines={3}>{description}</Animated.Text>}
               {!!facts.length && (
@@ -547,17 +548,21 @@ export default function TripIdeaView({ trip, preview, origin, shareId, navigatio
           </View>
         </Animated.ScrollView>
 
-        {/* Use this plan, once the big button has scrolled away */}
+        {/* Use this plan, once the big button has scrolled away: a floating pill
+            over a soft fade into the page (no bar, no edge). */}
         <Animated.View
-          style={[styles.bar, { paddingBottom: insets.bottom + SIZES.spacing_sm }, barStyle]}
-          pointerEvents={barOn ? 'auto' : 'none'}
+          style={[styles.bar, { paddingBottom: insets.bottom + SIZES.spacing_md }, barStyle]}
+          pointerEvents={barOn ? 'box-none' : 'none'}
         >
-          <View style={styles.flex}>
-            <Text style={styles.barTitle} numberOfLines={1}>{facts[0]?.text || name}</Text>
-            <Text style={styles.barSub} numberOfLines={1}>Free · every day planned</Text>
-          </View>
+          <LinearGradient
+            colors={[barFade[0], barFade[1], barFade[1]]}
+            locations={[0, 0.45, 1]}
+            style={styles.barFade}
+            pointerEvents="none"
+          />
           <TouchableOpacity style={styles.use} onPress={startUsing} disabled={!trip} activeOpacity={0.9} accessibilityRole="button" accessibilityLabel="Use this plan">
             <Text style={styles.useText}>Use this plan</Text>
+            <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
           </TouchableOpacity>
         </Animated.View>
 
@@ -621,18 +626,6 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   },
   heroText: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: SIZES.spacing_lg },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: SIZES.spacing_md },
-  tag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.3)',
-  },
-  tagText: { fontSize: SIZES.xs, fontFamily: 'Poppins_600SemiBold', color: '#FFFFFF', includeFontPadding: false },
   dots: { flexDirection: 'row', gap: 6 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.4)' },
   dotOn: { width: 18, backgroundColor: '#FFFFFF' },
@@ -759,23 +752,30 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
   stayKicker: { fontSize: 10, letterSpacing: 0.6, fontFamily: 'Poppins_700Bold', color: COLORS.textMuted, includeFontPadding: false },
   stayName: { marginTop: 3, fontSize: SIZES.base, lineHeight: 21, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
 
-  // Use this plan, once the big button has scrolled away
+  // Use this plan, once the big button has scrolled away: floating, centred.
   bar: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
+    alignItems: 'center',
+    paddingTop: SIZES.spacing_xl,
+  },
+  barFade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  use: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SIZES.spacing_md,
-    paddingTop: SIZES.spacing_md,
-    paddingHorizontal: SIZES.spacing_base,
-    backgroundColor: COLORS.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: isDark ? 'rgba(201,214,226,0.12)' : 'rgba(28,40,51,0.08)',
+    justifyContent: 'center',
+    gap: 8,
+    height: 54,
+    paddingHorizontal: 32,
+    borderRadius: 999,
+    backgroundColor: COLORS.accent,
+    shadowColor: COLORS.accent,
+    shadowOpacity: isDark ? 0 : 0.35,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
   },
-  barTitle: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: COLORS.textPrimary, includeFontPadding: false },
-  barSub: { marginTop: 2, fontSize: SIZES.xs, fontFamily: 'Poppins_400Regular', color: COLORS.textSecondary, includeFontPadding: false },
-  use: { height: 48, paddingHorizontal: SIZES.spacing_xl, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.accent },
   useText: { fontSize: SIZES.base, fontFamily: 'Poppins_600SemiBold', color: '#FFFFFF', includeFontPadding: false },
 }));

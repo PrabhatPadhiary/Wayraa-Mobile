@@ -847,7 +847,8 @@ export default function BudgetTab({
       <View style={styles.card}>
         <View style={styles.headerRow}>
           <Text style={styles.title}>{budget > 0 || canEdit ? 'Trip budget' : 'Spent'}</Text>
-          {canEdit && (
+          {/* No budget yet: the big button below instead. */}
+          {canEdit && budget > 0 && (
             <TouchableOpacity
               style={styles.outlineButton}
               onPress={() => setBudgetOpen(true)}
@@ -907,8 +908,20 @@ export default function BudgetTab({
               </Animated.Text>
             )}
 
-            {!budget && canEdit && spent === 0 && (
-              <Text style={styles.budgetEmpty}>Set a budget to see how much is left as you spend.</Text>
+            {!budget && canEdit && (
+              <>
+                <Text style={styles.budgetEmpty}>Set a budget to see how much is left as you spend.</Text>
+                <TouchableOpacity
+                  style={styles.setBudgetButton}
+                  onPress={() => setBudgetOpen(true)}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="Set budget"
+                >
+                  <Ionicons name="wallet-outline" size={20} color="#FFFFFF" />
+                  <Text style={styles.setBudgetText}>Set budget</Text>
+                </TouchableOpacity>
+              </>
             )}
 
           </>
@@ -1366,6 +1379,22 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     fontSize: SIZES.sm,
     fontFamily: 'Poppins_600SemiBold',
     color: COLORS.error,
+    includeFontPadding: false,
+  },
+  setBudgetButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SIZES.spacing_sm,
+    height: 52,
+    marginTop: SIZES.spacing_base,
+    borderRadius: 16,
+    backgroundColor: COLORS.primaryFill,
+  },
+  setBudgetText: {
+    fontSize: SIZES.base,
+    fontFamily: 'Poppins_600SemiBold',
+    color: '#FFFFFF',
     includeFontPadding: false,
   },
   budgetEmpty: {

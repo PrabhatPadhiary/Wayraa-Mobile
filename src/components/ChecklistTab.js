@@ -595,9 +595,24 @@ export default function ChecklistTab({
           <Text style={styles.emptyTitle}>Nothing on the list yet</Text>
           <Text style={styles.emptyText}>
             {canEdit
-              ? 'Keep track of what to pack, book and sort before you go. Tap + to add your own, or start with these:'
+              ? 'Keep track of what to pack, book and sort before you go.'
               : 'Nothing has been added to this checklist.'}
           </Text>
+          {canEdit && (
+            <TouchableOpacity
+              style={styles.addButton}
+              onPress={() => setQuickAdd(true)}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Add an item"
+            >
+              <Ionicons name="add" size={22} color="#FFFFFF" />
+              <Text style={styles.addButtonText}>Add an item</Text>
+            </TouchableOpacity>
+          )}
+          {canEdit && !!suggestions.length && (
+            <Text style={styles.startersLabel}>Or start with these</Text>
+          )}
           {canEdit && (
             <View style={styles.starters}>
               {suggestions.map((s) => {
@@ -1327,12 +1342,37 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     textAlign: 'center',
     includeFontPadding: false,
   },
+  // Same as Budget's "Set budget": full width, slate.
+  addButton: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SIZES.spacing_sm,
+    height: 52,
+    marginTop: SIZES.spacing_lg,
+    borderRadius: 16,
+    backgroundColor: COLORS.primaryFill,
+  },
+  addButtonText: {
+    fontSize: SIZES.base,
+    fontFamily: 'Poppins_600SemiBold',
+    color: '#FFFFFF',
+    includeFontPadding: false,
+  },
+  startersLabel: {
+    marginTop: SIZES.spacing_lg,
+    fontSize: SIZES.sm,
+    fontFamily: 'Poppins_500Medium',
+    color: COLORS.textMuted,
+    includeFontPadding: false,
+  },
   starters: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
     gap: SIZES.spacing_sm,
-    marginTop: SIZES.spacing_lg,
+    marginTop: SIZES.spacing_md,
   },
   starter: {
     flexDirection: 'row',

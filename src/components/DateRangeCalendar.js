@@ -589,8 +589,10 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     fontFamily: 'Poppins_600SemiBold',
     includeFontPadding: false,
   },
+  // Past days: faded on either background (a light grey glows on dark).
   dayTextDisabled: {
-    color: '#C4C9CC',
+    color: isDark ? '#3E4B57' : '#C4C9CC',
+    fontFamily: 'Poppins_400Regular',
   },
   dayTextInRange: {
     color: COLORS.accentText,

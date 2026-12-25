@@ -9,6 +9,7 @@ import {
   ScrollView,
   Animated,
   Easing,
+  Dimensions,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
@@ -38,7 +39,7 @@ import { LazyPhotoArea } from '../components/LazyPhotos';
 import { buildTripPlaceDto, toTripCategory } from '../utils/tripPlaces';
 import useTripPicks, { pickCtaLabel } from '../hooks/useTripPicks';
 import { showAlert } from '../components/AppDialog';
-import TripIdeas from '../components/TripIdeas';
+import { TripIdeaBanner } from '../components/TripIdeas';
 import { getReadyMadeTrips } from '../services/agencyService';
 import { ideasFor } from '../utils/tripSeason';
 import { cityCentre } from '../utils/address';
@@ -49,6 +50,9 @@ import useHideTabBarOnScroll from '../hooks/useHideTabBarOnScroll';
  * Category tabs. `apiCategory` maps the UI label to the backend category
  * expected by /Destinations/places (restaurants | stays | activities).
  */
+// Bookable tours come after this many places (two rows of the grid).
+const OFFERS_AFTER = 4;
+
 const CATEGORIES = [
   { key: 'stays', label: 'Stays', icon: 'bed-outline', apiCategory: 'stays' },
   { key: 'food', label: 'Food', icon: 'restaurant-outline', apiCategory: 'restaurants' },
@@ -147,14 +151,17 @@ export default function DestinationDetailScreen({ navigation, route }) {
   // (that's about adding, not booking).
   const destCoords = placeCoords(details);
   const offersTheme = activeCategory === 'activities' ? 'all' : activeCategory === 'food' ? 'food' : null;
+  // Trip ideas that go here: one slim line above the places, on every tab.
   const ideasHeader = tripIdeas.length ? (
-    <View style={styles.tripIdeas}>
-      <Text style={styles.tripIdeasTitle} numberOfLines={1}>Trip ideas for {destinationName.split(',')[0]}</Text>
-      <Text style={styles.tripIdeasSub}>Every day planned, ready to make your own</Text>
-      <TripIdeas trips={tripIdeas} navigation={navigation} />
-    </View>
+    <TripIdeaBanner
+      trips={tripIdeas}
+      placeName={destinationName.split(',')[0]}
+      navigation={navigation}
+      style={styles.ideaBanner}
+    />
   ) : null;
-  const offersHeader = offersTheme && !pickForTrip && destCoords ? (
+  // Bookable tours (Viator) sit among the places, after the first few, not above them.
+  const offersRow = offersTheme && !pickForTrip && destCoords ? (
     <BookableActivities
       key={offersTheme}
       variant="plain"
@@ -172,7 +179,18 @@ export default function DestinationDetailScreen({ navigation, route }) {
         : `Top things to book in ${r.areaName || destinationName}`)}
     />
   ) : null;
-  const activitiesHeader = ideasHeader || offersHeader ? <>{ideasHeader}{offersHeader}</> : null;
+  // Where the tours go: after the first OFFERS_AFTER places (two rows); with
+  // fewer, under the list.
+  const offersInline = !!offersRow && activeResults.length >= OFFERS_AFTER;
+  const listData = offersInline
+    ? [
+      ...activeResults.slice(0, OFFERS_AFTER),
+      { kind: 'offers', placeId: 'row-offers' },
+      // Its row's second column, left empty: the tours span the row.
+      { kind: 'spacer', placeId: 'row-offers-spacer' },
+      ...activeResults.slice(OFFERS_AFTER),
+    ]
+    : activeResults;
   const categoryMeta = CATEGORIES.find((c) => c.key === activeCategory) || CATEGORIES[0];
   const openSearch = () => navigation.navigate('DestinationPlaces', {
     placeId,
@@ -544,6 +562,8 @@ export default function DestinationDetailScreen({ navigation, route }) {
   }, [favedIds, favPending, activeCategory]);
 
   const renderResult = ({ item }) => {
+    if (item.kind === 'offers') return <View style={styles.offersInRow}>{offersRow}</View>;
+    if (item.kind === 'spacer') return <View style={styles.offersSpacer} />;
     const isFaved = favedIds.has(item.placeId);
     const isPicked = pickedMap.has(item.placeId);
     return (
@@ -620,7 +640,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
           pass up behind the frosted pill bar and the hero's glass frame edges. */}
       <LazyPhotoArea ref={photoArea} style={styles.photoArea}>
       <FlatList
-        data={activeResults}
+        data={listData}
         extraData={{ pickedMap, favedIds }}
         renderItem={renderResult}
         keyExtractor={(item) => item.placeId}
@@ -632,11 +652,12 @@ export default function DestinationDetailScreen({ navigation, route }) {
             : [styles.listContent, { paddingTop: contentTop }]
         }
         ListEmptyComponent={renderListState}
-        ListHeaderComponent={activitiesHeader}
+        ListHeaderComponent={ideasHeader}
         // "See all" also while adding to a trip stop: that list has the same
         // add / added toggles and returns here with the picks in sync.
         ListFooterComponent={activeResults.length === 0 ? null : (
           <>
+            {!offersInline && offersRow}
             <TouchableOpacity
               style={styles.seeAll}
               onPress={openSeeAll}
@@ -1045,27 +1066,10 @@ const useStyles = themedStyles((COLORS, isDark) => StyleSheet.create({
     marginHorizontal: -SIZES.spacing_base,
     marginBottom: SIZES.spacing_lg,
   },
-  // Full width too: the trip ideas row scrolls edge to edge.
-  tripIdeas: {
-    marginHorizontal: -SIZES.spacing_base,
-    marginBottom: SIZES.spacing_lg,
-  },
-  tripIdeasTitle: {
-    paddingHorizontal: SIZES.spacing_lg,
-    fontSize: SIZES.lg + 1,
-    fontFamily: 'Poppins_600SemiBold',
-    color: COLORS.textPrimary,
-    includeFontPadding: false,
-  },
-  tripIdeasSub: {
-    paddingHorizontal: SIZES.spacing_lg,
-    marginTop: 2,
-    marginBottom: SIZES.spacing_md,
-    fontSize: SIZES.sm,
-    fontFamily: 'Poppins_400Regular',
-    color: COLORS.textSecondary,
-    includeFontPadding: false,
-  },
+  ideaBanner: { marginBottom: SIZES.spacing_base },
+  // The tours' row, in the grid: the full row's width (the spacer takes no room).
+  offersInRow: { width: Dimensions.get('window').width - SIZES.spacing_base * 2 },
+  offersSpacer: { width: 0 },
 
 
   // States
